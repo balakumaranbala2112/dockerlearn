@@ -1,0 +1,167 @@
+export const sections = [
+  { id: 'learning-objectives', label: 'Learning Objectives' },
+  { id: 'network-inspect-anatomy', label: 'Reading docker network inspect Output' },
+  { id: 'debugging-workflow', label: 'Step-by-Step Connectivity Debugging' },
+  { id: 'netshoot-sidecar', label: 'Debugging Minimal Images with netshoot' },
+  { id: 'common-pitfalls', label: 'Diagnosing Subnet Collisions and DNS Issues' },
+  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'knowledge-check', label: 'Knowledge Check' },
+];
+
+<LearningObjectives
+  objectives={[
+    'Interpret IPAM subnet, gateway, options, and attached container endpoints in docker network inspect.',
+    'Follow a systematic checklist to isolate whether a failure is DNS, bridge membership, listening port, or firewall.',
+    'Attach an ephemeral debugging container (nicolaka/netshoot) to a target container’s NET namespace without polluting production images.',
+  ]}
+/>
+
+<ConceptExplanation
+  id="network-inspect-anatomy"
+  title="Your X-Ray Into Docker Virtual Networks"
+  kind="implementation"
+>
+  <p>
+    When two containers refuse to talk, guessing blindly wastes time. Running{' '}
+    <code>docker network inspect &lt;network-name&gt;</code> reveals the exact IPAM configuration
+    (subnet CIDR, gateway IP), bridge driver options (bridge interface name, MTU, ICC), and the
+    live <code>Containers</code> map showing every attached endpoint&apos;s MAC address and IPv4/IPv6
+    address.
+  </p>
+</ConceptExplanation>
+
+<TerminalBlock
+  title="Inspecting a User-Defined Bridge Network"
+  command="docker network inspect app-net"
+  output={`[
+  {
+    "Name": "app-net",
+    "Driver": "bridge",
+    "Internal": false,
+    "IPAM": {
+      "Config": [
+        { "Subnet": "172.20.0.0/16", "Gateway": "172.20.0.1" }
+      ]
+    },
+    "Containers": {
+      "913a0e44b19c...": {
+        "Name": "db",
+        "MacAddress": "02:42:ac:14:00:02",
+        "IPv4Address": "172.20.0.2/16"
+      },
+      "a8f31d9c4b0e...": {
+        "Name": "api",
+        "MacAddress": "02:42:ac:14:00:03",
+        "IPv4Address": "172.20.0.3/16"
+      }
+    }
+  }
+]`}
+/>
+
+<div id="debugging-workflow" className="scroll-mt-20">
+  <StepByStep
+    title="Five-Minute Network Troubleshooting Checklist"
+    steps={[
+      {
+        title: '1. Verify Both Containers Share a User-Defined Network',
+        description:
+          'Check `docker inspect -f "{{json .NetworkSettings.Networks}}" <container>`. If one is on `bridge` and the other is on `app-net`, they cannot reach each other.',
+        code: "docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}={{$v.IPAddress}} {{end}}' api db",
+      },
+      {
+        title: '2. Test Embedded DNS Resolution (127.0.0.11)',
+        description:
+          'Confirm the caller resolves the peer name to the IP shown in `docker network inspect`. Failure here usually means you are on the default `bridge` network or misspelled the service name.',
+        code: 'docker exec api getent hosts db',
+      },
+      {
+        title: '3. Verify the Target App Is Listening on 0.0.0.0 (Not 127.0.0.1!)',
+        description:
+          'A classic bug: dev servers (Vite, Flask, Rails, Next.js) often bind to 127.0.0.1 by default. Inside a container, listening on 127.0.0.1 rejects traffic arriving via eth0 from other containers or host -p!',
+        code: 'docker exec db ss -tlnp',
+      },
+      {
+        title: '4. Inspect Subnet Overlaps with Host Routes',
+        description:
+          'Compare `docker network inspect` subnets against `ip route` on the host. If Docker picked 172.18.0.0/16 while your office VPN uses 172.18.0.0/16, packets route to the wrong interface.',
+        code: 'ip route | grep 172.',
+      },
+    ]}
+  />
+</div>
+
+<div id="netshoot-sidecar" className="scroll-mt-20">
+  <InfoCallout title="Debug Distroless or Minimal Containers with --network container:<name>">
+    Production images (Distroless, Alpine, scratch) deliberately omit <code>curl</code>,{' '}
+    <code>dig</code>, <code>tcpdump</code>, and <code>ss</code>. Instead of installing debug
+    tools into production images, launch an ephemeral <code>nicolaka/netshoot</code> container that{' '}
+    <strong>shares the target container&apos;s exact NET namespace</strong>:
+  </InfoCallout>
+</div>
+
+<TerminalBlock
+  title="Sharing a Target Container’s NET Namespace for Live Packet Diagnostics"
+  command="docker run --rm -it --network container:api nicolaka/netshoot ss -tlnp && dig db"
+  output={`State   Recv-Q  Send-Q   Local Address:Port   Peer Address:Port
+LISTEN  0       511            0.0.0.0:3000        0.0.0.0:*
+
+;; ANSWER SECTION:
+db.                     600     IN      A       172.20.0.2`}
+/>
+
+<div id="common-pitfalls" className="scroll-mt-20">
+  <ComparisonTable
+    caption="Frequent Docker Network Symptoms & Root Causes"
+    headers={['Symptom', 'Most Likely Cause', 'Fix']}
+    rows={[
+      ['Connection refused on peer:port', 'Target app bound to 127.0.0.1 instead of 0.0.0.0, or wrong internal port.', 'Configure server host to 0.0.0.0 and verify listening port via ss -tlnp.'],
+      ['Could not resolve host: db', 'Containers are on default bridge or on two separate custom bridges.', 'Create one user-defined bridge and attach both containers.'],
+      ['External traffic works, VPN/LAN breaks', 'Docker bridge subnet overlaps corporate/VPN CIDR.', 'Configure default-address-pools in /etc/docker/daemon.json or pass --subnet.'],
+      ['curl works intermittently / packet drops', 'MTU mismatch between host VPN/tunnel (e.g. 1420) and bridge default (1500).', 'Set --opt com.docker.network.driver.mtu=1420 on network creation.'],
+    ]}
+  />
+</div>
+
+<WarningCallout title="The 127.0.0.1 Binding Trap">
+  When a web framework prints <code>Listening on http://127.0.0.1:3000</code> inside a container,
+  port mapping (<code>-p 3000:3000</code>) and peer containers will receive{' '}
+  <strong>Connection Reset / Empty Reply / Connection Refused</strong> because traffic enters via{' '}
+  <code>eth0</code>, not <code>lo</code>. Always bind containerized servers to <code>0.0.0.0</code>.
+</WarningCallout>
+
+<KeyTakeaways
+  items={[
+    'docker network inspect reveals IPAM subnets, gateway IPs, driver options, and every connected container’s IP and MAC.',
+    'Always verify four things in order: shared network membership, DNS resolution, 0.0.0.0 listening socket, and non-overlapping subnets.',
+    'Use --network container:<target> with nicolaka/netshoot to run dig, tcpdump, curl, and ss inside minimal or Distroless containers.',
+    'Configure default-address-pools in daemon.json on developer laptops and servers to avoid VPN CIDR collisions.',
+  ]}
+/>
+
+<KnowledgeCheck
+  questions={[
+    {
+      question: 'Your Python Flask container runs with -p 5000:5000, and logs show "Running on http://127.0.0.1:5000", yet curling http://localhost:5000 on the host returns "Empty reply" or "Connection reset". Why?',
+      options: [
+        'Port 5000 is blocked by Docker.',
+        'Flask bound strictly to the container’s loopback (127.0.0.1), so DNAT traffic arriving on eth0 cannot reach it—Flask must bind to 0.0.0.0.',
+        'Python requires --network host for TCP sockets.',
+      ],
+      correctIndex: 1,
+      explanation:
+        'Published -p traffic enters the container via eth0, not loopback lo. Services inside containers must listen on 0.0.0.0 (all container interfaces).',
+    },
+    {
+      question: 'How can you run tcpdump or dig from inside a Distroless container that has no shell or package manager?',
+      options: [
+        'You cannot inspect its network without rebuilding the image.',
+        'Run a debug container (e.g., nicolaka/netshoot) with --network container:<name> so it enters the target container’s NET namespace.',
+        'Run docker network inspect --tcpdump.',
+      ],
+      correctIndex: 1,
+      explanation:
+        'Sharing the target’s NET namespace via --network container:<name> lets an ephemeral sidecar see the exact same eth0, routes, sockets, and 127.0.0.11 DNS.',
+    },
+  ]}
+/>

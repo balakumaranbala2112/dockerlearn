@@ -1,0 +1,246 @@
+export const sections = [
+  { id: 'learning-objectives', label: 'Learning Objectives' },
+  { id: 'why-stdout-and-rotation', label: 'The Twelve-Factor Logging Model & Disk Protection' },
+  { id: 'observability-pipeline-diagram', label: 'Container Logging and Metrics Pipeline' },
+  { id: 'log-drivers-and-json', label: 'Log Drivers, Rotation & Structured JSON Logs' },
+  { id: 'cadvisor-and-prometheus', label: 'Monitoring Metrics with cAdvisor and Prometheus' },
+  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'knowledge-check', label: 'Knowledge Check' },
+];
+
+<LearningObjectives
+  objectives={[
+    'Configure containerized apps to log structured JSON to stdout/stderr rather than writing log files inside container filesystems.',
+    'Prevent production disk outages by configuring max-size and max-file log rotation in daemon.json and Compose.',
+    'Compare Docker logging drivers (json-file, local, journald, awslogs/fluentd) for performance and log shipping.',
+    'Deploy cAdvisor and Prometheus to collect CPU, memory, network, and OOM/restart metrics per container.',
+  ]}
+/>
+
+<ConceptExplanation
+  id="why-stdout-and-rotation"
+  title="The Twelve-Factor Logging Model & Disk Protection"
+  kind="mental-model"
+>
+  <p>
+    Traditional server apps write rotating files to <code>/var/log/app/error.log</code> inside the
+    OS. Inside an ephemeral, read-only container, writing logs to local files breaks in two ways:
+    either writes fail under <code>--read-only</code>, or logs grow silently inside the container’s
+    writable overlayfs layer and vanish when the container is replaced.
+  </p>
+  <p>
+    Instead, containerized applications write unbuffered event streams to{' '}
+    <strong><code>stdout</code> and <code>stderr</code></strong>. The Docker Engine logging driver
+    intercepts those streams and handles storage, rotation, or forwarding asynchronously outside the
+    application container.
+  </p>
+</ConceptExplanation>
+
+<div id="observability-pipeline-diagram" className="scroll-mt-20">
+  <InteractiveDiagram
+    title="Production Container Logging & Metrics Pipeline"
+    filename="observability.flow"
+    nodes={[
+      {
+        id: 'app-stdout',
+        label: '1. App Structured JSON → stdout/stderr',
+        sublabel: '{"level":"info","reqId":"...","ms":14}',
+        role: 'Applications emit single-line JSON logs to stdout/stderr without managing log files or rotation.',
+        details:
+          'Single-line JSON prevents multi-line stack traces from splitting into broken log events.',
+      },
+      {
+        id: 'log-driver',
+        label: '2. Docker Logging Driver (Bounded)',
+        sublabel: 'json-file (max-size=10m) or local',
+        role: 'Docker writes rotated host-side log files under /var/lib/docker/containers/<id>/ so docker logs works and disk never fills.',
+        details:
+          'Alternatively, drivers like awslogs or fluentd stream logs directly off-host.',
+      },
+      {
+        id: 'log-shipper',
+        label: '3. Log Collector Agent',
+        sublabel: 'Promtail / Vector / Fluent Bit',
+        role: 'Tails rotated Docker log files and ships indexed logs to Grafana Loki, Elasticsearch, or CloudWatch.',
+        details:
+          'Runs decoupled from app containers so temporary log backend outages never block app stdout writes.',
+      },
+      {
+        id: 'metrics-stack',
+        label: '4. cAdvisor + Prometheus + Grafana',
+        sublabel: 'cgroups CPU · RAM · Network · OOMKills',
+        role: 'cAdvisor reads Linux cgroup accounting directly and exposes /metrics for Prometheus scraping and alerting.',
+        details:
+          'Alerts on memory approaching mem_limit (>85%), high restart counts, or container_oom_events_total.',
+      },
+    ]}
+  />
+</div>
+
+<ConceptExplanation
+  id="log-drivers-and-json"
+  title="Log Drivers, Rotation & Structured JSON Logs"
+  kind="production"
+>
+  <p>
+    By default, Docker’s <code>json-file</code> driver keeps logs indefinitely with{' '}
+    <strong>no size cap</strong>. Always set global rotation defaults in{' '}
+    <code>/etc/docker/daemon.json</code> (for new containers) and explicitly in Compose services.
+    Note that Docker also offers the newer <code>local</code> driver, which uses compressed binary
+    storage with built-in 100 MB rotation by default, though third-party log shippers like Promtail
+    typically expect <code>json-file</code>.
+  </p>
+</ConceptExplanation>
+
+<CodeBlock
+  language="json"
+  filename="/etc/docker/daemon.json"
+  code={`{
+  "log-driver": "json-file",
+  "log-opts": {
+    "max-size": "10m",
+    "max-file": "5",
+    "compress": "true"
+  }
+}`}
+/>
+
+<ComparisonTable
+  caption="Docker Logging Drivers Compared"
+  headers={['Driver', 'Supports docker logs?', 'Disk Rotation Default', 'Best Production Use Case']}
+  highlightColumn={0}
+  rows={[
+    ['json-file (with max-size)', 'Yes', 'Unbounded unless configured!', 'Default choice when pairing with Promtail / Vector / Fluent Bit'],
+    ['local', 'Yes', '100 MB per container (compressed)', 'Single-host Compose when maximizing disk I/O efficiency without external shippers'],
+    ['journald', 'Yes', 'Managed by systemd-journald', 'RHEL/Fedora/Ubuntu hosts standardized on journalctl'],
+    ['awslogs / gcp / fluentd', 'Limited (varies by daemon version)', 'Offloaded off-host', 'Direct streaming to AWS CloudWatch or centralized Fluentd (use mode=non-blocking)'],
+  ]}
+/>
+
+<TerminalBlock
+  title="Inspect container log driver, rotated file path, and live resource usage"
+  command={`docker inspect --format='Driver={{.HostConfig.LogConfig.Type}} Path={{.LogPath}}' prod-api-1
+docker stats --no-stream`}
+  output={`Driver=json-file Path=/var/lib/docker/containers/84a9f2.../84a9f2...-json.log
+CONTAINER ID   NAME           CPU %     MEM USAGE / LIMIT   MEM %     NET I/O           BLOCK I/O
+84a9f2c1b012   prod-api-1     1.82%     138MiB / 512MiB     26.95%    14.2MB / 22.8MB   1.2MB / 0B
+91c3d8e4a201   prod-db-1      0.95%     290MiB / 1GiB       28.32%    8.4MB / 5.1MB     48MB / 112MB`}
+/>
+
+<ConceptExplanation
+  id="cadvisor-and-prometheus"
+  title="Monitoring Metrics with cAdvisor and Prometheus"
+  kind="implementation"
+>
+  <p>
+    Running <code>docker stats</code> manually only shows a snapshot right now. To detect memory
+    leaks, CPU throttling, and container OOM kills over days or weeks, deploy{' '}
+    <strong>cAdvisor</strong> (Google’s container resource exporter) scraped by{' '}
+    <strong>Prometheus</strong> and visualized in <strong>Grafana</strong>.
+  </p>
+  <p>
+    Note an important platform difference: on native Linux servers, cAdvisor reads cgroup files and
+    block stats cleanly from <code>/sys/fs/cgroup</code> and <code>/var/lib/docker</code>. On
+    macOS/Windows Docker Desktop, cAdvisor runs against the lightweight Desktop VM’s internal
+    kernel rather than your host OS—so test monitoring stacks on Linux staging/production nodes for
+    accurate production metrics.
+  </p>
+</ConceptExplanation>
+
+<CodeBlock
+  language="yaml"
+  filename="compose.observability.yaml"
+  code={`services:
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.49.1
+    restart: unless-stopped
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+    networks:
+      - monitoring
+
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    restart: unless-stopped
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prom_data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.retention.time=15d"
+    networks:
+      - monitoring
+
+networks:
+  monitoring:
+    internal: true
+
+volumes:
+  prom_data:`}
+/>
+
+<CodeBlock
+  language="yaml"
+  filename="prometheus.yml"
+  code={`global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: cadvisor
+    static_configs:
+      - targets: ["cadvisor:8080"]`}
+/>
+
+<WarningCallout title="Use mode=non-blocking for Remote Log Drivers">
+  If you configure a remote log driver like <code>fluentd</code> or <code>awslogs</code> and the
+  remote collector becomes unreachable, Docker’s default <code>mode=blocking</code> will freeze
+  your application container as soon as the pipe buffer fills! Always set{' '}
+  <code>mode: non-blocking</code> and <code>max-buffer-size: 4m</code> when using network log
+  drivers, or keep <code>json-file</code> locally with an independent log-shipping agent.
+</WarningCallout>
+
+<InfoCallout title="Monitor Both Container Healthchecks and cgroup OOM Events">
+  Prometheus + cAdvisor exposes <code>container_memory_working_set_bytes</code> and{' '}
+  <code>container_spec_memory_limit_bytes</code>. Alert whenever working set exceeds 85% of the
+  container’s limit—catching memory leaks before the Linux OOM killer kills your process with exit
+  code <code>137</code>.
+</InfoCallout>
+
+<KeyTakeaways
+  items={[
+    'Log structured single-line JSON to stdout/stderr so Docker manages rotation and log shipping without touching container disks.',
+    'Always configure max-size and max-file in /etc/docker/daemon.json so json-file logs never fill the host root filesystem.',
+    'Use an independent log agent (Promtail/Vector/Fluent Bit) or non-blocking driver buffers so slow log backends never stall application containers.',
+    'Pair cAdvisor and Prometheus to track container CPU throttling, memory working set vs cgroup limits, and restart loops continuously.',
+  ]}
+/>
+
+<KnowledgeCheck
+  questions={[
+    {
+      question: 'Why is an unbounded json-file logging driver dangerous on an EC2 production host?',
+      options: [
+        'It slows down DNS resolution inside Docker.',
+        'Noisy stdout/stderr output grows host-side JSON log files indefinitely until the root disk reaches 100% and crashes running services.',
+        'It automatically exposes logs over HTTP port 80.',
+      ],
+      correctIndex: 1,
+      explanation:
+        'Without max-size and max-file options, Docker never rotates or truncates json-file logs.',
+    },
+    {
+      question: 'What risk occurs if a network log driver (like fluentd) uses the default blocking delivery mode?',
+      options: [
+        'If the remote log server goes down, writing to stdout inside the app container blocks and freezes the application.',
+        'Container memory limits are doubled.',
+        'Logs are converted from JSON to XML.',
+      ],
+      correctIndex: 0,
+      explanation:
+        'In blocking mode, once the stdout buffer fills during a collector outage, the app blocks on write syscalls; non-blocking mode drops oldest buffered logs instead of hanging production traffic.',
+    },
+  ]}
+/>

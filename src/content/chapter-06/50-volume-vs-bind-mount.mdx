@@ -1,0 +1,154 @@
+export const sections = [
+  { id: 'learning-objectives', label: 'Learning Objectives' },
+  { id: 'decision-framework', label: 'Choosing the Right Storage Mount' },
+  { id: 'storage-diagram', label: 'Visual Comparison of Storage Tiers' },
+  { id: 'side-by-side-table', label: 'Volume vs Bind Mount vs tmpfs Matrix' },
+  { id: 'mount-vs-v-flag', label: 'Why --mount Is Preferred Over -v' },
+  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'knowledge-check', label: 'Knowledge Check' },
+];
+
+<LearningObjectives
+  objectives={[
+    'Select between Named Volumes, Bind Mounts, and tmpfs mounts using clear engineering criteria.',
+    'Contrast -v and --mount syntax and understand why --mount prevents silent errors.',
+    'Optimize I/O performance on macOS and Windows by keeping heavy writes inside Named Volumes.',
+  ]}
+/>
+
+<ConceptExplanation
+  id="decision-framework"
+  title="Choosing the Right Storage Mount"
+  kind="mental-model"
+>
+  <p>
+    Teams often treat <code>-v</code> flags interchangeably, leading to slow local builds on
+    macOS/Windows or fragile host-path dependencies in production. Each mount type solves a
+    distinct architectural problem:
+  </p>
+  <ul>
+    <li>
+      <strong>Named Volumes:</strong> Default choice for stateful data (databases, queues, CMS
+      uploads) and any workload requiring high I/O or container portability.
+    </li>
+    <li>
+      <strong>Bind Mounts:</strong> Best for local development source-code hot reloading or injecting
+      specific host files managed outside Docker.
+    </li>
+    <li>
+      <strong>tmpfs Mounts:</strong> Best for transient secrets, session scratch space, or temporary
+      directories inside <code>--read-only</code> hardened containers.
+    </li>
+  </ul>
+</ConceptExplanation>
+
+<div id="storage-diagram" className="scroll-mt-20">
+  <LessonDiagram diagramId="docker-storage" />
+</div>
+
+<div id="side-by-side-table" className="scroll-mt-20">
+  <ComparisonTable
+    caption="Engineering Comparison: Named Volume vs Bind Mount vs tmpfs"
+    headers={['Dimension', 'Named Volume', 'Bind Mount', 'tmpfs Mount']}
+    rows={[
+      ['Managed by Docker Daemon', 'Yes (/var/lib/docker/volumes)', 'No (arbitrary host path)', 'No (kernel RAM mount)'],
+      ['Persists after docker rm', 'Yes (until volume rm)', 'Yes (on host disk)', 'No (lost on docker stop)'],
+      ['Pre-populates if empty', 'Yes (copies image path files)', 'No (shadows image path)', 'No (always starts empty)'],
+      ['Portability across hosts', 'High (logical name only)', 'Low (OS/path dependent)', 'High (Linux containers)'],
+      ['macOS / Windows I/O speed', 'Fast (inside Linux VM ext4)', 'Slower (cross-VM bridge)', 'Fast (VM memory)'],
+      ['Shareable across containers', 'Yes', 'Yes', 'No'],
+      ['Primary Use Case', 'Databases & durable state', 'Dev hot-reload & host configs', 'In-memory scratch & secrets'],
+    ]}
+    highlightColumn={1}
+  />
+</div>
+
+<ConceptExplanation
+  id="mount-vs-v-flag"
+  title="Why --mount Is Preferred Over -v"
+  kind="production"
+>
+  <p>
+    Docker supports two CLI flags for mounting storage: the older shorthand <code>-v</code> (or{' '}
+    <code>--volume</code>) and the newer explicit <code>--mount</code> flag. Both produce the exact
+    same underlying kernel mount, but <code>--mount</code> eliminates several footguns:
+  </p>
+  <ul>
+    <li>
+      <strong>Explicit type declaration:</strong> <code>-v</code> guesses whether you meant a volume
+      or a bind mount based on whether the source contains a <code>/</code> or <code>.</code>.{' '}
+      <code>--mount</code> requires <code>type=volume</code>, <code>type=bind</code>, or{' '}
+      <code>type=tmpfs</code>.
+    </li>
+    <li>
+      <strong>No silent directory creation:</strong> If a bind mount host path does not exist,{' '}
+      <code>-v</code> silently creates a root-owned folder on the host, whereas <code>--mount</code>{' '}
+      fails fast with a clear error.
+    </li>
+    <li>
+      <strong>Clearer options:</strong> Key-value pairs like <code>readonly</code> or{' '}
+      <code>tmpfs-size=64m</code> are self-documenting in scripts and CI pipelines.
+    </li>
+  </ul>
+</ConceptExplanation>
+
+<CodeBlock
+  language="bash"
+  filename="mount-vs-volume-syntax.sh"
+  code={`# Legacy -v shorthand (implicit type inference)
+docker run -d -v pgdata:/var/lib/postgresql/data postgres:16-alpine
+docker run -d -v "$(pwd)/config.json:/app/config.json:ro" my-api
+
+# Recommended --mount syntax (explicit, self-documenting, fail-safe)
+docker run -d \\
+  --mount type=volume,src=pgdata,dst=/var/lib/postgresql/data \\
+  postgres:16-alpine
+
+docker run -d \\
+  --mount type=bind,src="$(pwd)/config.json",dst=/app/config.json,readonly \\
+  my-api`}
+/>
+
+<InfoCallout title="Performance Tip for Docker Desktop Users">
+  If you run a database container on macOS or Windows with a bind mount pointing to your desktop
+  folder (e.g., <code>./pgdata:/var/lib/postgresql/data</code>), filesystem sync overhead across{' '}
+  <code>VirtioFS</code> or Windows <code>/mnt/c</code> can make migrations 5x–20x slower and can
+  occasionally cause file-locking errors with SQLite or PostgreSQL. Always use a{' '}
+  <strong>named volume</strong> for database data directories, even in local development.
+</InfoCallout>
+
+<KeyTakeaways
+  items={[
+    'Use Named Volumes for all durable database and application state in both development and production.',
+    'Use Bind Mounts when developers need live two-way editing of source files on the host.',
+    'Use tmpfs mounts for sensitive ephemeral data or writable scratch paths inside read-only containers.',
+    'Prefer --mount over -v in scripts and documentation for explicit types and safe missing-path validation.',
+  ]}
+/>
+
+<KnowledgeCheck
+  questions={[
+    {
+      question: 'You are setting up PostgreSQL for local development on macOS. Should you store `/var/lib/postgresql/data` in a bind mount (`./pgdata`) or a named volume (`pgdata`)?',
+      options: [
+        'A named volume (`pgdata`), because it runs natively inside the Docker Desktop Linux VM with high I/O speed and proper POSIX file locking.',
+        'A bind mount (`./pgdata`), because named volumes lose data when the container restarts.',
+        'A tmpfs mount, because PostgreSQL does not need disk persistence.',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Named volumes keep database files inside the Linux VM filesystem, avoiding macOS/Windows bind-mount translation overhead and POSIX permission issues.',
+    },
+    {
+      question: 'What is a practical advantage of `--mount` over `-v`?',
+      options: [
+        '`--mount` requires explicit key-value parameters (`type=bind`, `src=...`, `dst=...`) and errors cleanly if a bind-mount source path is missing.',
+        '`--mount` automatically encrypts all volume data at rest.',
+        '`--mount` is the only flag that works with named volumes.',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Both flags attach mounts the same way at runtime, but `--mount` is explicit and avoids `-v` silently creating missing host directories.',
+    },
+  ]}
+/>

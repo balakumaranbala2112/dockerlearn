@@ -1,0 +1,177 @@
+export const sections = [
+  { id: 'learning-objectives', label: 'Learning Objectives' },
+  { id: 'stdout-stderr-model', label: 'The Standard Streams Mental Model' },
+  { id: 'log-pipeline', label: 'Interactive Container Log Pipeline' },
+  { id: 'logging-drivers', label: 'Comparing Docker Logging Drivers' },
+  { id: 'log-rotation', label: 'Preventing Disk Exhaustion with Log Rotation' },
+  { id: 'non-blocking-mode', label: 'Blocking vs Non-Blocking Delivery' },
+  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'knowledge-check', label: 'Knowledge Check' },
+];
+
+<LearningObjectives
+  objectives={[
+    'Explain why containerized applications log to stdout and stderr instead of local files inside the container.',
+    'Trace how containerd-shim captures stdio file descriptors and routes them through Docker logging drivers.',
+    'Configure json-file or local log rotation (max-size, max-file) and non-blocking buffers to protect production disks and apps.',
+  ]}
+/>
+
+<ConceptExplanation
+  id="stdout-stderr-model"
+  title="Why Containers Log to stdout and stderr"
+  kind="mental-model"
+>
+  <p>
+    Traditional applications write logs to <code>/var/log/app.log</code> and rely on host{' '}
+    <code>logrotate</code> cron jobs. Inside a container, writing logs to files inside the
+    OverlayFS <code>upperdir</code> causes two problems: logs bloat the container writable layer and
+    vanish when the container is replaced, and external collectors cannot easily discover arbitrary
+    paths per image.
+  </p>
+  <p>
+    Instead, Docker attaches virtual pipes to PID 1&apos;s <code>stdout</code> (FD 1) and{' '}
+    <code>stderr</code> (FD 2). Everything your app prints to standard output or standard error is
+    streamed out of the container immediately to the Docker logging subsystem—giving operations one
+    uniform interface (<code>docker logs</code>) regardless of language or framework.
+  </p>
+</ConceptExplanation>
+
+<div id="log-pipeline" className="scroll-mt-20">
+  <InteractiveDiagram
+    title="How Container Logs Flow From App to Storage"
+    filename="container-logs.diagram"
+    nodes={[
+      {
+        id: 'app',
+        label: '1. Container Process (PID 1)',
+        sublabel: 'writes to FD 1 (stdout) & FD 2 (stderr)',
+        role: 'Application emits structured JSON or plain lines directly to stdout/stderr without managing log files or rotation.',
+      },
+      {
+        id: 'shim',
+        label: '2. containerd-shim FIFO Pipes',
+        sublabel: 'Captures stream chunks',
+        role: 'The shim owns the host side of the stdio pipes, keeping streams alive and forwarding bytes to the daemon logging driver.',
+      },
+      {
+        id: 'driver',
+        label: '3. Docker Logging Driver',
+        sublabel: 'json-file · local · journald · fluentd',
+        role: 'Tags each line with stream (stdout/stderr) and RFC3339 timestamp, then writes to disk or ships over the network.',
+        details:
+          'When using non-blocking mode, lines enter an in-memory ring buffer first so a slow downstream collector never stalls the app.',
+      },
+      {
+        id: 'cli',
+        label: '4. docker logs / External Aggregator',
+        sublabel: 'docker logs -f --tail 100 api',
+        role: 'Reads stored log records back to the user (supported for json-file, local, and journald drivers).',
+      },
+    ]}
+  />
+</div>
+
+<div id="logging-drivers" className="scroll-mt-20">
+  <ComparisonTable
+    caption="Common Docker Engine Logging Drivers"
+    headers={['Driver', 'Storage / Destination', 'docker logs Works?', 'Notes']}
+    rows={[
+      ['json-file (default)', '/var/lib/docker/containers/<id>/*-json.log', 'Yes', 'Unbounded growth by default! Always configure max-size and max-file.'],
+      ['local', 'Host disk (compressed binary/proto format)', 'Yes', 'Lower disk overhead and rotation enabled by default (100 MB total).'],
+      ['journald', 'Host systemd journal', 'Yes', 'Integrates cleanly with Linux journalctl and host log forwarders.'],
+      ['syslog / fluentd / gelf', 'Remote log collector or agent', 'No (CE) / Dual-log in newer versions', 'Ships logs directly off host; best paired with mode=non-blocking.'],
+      ['none', 'Discarded (/dev/null)', 'No', 'Zero logging overhead when an app logs via sidecar or is noisy benchmark code.'],
+    ]}
+  />
+</div>
+
+<div id="log-rotation" className="scroll-mt-20">
+  <WarningCallout title="Unrotated json-file Logs Will Fill Your Root Disk">
+    Out of the box, Docker&apos;s default <code>json-file</code> driver has{' '}
+    <strong>no size limit</strong>. A single chatty microservice emitting debug logs or stack
+    traces can silently grow a 50 GB JSON log file inside <code>/var/lib/docker/containers/</code>{' '}
+    and crash the entire host when the root filesystem hits 100% full. Always configure{' '}
+    <code>max-size</code> and <code>max-file</code> globally in <code>/etc/docker/daemon.json</code>.
+  </WarningCallout>
+</div>
+
+<CodeBlock
+  language="json"
+  filename="/etc/docker/daemon.json"
+  code={`{
+  "log-driver": "json-file",
+  "log-opts": {
+    "max-size": "25m",
+    "max-file": "5",
+    "compress": "true"
+  }
+}`}
+/>
+
+<TerminalBlock
+  title="Per-Container Log Driver Overrides and Filtering"
+  command="docker run -d --name api --log-opt max-size=10m --log-opt max-file=3 my-api && docker logs --since 10m --timestamps api"
+  output={`2026-12-15T05:40:12.401829110Z {"level":"info","msg":"listening on :3000"}
+2026-12-15T05:40:18.912044221Z {"level":"info","msg":"GET /healthz 200 1.4ms"}`}
+/>
+
+<ConceptExplanation
+  id="non-blocking-mode"
+  title="Blocking vs Non-Blocking Log Delivery"
+  kind="production"
+>
+  <p>
+    By default, Docker uses <strong>blocking</strong> log delivery: if your logging driver (for
+    instance, <code>fluentd</code> or <code>awslogs</code> over a congested network) backs up,{' '}
+    <code>write()</code> to <code>stdout</code> inside the container blocks—freezing your
+    application&apos;s event loop or worker threads.
+  </p>
+  <p>
+    Setting <code>--log-opt mode=non-blocking</code> and <code>--log-opt max-buffer-size=4m</code>{' '}
+    places a ring buffer between the container and the driver. Your app stays responsive under load,
+    trading potential log line drops during an outage for application availability.
+  </p>
+</ConceptExplanation>
+
+<InfoCallout title="Handling Legacy Apps That Hardcode Log Files">
+  If an image (like stock Nginx or legacy Java) writes to <code>/var/log/nginx/access.log</code>{' '}
+  instead of stdout, official images symlink those paths directly to <code>/dev/stdout</code> and{' '}
+  <code>/dev/stderr</code> inside the Dockerfile so Docker still captures every line cleanly.
+</InfoCallout>
+
+<KeyTakeaways
+  items={[
+    'Docker captures stdout and stderr from PID 1 via containerd-shim and routes lines through the configured logging driver.',
+    'The default json-file driver has unlimited file growth unless you explicitly set max-size and max-file.',
+    'Configure rotation globally in /etc/docker/daemon.json (or use the local driver) on every host.',
+    'Use mode=non-blocking when shipping logs directly to remote drivers so slow network sinks cannot freeze your app.',
+  ]}
+/>
+
+<KnowledgeCheck
+  questions={[
+    {
+      question: 'Why should you configure max-size and max-file in /etc/docker/daemon.json when using the default json-file driver?',
+      options: [
+        'Because json-file defaults to unbounded growth and can fill the host disk.',
+        'Because docker logs stops working after 1,000 lines without it.',
+        'Because JSON logs are stored inside container RAM.',
+      ],
+      correctIndex: 0,
+      explanation:
+        'By default, json-file keeps appending forever until the host disk runs out of space; setting max-size and max-file enables automatic rotation.',
+    },
+    {
+      question: 'What happens to a noisy container using a remote logging driver in default blocking mode if the log collector becomes unreachable?',
+      options: [
+        'Docker switches automatically to /tmp.',
+        'Once stdio pipe buffers fill up, writes to stdout/stderr inside the container block, potentially stalling the application.',
+        'The container is automatically restarted by Docker.',
+      ],
+      correctIndex: 1,
+      explanation:
+        'In blocking mode, backpressure from a stalled log driver blocks stdout/stderr writes in the app. Use mode=non-blocking to drop excess buffered logs instead of freezing the app.',
+    },
+  ]}
+/>

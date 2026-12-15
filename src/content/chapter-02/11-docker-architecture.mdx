@@ -1,0 +1,151 @@
+export const sections = [
+  { id: 'learning-objectives', label: 'Learning Objectives' },
+  { id: 'architecture-overview', label: 'The Modular Docker Stack' },
+  { id: 'docker-architecture-diagram', label: 'Interactive Architecture Diagram' },
+  { id: 'execution-flow', label: 'End-to-End Execution Flow' },
+  { id: 'component-roles', label: 'Core Component Responsibilities' },
+  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'knowledge-check', label: 'Knowledge Check' },
+];
+
+<LearningObjectives
+  objectives={[
+    'Trace a `docker run` command from the Docker CLI across the REST API, `dockerd`, `containerd`, `containerd-shim`, and `runc`.',
+    'Explain why Docker split its monolithic daemon into OCI-compliant modular components.',
+    'Distinguish the control plane (daemon/CLI) from the Linux kernel primitives that actually execute the container process.',
+  ]}
+/>
+
+<ConceptExplanation
+  id="architecture-overview"
+  title="Why Docker Is a Layered Stack, Not One Binary"
+  kind="mental-model"
+>
+  <p>
+    When beginners run <code>docker run nginx</code>, it is easy to imagine one monolithic program
+    doing everything. In reality, modern Docker is a <strong>client-server, modular architecture</strong>{' '}
+    built around open standards from the Open Container Initiative (OCI).
+  </p>
+  <p>
+    Separating user-facing orchestration (<code>dockerd</code>), container lifecycle management (
+    <code>containerd</code>), and low-level kernel setup (<code>runc</code>) ensures that containers
+    keep running even if the Docker daemon itself restarts or upgrades.
+  </p>
+</ConceptExplanation>
+
+<div id="docker-architecture-diagram" className="scroll-mt-20">
+  <LessonDiagram diagramId="docker-architecture" />
+</div>
+
+<div id="execution-flow" className="scroll-mt-20">
+  <StepByStep
+    title="What Happens When You Run `docker run -d -p 8080:80 nginx:1.27`"
+    steps={[
+      {
+        title: '1. CLI Parses Flags & Calls the REST API',
+        description:
+          'The `docker` binary translates your flags into an HTTP `POST /containers/create` JSON payload sent over `/var/run/docker.sock` to `dockerd`.',
+        code: 'docker run -d -p 8080:80 nginx:1.27',
+      },
+      {
+        title: '2. dockerd Resolves Image & Networking',
+        description:
+          '`dockerd` checks local image storage (pulling from Docker Hub if missing), allocates a bridge IP address and iptables/nftables port-forwarding rule, and forwards a gRPC request to `containerd`.',
+      },
+      {
+        title: '3. containerd Prepares Snapshot & Spawns Shim',
+        description:
+          '`containerd` mounts the read-only image layers plus a writable OverlayFS upperdir, writes an OCI `config.json` bundle, and launches a dedicated `containerd-shim-runc-v2` process.',
+      },
+      {
+        title: '4. runc Configures Kernel Primitives & Exits',
+        description:
+          '`runc` invokes Linux syscalls (`clone`, `unshare`, `pivot_root`, `cgroups`) to start Nginx as PID 1 inside its isolated namespaces, then `runc` exits—leaving the shim to supervise stdio and exit codes.',
+      },
+    ]}
+  />
+</div>
+
+<div id="component-roles" className="scroll-mt-20">
+  <ComponentDetails
+    title="Core Components in the Docker Architecture"
+    items={[
+      {
+        name: 'Docker CLI (docker)',
+        mechanism: 'Go binary · REST client',
+        role: 'Human-friendly command parser that talks to `dockerd` over a local Unix socket or remote TCP/SSH context.',
+      },
+      {
+        name: 'Docker Daemon (dockerd)',
+        mechanism: 'HTTP REST API · BuildKit · libnetwork',
+        role: 'Manages images, volumes, bridge/overlay networks, BuildKit builds, and delegates container execution to `containerd`.',
+      },
+      {
+        name: 'containerd',
+        mechanism: 'gRPC daemon · Snapshotters · OCI Image Pull',
+        role: 'Industry-standard container supervisor (CNCF graduated) that pulls OCI blobs, manages filesystem snapshots, and tracks running tasks.',
+      },
+      {
+        name: 'containerd-shim-runc-v2',
+        mechanism: 'Per-container lightweight reaper process',
+        role: 'Holds open stdout/stderr pipes, serves as subreaper for container processes, and decouples container lifetime from `dockerd` and `containerd`.',
+      },
+      {
+        name: 'runc',
+        mechanism: 'OCI Runtime CLI · Linux syscalls',
+        role: 'Short-lived binary that reads the OCI runtime bundle, creates namespaces and cgroups, execs the container entrypoint, and exits.',
+      },
+    ]}
+  />
+</div>
+
+<TerminalBlock
+  title="Inspecting the Running Process Hierarchy on Linux"
+  command="ps auxf | grep -E 'dockerd|containerd|nginx'"
+  output={`root      1042  0.1  1.2 1482920 98412 ?       Ssl  08:00   0:04 /usr/bin/containerd
+root      1188  0.2  1.5 1824312 121440 ?      Ssl  08:00   0:07 /usr/bin/dockerd -H fd:// --containerd=/run/containerd/containerd.sock
+root      3410  0.0  0.1  719404 11840 ?       Sl   08:12   0:00 /usr/bin/containerd-shim-runc-v2 -namespace moby -id 9a8b7c...
+root      3432  0.0  0.0   11244  5820 ?       Ss   08:12   0:00  \\_ nginx: master process nginx -g daemon off;`}
+/>
+
+<InfoCallout title="Why `runc` Disappears After Startup">
+  If you inspect <code>ps</code> while a container is running, you will not see <code>runc</code>.
+  Because <code>runc</code> only configures kernel isolation and calls <code>execve()</code> on your
+  entrypoint, it exits immediately afterward so zero extra runtime daemon sits in the hot path of
+  your application.
+</InfoCallout>
+
+<KeyTakeaways
+  items={[
+    'The Docker CLI does not run containers directly; it issues REST calls to `dockerd`.',
+    '`dockerd` handles higher-level concerns (networks, volumes, BuildKit) and delegates runtime execution to `containerd`.',
+    '`runc` creates namespaces and cgroups via Linux syscalls and exits, while `containerd-shim-runc-v2` keeps the container alive independently of `dockerd`.',
+  ]}
+/>
+
+<KnowledgeCheck
+  questions={[
+    {
+      question: 'Which component actually invokes Linux syscalls to create namespaces and cgroups, then exits immediately after starting the container process?',
+      options: [
+        'runc',
+        'Docker CLI',
+        'containerd-shim-runc-v2',
+      ],
+      correctIndex: 0,
+      explanation:
+        '`runc` is the short-lived OCI runtime binary that creates namespaces/cgroups from the OCI bundle, launches the container process, and exits.',
+    },
+    {
+      question: 'Why do running containers survive a `dockerd` daemon restart when `live-restore` is enabled?',
+      options: [
+        'Because `containerd-shim-runc-v2` owns the container’s stdio descriptors and process supervision independently of `dockerd`.',
+        'Because the Docker CLI keeps containers running in memory.',
+        'Because `dockerd` freezes containers to disk during restarts.',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Decoupling execution through `containerd` and `containerd-shim` means `dockerd` is not the parent process of running containers.',
+    },
+  ]}
+/>

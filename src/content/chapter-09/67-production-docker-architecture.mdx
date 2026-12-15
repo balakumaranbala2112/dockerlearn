@@ -1,0 +1,261 @@
+export const sections = [
+  { id: 'learning-objectives', label: 'Learning Objectives' },
+  { id: 'dev-vs-prod-gap', label: 'Bridging the Gap Between Dev and Production' },
+  { id: 'production-topology-diagram', label: 'End-to-End Production Topology' },
+  { id: 'core-production-pillars', label: 'Five Pillars of Production Docker' },
+  { id: 'compose-production-blueprint', label: 'Production Compose Blueprint' },
+  { id: 'single-host-vs-orchestrator', label: 'Single-Host Compose vs Multi-Node Orchestrators' },
+  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'knowledge-check', label: 'Knowledge Check' },
+];
+
+<LearningObjectives
+  objectives={[
+    'Identify why default development Docker setups fail under real production traffic and failures.',
+    'Explain the role of each tier in a production Docker topology: edge TLS proxy, stateless app containers, isolated database tier, and bounded observability.',
+    'Configure production guardrails in Docker Compose: healthchecks, restart policies, memory/CPU budgets, and log rotation.',
+    'Choose objectively between hardened single-host Docker Compose and multi-node orchestrators like ECS or Kubernetes.',
+  ]}
+/>
+
+<ConceptExplanation
+  id="dev-vs-prod-gap"
+  title="Bridging the Gap Between Dev and Production"
+  kind="mental-model"
+>
+  <p>
+    A local development Compose stack optimizes for fast iteration: source code bind mounts, hot
+    reloaders, exposed database ports for GUI clients, and unlimited host memory. Putting that
+    exact configuration onto a public server creates immediate reliability and security failures.
+  </p>
+  <p>
+    Production Docker architecture reverses those priorities: <strong>immutable built images</strong>{' '}
+    replace bind-mounted source code, a <strong>reverse proxy</strong> terminates TLS as the sole
+    public entry point, databases live on <strong>internal-only networks</strong>, and every
+    container runs under explicit health probes, resource budgets, and bounded log files.
+  </p>
+</ConceptExplanation>
+
+<div id="production-topology-diagram" className="scroll-mt-20">
+  <LessonDiagram diagramId="production-docker" />
+</div>
+
+<ConceptExplanation
+  id="core-production-pillars"
+  title="Five Pillars of Production Docker"
+  kind="production"
+>
+  <p>
+    Whether you deploy on a single AWS EC2 instance with Docker Compose or across a cluster,
+    reliable containerized systems share five foundational guarantees.
+  </p>
+</ConceptExplanation>
+
+<ComponentDetails
+  title="Production Docker Architectural Pillars"
+  items={[
+    {
+      name: '1. Immutable Versioned Releases',
+      mechanism: 'ghcr.io/org/api:1.8.4 (SHA / SemVer)',
+      role: 'Never build images on the live server or deploy mutable :latest tags. CI builds, scans, and pushes an immutable digest that production hosts pull deterministically.',
+    },
+    {
+      name: '2. Single Public Edge & Network Tiering',
+      mechanism: 'Reverse Proxy (:80/:443) + internal: true DB net',
+      role: 'Only Nginx or Caddy binds host ports 80 and 443. API containers and databases have zero published host ports and communicate exclusively over user-defined Docker bridge networks.',
+    },
+    {
+      name: '3. Healthchecks & Restart Policies',
+      mechanism: 'HEALTHCHECK · restart: unless-stopped',
+      role: 'Docker watches process exit codes and custom HTTP/TCP health probes so crashed processes restart automatically and dependent services wait until upstreams are truly ready.',
+    },
+    {
+      name: '4. Explicit Resource Governance',
+      mechanism: 'cpus · mem_limit · pids_limit',
+      role: 'Cgroup limits prevent a memory leak or traffic spike in one service from triggering the Linux OOM killer against the host SSH daemon or database.',
+    },
+    {
+      name: '5. Bounded Logs & Persistent Backups',
+      mechanism: 'max-size: 10m · Named Volumes + Off-host S3',
+      role: 'Log rotation prevents container stdout from filling the root disk, while named volumes paired with scheduled off-host backups protect stateful database data.',
+    },
+  ]}
+/>
+
+<div id="compose-production-blueprint" className="scroll-mt-20">
+  <CodeBlock
+    language="yaml"
+    filename="compose.prod.yaml"
+  code={`services:
+  proxy:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - certs:/etc/letsencrypt:ro
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - public_edge
+    logging: &default-logging
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  api:
+    image: ghcr.io/acme/api:\${APP_VERSION}
+    restart: unless-stopped
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - public_edge
+      - data_tier
+    logging: *default-logging
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          cpus: "1.5"
+          memory: 1G
+    networks:
+      - data_tier
+    logging: *default-logging
+
+networks:
+  public_edge:
+  data_tier:
+    internal: true
+
+volumes:
+  pg_data:
+  certs:`}
+  />
+</div>
+
+<TerminalBlock
+  title="Verify running healthchecks and resource footprint in production"
+  command={`docker compose -f compose.prod.yaml ps
+docker stats --no-stream --format "table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}\t{{.PIDs}}"`}
+  output={`NAME           IMAGE                        STATUS                    PORTS
+prod-api-1     ghcr.io/acme/api:1.8.4       Up 3 hours (healthy)
+prod-db-1      postgres:16-alpine           Up 3 hours (healthy)
+prod-proxy-1   nginx:1.27-alpine            Up 3 hours                0.0.0.0:80->80/tcp, 0.0.0.0:443->443/tcp
+
+NAME           CPU %     MEM USAGE / LIMIT   PIDS
+prod-api-1     2.41%     142MiB / 512MiB     11
+prod-db-1      1.18%     284MiB / 1GiB       18
+prod-proxy-1   0.35%     18.4MiB / 7.7GiB    5`}
+/>
+
+<ConceptExplanation
+  id="single-host-vs-orchestrator"
+  title="Single-Host Compose vs Multi-Node Orchestrators"
+  kind="platform"
+>
+  <p>
+    You do not need Kubernetes on day one. A well-architected single-host Docker Compose setup on a
+    cloud VM handles thousands of requests per second with minimal operational complexity. Move to
+    a multi-node orchestrator only when your reliability or scaling requirements outgrow a single
+    host.
+  </p>
+</ConceptExplanation>
+
+<ComparisonTable
+  caption="Choosing Your Production Container Runtime Tier"
+  headers={['Dimension', 'Single-Host Docker Compose', 'Managed Container Service (AWS ECS / Fly)', 'Kubernetes (EKS / GKE)']}
+  highlightColumn={1}
+  rows={[
+    ['Operational Overhead', 'Very low (1 server, standard Linux + Compose)', 'Low-Medium (managed control plane)', 'High (clusters, ingress, CRDs, RBAC)'],
+    ['High Availability Across Hosts', 'No (single VM failure causes downtime)', 'Yes (multi-AZ task placement)', 'Yes (multi-zone pods + auto-healing)'],
+    ['Horizontal Auto-Scaling', 'Manual vertical scaling / manual replicas', 'Automatic based on CPU/ALB metrics', 'HPA / KEDA event-driven autoscaling'],
+    ['Ideal Team Fit', 'Solo founders, SMB SaaS, internal tools', 'Growing production web apps', 'Multi-team microservice platforms'],
+  ]}
+/>
+
+<WarningCallout title="Never Bind-Mount Host Source Code or Expose DB Ports in Production">
+  Keep <code>ports: [&quot;5432:5432&quot;]</code> out of production Compose files. Publishing a
+  database port in Docker bypasses <code>UFW</code> on Ubuntu by inserting direct{' '}
+  <code>DOCKER</code> iptables NAT rules—leaving your database exposed to the public internet
+  even when you thought your host firewall blocked it!
+</WarningCallout>
+
+<InfoCallout title="Why deploy.resources.limits Works in Compose V2">
+  Historically, Docker Compose v2/v3 YAML ignored <code>deploy.resources</code> outside Swarm
+  mode. Modern <strong>Docker Compose V2</strong> (the Go plugin invoked via{' '}
+  <code>docker compose</code>) honors <code>deploy.resources.limits</code> natively on standalone
+  hosts as well.
+</InfoCallout>
+
+<KeyTakeaways
+  items={[
+    'Production Docker architecture replaces mutable dev mounts and exposed ports with immutable versioned images, TLS reverse proxies, and internal-only data networks.',
+    'Only the reverse proxy should bind public ports 80/443; publishing database ports directly in Docker can bypass host UFW firewall rules.',
+    'Every production service needs a meaningful HEALTHCHECK, restart policy, memory/CPU limits, and bounded log rotation.',
+    'Single-host Docker Compose is a strong production architecture until you need multi-host high availability or elastic autoscaling.',
+  ]}
+/>
+
+<KnowledgeCheck
+  questions={[
+    {
+      question: 'Why should database containers attach only to a network marked internal: true with no published ports?',
+      options: [
+        'It speeds up SQL queries by disabling TCP checksums.',
+        'It guarantees neither external internet clients nor unauthorized networks can reach the database socket, while keeping Docker’s UFW-bypassing NAT rules out of iptables.',
+        'PostgreSQL refuses to boot on public Docker bridges.',
+      ],
+      correctIndex: 1,
+      explanation:
+        'An internal Docker network blocks outbound internet routing and keeps the database strictly reachable by containers attached to that specific network.',
+    },
+    {
+      question: 'What happens if you omit logging max-size and max-file options on high-traffic production containers?',
+      options: [
+        'Docker automatically deletes logs after 24 hours.',
+        'The json-file driver grows without bound until the host disk hits 100% and crashes services.',
+        'Logs are redirected to /dev/null.',
+      ],
+      correctIndex: 1,
+      explanation:
+        'By default, Docker’s json-file logging driver has no size cap and can exhaust host storage.',
+    },
+  ]}
+/>

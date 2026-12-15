@@ -1,0 +1,172 @@
+export const sections = [
+  { id: 'learning-objectives', label: 'Learning Objectives' },
+  { id: 'top-level-volumes', label: 'Top-Level Named Volumes in Compose' },
+  { id: 'sharing-volumes-across-services', label: 'Sharing Volumes Across Compose Services' },
+  { id: 'external-volumes', label: 'External Volumes & Custom Volume Names' },
+  { id: 'down-vs-down-v', label: 'The Danger of docker compose down -v' },
+  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'knowledge-check', label: 'Knowledge Check' },
+];
+
+<LearningObjectives
+  objectives={[
+    'Declare and attach top-level named volumes in compose.yaml using both short and long mount syntax.',
+    'Share persistent or build-output volumes safely across multiple Compose services (writer vs read-only reader).',
+    'Protect production volumes using external: true and understand exactly when docker compose down -v deletes data.',
+  ]}
+/>
+
+<ConceptExplanation
+  id="top-level-volumes"
+  title="Top-Level Named Volumes in Compose"
+  kind="implementation"
+>
+  <p>
+    In <code>compose.yaml</code>, any named volume referenced inside a service&apos;s{' '}
+    <code>volumes:</code> list <strong>must also be declared</strong> in the top-level{' '}
+    <code>volumes:</code> section. Without that top-level entry, Compose treats a relative string
+    like <code>./data:/data</code> as a bind mount or rejects an undeclared volume name during YAML
+    validation.
+  </p>
+  <p>
+    By default, Compose prefixes top-level volume names with your project name—so{' '}
+    <code>pgdata:</code> inside project <code>shop</code> becomes Docker volume{' '}
+    <code>shop_pgdata</code>, preventing collisions if another project on the same host also
+    declares <code>pgdata</code>.
+  </p>
+</ConceptExplanation>
+
+<div id="sharing-volumes-across-services" className="scroll-mt-20">
+  <CodeBlock
+    language="yaml"
+    filename="compose.yaml"
+    code={`services:
+  frontend-builder:
+    build: ./web
+    command: ["npm", "run", "build"]
+    volumes:
+      # Long syntax makes mount type and options explicit
+      - type: volume
+        source: static_assets
+        target: /app/dist
+
+  nginx:
+    image: nginx:alpine
+    ports:
+      - "80:80"
+    depends_on:
+      frontend-builder:
+        condition: service_completed_successfully
+    volumes:
+      # Nginx mounts the exact same volume read-only
+      - type: volume
+        source: static_assets
+        target: /usr/share/nginx/html
+        read_only: true
+
+  db:
+    image: mongo:7.0
+    volumes:
+      - mongo_data:/data/db
+
+volumes:
+  static_assets:
+  mongo_data:`}
+  />
+</div>
+
+<div id="external-volumes" className="scroll-mt-20">
+  <ConceptExplanation
+    title="External Volumes & Custom Volume Names"
+    kind="production"
+  >
+    <p>
+      Sometimes a database volume is provisioned out-of-band (for example, by Terraform, a backup
+      restore script, or an NFS/EBS driver) and must <strong>never</strong> be managed or deleted by
+      Compose lifecycle commands. Setting <code>external: true</code> tells Compose: &ldquo;Expect
+      this exact volume name to already exist in Docker Engine; fail if missing, and never delete it
+      on <code>down -v</code>.&rdquo;
+    </p>
+  </ConceptExplanation>
+
+  <CodeBlock
+    language="yaml"
+    filename="external-volumes.yaml"
+    code={`services:
+  db:
+    image: postgres:16-alpine
+    volumes:
+      - prod_pgdata:/var/lib/postgresql/data
+
+volumes:
+  prod_pgdata:
+    external: true
+    # Optional explicit name if it differs from the Compose key
+    name: prod_postgres_primary_v1`}
+  />
+</div>
+
+<ComparisonTable
+  caption="Compose Volume Lifecycle Behavior"
+  headers={['Volume Declaration', 'Created by `up`?', 'Removed by `down`?', 'Removed by `down -v`?']}
+  rows={[
+    ['Top-level named volume (`pgdata:`)', 'Yes (<project>_pgdata)', 'No (preserved)', 'YES (permanently deleted!)'],
+    ['Bind mount (`./src:/app/src`)', 'Host path used directly', 'No (host files untouched)', 'No (host files untouched)'],
+    ['External volume (`external: true`)', 'No (must pre-exist)', 'No', 'No (protected from down -v)'],
+    ['Anonymous volume (`- /app/cache`)', 'Yes (random SHA ID)', 'No (orphaned)', 'Yes (deleted)'],
+  ]}
+  highlightColumn={3}
+/>
+
+<div id="down-vs-down-v" className="scroll-mt-20">
+  <WarningCallout title="Treat `docker compose down -v` as a Destructive Wipe Command">
+    Running <code>docker compose down</code> stops and removes containers and Compose networks while
+    keeping your named volumes safe. Adding the <code>-v</code> (<code>--volumes</code>) flag
+    deletes every non-external named volume declared in <code>compose.yaml</code>—instantly wiping
+    your local or production database. Never put <code>down -v</code> in deployment scripts!
+  </WarningCallout>
+</div>
+
+<TerminalBlock
+  title="Inspecting Project-Prefixed Volumes Created by Compose"
+  command="docker volume ls --filter label=com.docker.compose.project=shop"
+  output={`DRIVER    VOLUME NAME
+local     shop_mongo_data
+local     shop_static_assets`}
+/>
+
+<KeyTakeaways
+  items={[
+    'Declare every named volume in the top-level volumes: block of compose.yaml so Compose provisions and namespaces it cleanly.',
+    'Multiple Compose services can mount the same named volume simultaneously, with reader services using read_only: true.',
+    'Use external: true for pre-provisioned or restored volumes that Compose must never create or delete.',
+    'docker compose down preserves named volumes, whereas docker compose down -v permanently destroys all non-external volumes.',
+  ]}
+/>
+
+<KnowledgeCheck
+  questions={[
+    {
+      question: 'What is the safest way to prevent `docker compose down -v` from accidentally deleting a critical database volume?',
+      options: [
+        'Pre-create the volume with `docker volume create` and mark it `external: true` in `compose.yaml`.',
+        'Omit the top-level `volumes:` section completely.',
+        'Replace the named volume with a `tmpfs` mount.',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Compose never deletes volumes marked `external: true`, even when `-v` is passed to `docker compose down`.',
+    },
+    {
+      question: 'If your project directory is named `billing` and `compose.yaml` declares a top-level volume `pgdata:`, what actual volume name does Docker Engine create?',
+      options: [
+        '`billing_pgdata` (unless overridden by `name:`).',
+        '`pgdata` directly.',
+        '`default_pgdata`.',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Compose namespaces resources with the project name prefix (`<project>_<volume>`) so multiple stacks can share the same host safely.',
+    },
+  ]}
+/>

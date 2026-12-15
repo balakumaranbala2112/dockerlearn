@@ -1,0 +1,92 @@
+export const sections = [
+  { id: 'learning-objectives', label: 'Learning Objectives' },
+  { id: 'mapping-problems-to-primitives', label: 'Problem-to-Primitive Map' },
+  { id: 'interactive-diagram', label: 'Interactive Problem-Solution Diagram' },
+  { id: 'summary-matrix', label: 'Chapter 01 Synthesis Matrix' },
+  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'knowledge-check', label: 'Knowledge Check' },
+];
+
+<LearningObjectives
+  objectives={[
+    'Connect every pre-Docker shipping bottleneck directly to the Docker primitive that resolves it.',
+    'Review the full end-to-end value proposition before diving into Docker Engine internals in Chapter 02.',
+  ]}
+/>
+
+<ConceptExplanation
+  id="mapping-problems-to-primitives"
+  title="Connecting Every Pain Point to Its Architectural Fix"
+  kind="mental-model"
+>
+  <p>
+    Throughout Chapter 01, we traced why software teams struggled before containers: inconsistent
+    machines, shared-library dependency collisions, mutable server drift, and heavyweight VMs.
+    The diagram below summarizes how Docker’s building blocks lock together to solve all four
+    simultaneously.
+  </p>
+</ConceptExplanation>
+
+<div id="interactive-diagram" className="scroll-mt-20">
+  <LessonDiagram diagramId="docker-problem-solution" />
+</div>
+
+<div id="summary-matrix" className="scroll-mt-20">
+  <ComparisonTable
+    caption="Chapter 01 Synthesis: Problem → Docker Solution → Mechanism"
+    headers={['Legacy Problem', 'Docker Solution', 'Underlying Mechanism']}
+    highlightColumn={1}
+    rows={[
+      [
+        'Works on My Machine',
+        'Immutable OCI Image',
+        'Bundles app + runtime + system libraries into one SHA-256 artifact',
+      ],
+      [
+        'Dependency Hell',
+        'Private Container Rootfs',
+        'Linux Mount Namespace + OverlayFS isolated directory tree',
+      ],
+      [
+        'Mutable Server Drift',
+        'Declarative Dockerfile & Ephemeral Containers',
+        'Rebuildable layers replaced atomically instead of patched via SSH',
+      ],
+      [
+        'Heavy VM Footprint',
+        'Shared Host Linux Kernel',
+        'PID, NET, IPC, UTS namespaces + cgroups resource caps',
+      ],
+    ]}
+  />
+</div>
+
+<InfoCallout title="Ready for Chapter 02: Docker Fundamentals">
+  Now that you understand <em>why</em> Docker exists, Chapter 02 opens the hood on{' '}
+  <strong>how Docker actually executes</strong>—tracing the Docker CLI, <code>dockerd</code>,{' '}
+  <code>containerd</code>, and <code>runc</code> step by step.
+</InfoCallout>
+
+<KeyTakeaways
+  items={[
+    'Immutable OCI images solve environment parity ("works on my machine").',
+    'Isolated mount namespaces and layered root filesystems eliminate dependency hell.',
+    'Sharing the host Linux kernel via namespaces and cgroups delivers near-native performance without guest OS bloat.',
+  ]}
+/>
+
+<KnowledgeCheck
+  questions={[
+    {
+      question: 'Which Docker mechanism directly eliminates "Works on My Machine" environment drift between CI and production?',
+      options: [
+        'Packaging the application, runtime, and OS user-space libraries into one immutable, content-addressable OCI image.',
+        'Running `npm install` directly on production servers over SSH.',
+        'Sharing `/usr/lib` across all hosts via network drive.',
+      ],
+      correctIndex: 0,
+      explanation:
+        'An OCI image locks the entire user-space stack into an immutable artifact verified by SHA-256 digest.',
+    },
+  ]}
+/>

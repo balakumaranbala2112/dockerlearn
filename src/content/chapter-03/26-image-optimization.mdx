@@ -1,0 +1,128 @@
+export const sections = [
+  { id: 'learning-objectives', label: 'Learning Objectives' },
+  { id: 'why-size-matters', label: 'Why Smaller Images Win in Production' },
+  { id: 'base-image-spectrum', label: 'Base Image Spectrum: Debian vs Slim vs Alpine vs Distroless' },
+  { id: 'optimization-checklist', label: 'Step-by-Step Optimization Playbook' },
+  { id: 'alpine-caveat', label: 'musl libc vs glibc Caveat' },
+  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'knowledge-check', label: 'Knowledge Check' },
+];
+
+<LearningObjectives
+  objectives={[
+    'Compare `debian:bookworm`, `debian:bookworm-slim`, `alpine`, `distroless`, and `scratch` base images on size, compatibility, and CVE surface.',
+    'Apply concrete layer-reduction techniques (`--no-install-recommends`, `--no-cache-dir`, single-`RUN` cleanup, multi-stage builds).',
+    'Avoid `musl libc` DNS and Python wheel compilation traps when choosing Alpine.',
+  ]}
+/>
+
+<ConceptExplanation
+  id="why-size-matters"
+  title="Smaller Images Mean Faster Deploys and Fewer CVEs"
+  kind="production"
+>
+  <p>
+    Every megabyte inside a container image is paid repeatedly: during CI uploads, across Kubernetes
+    autoscaling pulls, in local developer bandwidth, and in vulnerability scanner findings. A
+    900 MB full Debian image ships hundreds of utilities (<code>curl</code>, <code>perl</code>,{' '}
+    <code>gcc</code>, <code>apt</code>) that your app never executes—yet security scanners flag
+    CVEs in every one of them, and attackers can use those binaries as living-off-the-land tools.
+  </p>
+</ConceptExplanation>
+
+<div id="base-image-spectrum" className="scroll-mt-20">
+  <ComparisonTable
+    caption="Choosing the Right Base Image"
+    headers={['Base Image', 'Compressed / Unpacked Size', 'C Library & Shell', 'Best Fit']}
+    highlightColumn={2}
+    rows={[
+      ['Full Debian / Ubuntu (`python:3.12`)', '~350 MB – 1 GB', 'glibc + bash + compilers', 'Builder stages or legacy apps needing full OS tooling'],
+      ['Debian Slim (`python:3.12-slim`)', '~45 – 130 MB', 'glibc + minimal sh/coreutils', 'Python, Node, and C-extension workloads needing glibc'],
+      ['Alpine (`node:22-alpine`)', '~7 – 55 MB', 'musl libc + busybox ash', 'Static/Node/Go apps comfortable with musl libc'],
+      ['Distroless (`gcr.io/distroless/...`)', '~2 – 50 MB', 'glibc (no shell, no apk/apt)', 'Security-hardened production Go, Java, Node, Python runtimes'],
+      ['Scratch (`FROM scratch`)', '0 MB base', 'None (kernel syscalls only)', 'Purely static binaries (Go with CGO_ENABLED=0, Rust musl)'],
+    ]}
+  />
+</div>
+
+<div id="optimization-checklist" className="scroll-mt-20">
+  <StepByStep
+    title="Image Optimization Checklist"
+    steps={[
+      {
+        title: '1. Start with Multi-Stage Builds + Slim/Distroless Runtime',
+        description:
+          'Move compilers, `build-essential`, and test runners out of the final stage. This single step usually eliminates 60–90% of image bloat.',
+      },
+      {
+        title: '2. Skip Recommended Packages & Delete Package Indexes',
+        description:
+          'On Debian/Ubuntu, pass `--no-install-recommends` and remove `/var/lib/apt/lists/*` in the same `RUN` command. On Alpine, use `apk add --no-cache`.',
+        code: 'RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && rm -rf /var/lib/apt/lists/*',
+      },
+      {
+        title: '3. Disable Language Package Caches',
+        description:
+          'Pass `--no-cache-dir` to `pip` (or use BuildKit `--mount=type=cache`) and `npm ci --omit=dev` so cache tarballs are never committed into layers.',
+      },
+      {
+        title: '4. Inspect Bloat with `docker history` or `dive`',
+        description:
+          'Audit exact per-layer byte sizes and wasted duplicate files before pushing to production registries.',
+        code: 'docker history --human --format "{{.Size}}\t{{.CreatedBy}}" my-app:opt',
+      },
+    ]}
+  />
+</div>
+
+<div id="alpine-caveat" className="scroll-mt-20">
+  <WarningCallout title="Alpine (`musl libc`) Is Not Always Smaller or Faster for Python">
+    Python data-science packages (<code>numpy</code>, <code>pandas</code>, <code>cryptography</code>)
+    publish pre-compiled <code>manylinux</code> wheels built against <strong>glibc</strong>. On
+    Alpine’s <strong>musl libc</strong>, <code>pip</code> often falls back to compiling C/Rust
+    extensions from source—requiring <code>gcc</code>, inflating build times from 5 seconds to 10
+    minutes, and producing a <em>larger</em> image than <code>python:3.12-slim</code>!
+  </WarningCallout>
+</div>
+
+<InfoCallout title="Debugging Shell-less Distroless Containers">
+  Because Distroless images intentionally omit <code>/bin/sh</code> and <code>ls</code>, you
+  cannot run <code>docker exec -it app sh</code>. Instead, inspect live containers using{' '}
+  <code>docker debug</code> (Docker Desktop/CLI) or Kubernetes ephemeral debug containers (
+  <code>kubectl debug -it --image=busybox</code>)—keeping production runtime images shell-free.
+</InfoCallout>
+
+<KeyTakeaways
+  items={[
+    'Choose the smallest base that matches your runtime ABI: `scratch`/`distroless` for static binaries, `-slim` for Python/glibc workloads, and `-alpine` when musl compatibility is verified.',
+    'Always combine package installation and cache cleanup (`rm -rf /var/lib/apt/lists/*`) in a single `RUN` layer.',
+    'Multi-stage builds plus `.dockerignore` deliver far larger and safer gains than manual layer squashing.',
+  ]}
+/>
+
+<KnowledgeCheck
+  questions={[
+    {
+      question: 'Why might `python:3.12-slim` produce a faster build and smaller image than `python:3.12-alpine` for an app using `numpy` and `psycopg2`?',
+      options: [
+        'Pre-built `manylinux` Python wheels target `glibc` (used in `-slim`), whereas Alpine’s `musl` often forces installing `gcc` and compiling native extensions from source.',
+        'Alpine Linux does not support Python 3.',
+        '`-slim` automatically deletes unused Python modules at runtime.',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Using `-slim` avoids pulling in C compilers and musl wheel builds while keeping base OS size modest (~45 MB compressed).',
+    },
+    {
+      question: 'What is the security advantage of `gcr.io/distroless` over `debian:bookworm-slim` for a compiled Go or Java service?',
+      options: [
+        'Distroless removes shells (`/bin/sh`), package managers, and OS utilities, shrinking both CVE count and post-exploit attacker tooling.',
+        'Distroless runs containers inside a dedicated Type-1 hypervisor.',
+        'Distroless encrypts all TCP packets automatically.',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Fewer binaries in the container rootfs means fewer OS-package CVEs and no shell for attackers to invoke if the app is compromised.',
+    },
+  ]}
+/>

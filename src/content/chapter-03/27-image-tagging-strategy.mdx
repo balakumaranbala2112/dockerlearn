@@ -1,0 +1,140 @@
+export const sections = [
+  { id: 'learning-objectives', label: 'Learning Objectives' },
+  { id: 'tags-are-mutable', label: 'Tags Are Mutable Pointers' },
+  { id: 'why-latest-breaks', label: 'Why `:latest` Breaks Production' },
+  { id: 'tagging-strategies', label: 'Comparing Tagging & Pinning Strategies' },
+  { id: 'ci-tagging-workflow', label: 'Production CI Tagging & Digest Pinning' },
+  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'knowledge-check', label: 'Knowledge Check' },
+];
+
+<LearningObjectives
+  objectives={[
+    'Distinguish mutable human tags (`:1.4.2`, `:latest`) from immutable content-addressable digests (`@sha256:...`).',
+    'Explain why relying on `:latest` in production causes silent version drift, broken rollbacks, and inconsistent nodes.',
+    'Implement a deterministic CI/CD tagging strategy combining SemVer, Git commit SHAs, and digest pinning.',
+  ]}
+/>
+
+<ConceptExplanation
+  id="tags-are-mutable"
+  title="Tags Are Mutable Aliases, Not Immutable Versions"
+  kind="mental-model"
+>
+  <p>
+    In Docker, a <strong>tag</strong> is simply a mutable label pointing to an image manifest
+    digest—much like a Git branch pointer. Pushing a new build to <code>acme/api:latest</code> or{' '}
+    <code>acme/api:v2</code> silently overwrites what that tag points to on the registry.
+  </p>
+  <p>
+    Even the special <code>:latest</code> tag has no magical "newest version" logic; it is merely
+    the default string Docker appends when you omit <code>:tag</code>.
+  </p>
+</ConceptExplanation>
+
+<div id="why-latest-breaks" className="scroll-mt-20">
+  <WarningCallout title="Three Ways `:latest` Causes Production Outages">
+    <ul>
+      <li>
+        <strong>Cluster Skew:</strong> Node 1 pulled <code>:latest</code> on Tuesday (v2.1); Node 2
+        autoscales on Thursday and pulls a freshly pushed <code>:latest</code> (v2.2)—running two
+        incompatible versions behind the same load balancer.
+      </li>
+      <li>
+        <strong>Impossible Rollbacks:</strong> Once CI overwrites <code>:latest</code>, you have no
+        tag pointing back to Tuesday’s working build.
+      </li>
+      <li>
+        <strong>Stale Local Cache:</strong> If a host already has a local image named{' '}
+        <code>:latest</code>, <code>docker run</code> or Kubernetes <code>IfNotPresent</code> will
+        keep running the old cached image instead of pulling updates.
+      </li>
+    </ul>
+  </WarningCallout>
+</div>
+
+<div id="tagging-strategies" className="scroll-mt-20">
+  <ComparisonTable
+    caption="Image Tagging & Pinning Strategies"
+    headers={['Strategy', 'Example', 'Mutability', 'Recommended Use']}
+    highlightColumn={1}
+    rows={[
+      ['Implicit / `:latest`', 'nginx:latest', 'Highly mutable', 'Quick local experiments only; avoid in production'],
+      ['Major / Minor Moving Tag', 'node:22-alpine', 'Mutable (receives patches)', 'Base images in Dockerfiles when paired with regular rebuilds'],
+      ['SemVer + Git SHA', 'acme/api:1.8.4-9f3a21c', 'Immutable by convention', 'Release artifacts; instant traceability to exact Git commit'],
+      ['Immutable Digest Pin', 'node:22-alpine@sha256:812a1019...', 'Cryptographically immutable', 'Production Kubernetes manifests & supply-chain security'],
+    ]}
+  />
+</div>
+
+<div id="ci-tagging-workflow" className="scroll-mt-20">
+  <StepByStep
+    title="Recommended Multi-Tag + Digest Workflow in CI/CD"
+    steps={[
+      {
+        title: '1. Pin Base Images in Your Dockerfile',
+        description:
+          'Avoid `FROM node:latest`. Pin at least major/minor + variant (`FROM node:22.11-alpine3.20`) or pin the exact digest (`@sha256:...`) and let Dependabot/Renovate open automated bump PRs.',
+      },
+      {
+        title: '2. Apply Both Git SHA and SemVer Tags to Every Build',
+        description:
+          'Attach an immutable commit SHA tag on every CI build and a SemVer tag on release branches—pointing both aliases to the exact same image.',
+        code: 'docker build -t ghcr.io/acme/api:sha-9f3a21c -t ghcr.io/acme/api:1.8.4 .',
+      },
+      {
+        title: '3. Deploy Using the Immutable Digest Output',
+        description:
+          'Capture the manifest digest printed by `docker push` (or `docker buildx build --metadata-file`) and deploy `@sha256:...` to production.',
+        code: 'docker pull ghcr.io/acme/api@sha256:e4c9f8b2d1a4776c982a10f9d13022c1...',
+      },
+    ]}
+  />
+</div>
+
+<TerminalBlock
+  title="Finding a Pulled Image’s Immutable RepoDigest"
+  command="docker image inspect node:22-alpine --format '{{json .RepoDigests}}'"
+  output={`["node@sha256:812a1019b8ef6aa0fb1b1d02c8d30764a9483b6e26328a70d0f3e60878a7f0e6"]`}
+/>
+
+<InfoCallout title="Using OCI Labels for Instant Provenance">
+  Combine tags with standard OCI image labels (<code>org.opencontainers.image.revision</code>,{' '}
+  <code>org.opencontainers.image.source</code>, <code>org.opencontainers.image.version</code>) so
+  operators can trace any running container straight back to its Git commit and CI pipeline run.
+</InfoCallout>
+
+<KeyTakeaways
+  items={[
+    'Docker tags are mutable pointers; `:latest` is only a default fallback string and never guarantees consistency.',
+    'Tag CI builds with immutable identifiers like Git commit SHAs (`sha-9f3a21c`) and SemVer (`1.8.4`) so rollbacks are unambiguous.',
+    'Pin production deployments and sensitive base images by `@sha256:<digest>` for cryptographic reproducibility.',
+  ]}
+/>
+
+<KnowledgeCheck
+  questions={[
+    {
+      question: 'Which image reference guarantees that every node in a cluster pulls the exact same byte-for-byte image manifest, even if someone overwrites a tag on the registry?',
+      options: [
+        'acme/api:1.8.4@sha256:e4c9f8b2d1a4...',
+        'acme/api:latest',
+        'acme/api:stable',
+      ],
+      correctIndex: 0,
+      explanation:
+        'A `@sha256:...` digest reference pins the cryptographic hash of the manifest itself and cannot be silently mutated.',
+    },
+    {
+      question: 'What happens when a Kubernetes node with `imagePullPolicy: IfNotPresent` already has `acme/api:latest` cached locally and you push a new build to `:latest`?',
+      options: [
+        'The node reuses its stale local `:latest` image instead of pulling the new build.',
+        'Docker automatically checks Docker Hub every 5 seconds and restarts the container.',
+        'The kernel blocks the container from starting.',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Because the tag name `:latest` already exists locally, `IfNotPresent` skips pulling, leading to mixed versions across nodes.',
+    },
+  ]}
+/>

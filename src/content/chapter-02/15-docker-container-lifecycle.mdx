@@ -1,0 +1,161 @@
+export const sections = [
+  { id: 'learning-objectives', label: 'Learning Objectives' },
+  { id: 'state-machine', label: 'The Container State Machine' },
+  { id: 'lifecycle-diagram', label: 'Interactive Lifecycle Transitions' },
+  { id: 'signals-and-exit-codes', label: 'SIGTERM, SIGKILL & Exit Codes' },
+  { id: 'lifecycle-commands', label: 'Lifecycle Command Reference' },
+  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'knowledge-check', label: 'Knowledge Check' },
+];
+
+<LearningObjectives
+  objectives={[
+    'Trace how a container transitions across `created`, `running`, `paused`, `exited`, and `removed` states.',
+    'Explain what happens during `docker stop` (`SIGTERM` → grace period → `SIGKILL`) versus `docker kill`.',
+    'Interpret common Linux container exit codes (`0`, `1`, `137`, `143`) to diagnose crashes and OOM kills.',
+  ]}
+/>
+
+<ConceptExplanation
+  id="state-machine"
+  title="A Container Is a Supervised Process Lifecycle"
+  kind="mental-model"
+>
+  <p>
+    Unlike a virtual machine that boots an entire operating system, a Docker container’s lifetime is
+    tied directly to its <strong>PID 1 foreground process</strong>. When PID 1 starts, the container
+    enters the <code>running</code> state; the instant PID 1 exits—whether cleanly or via crash—the
+    container transitions to <code>exited</code>.
+  </p>
+  <p>
+    Understanding this state machine explains why backgrounding a daemon inside a container (for
+    example running <code>service nginx start</code> without <code>daemon off;</code>) causes the
+    container to exit immediately: the foreground launcher exits with code <code>0</code>, so the
+    kernel tears down the PID namespace.
+  </p>
+</ConceptExplanation>
+
+<div id="lifecycle-diagram" className="scroll-mt-20">
+  <InteractiveDiagram
+    title="Docker Container Lifecycle State Machine"
+    filename="container-lifecycle.diagram"
+    nodes={[
+      {
+        id: 'created',
+        label: 'Created (`docker create`)',
+        sublabel: 'Namespaces & writable upperdir allocated',
+        role: 'containerd has unpacked the OverlayFS snapshot and written the OCI bundle, but PID 1 has not started yet.',
+        details: 'No CPU or RAM is consumed by an application process in this state.',
+      },
+      {
+        id: 'running',
+        label: 'Running (`docker start` / `docker run`)',
+        sublabel: 'PID 1 executing inside isolated namespaces',
+        role: 'runc executes the entrypoint process inside cgroups and namespaces; container remains alive as long as PID 1 runs.',
+        details: 'docker run combines create + start into a single CLI command.',
+      },
+      {
+        id: 'paused',
+        label: 'Paused (`docker pause`)',
+        sublabel: 'Frozen via cgroup freezer',
+        role: 'All processes inside the container are suspended by the Linux cgroup freezer without terminating memory state.',
+        details: 'Memory stays allocated; unpausing resumes execution immediately from the exact instruction pointer.',
+      },
+      {
+        id: 'exited',
+        label: 'Exited / Stopped (`docker stop` / exit)',
+        sublabel: 'Process terminated · Writable layer retained',
+        role: 'PID 1 has ended and its exit code is recorded. The writable container layer and logs remain on disk for inspection.',
+        details: 'You can inspect logs with `docker logs` or restart it with `docker start`.',
+      },
+      {
+        id: 'removed',
+        label: 'Removed (`docker rm`)',
+        sublabel: 'Writable layer & metadata deleted',
+        role: 'Deletes the container’s writable OverlayFS upperdir, logs, and metadata. Anonymous volumes remain unless `-v` is passed.',
+        details: 'Passing `--rm` to `docker run` triggers automatic removal as soon as the container exits.',
+      },
+    ]}
+  />
+</div>
+
+<ConceptExplanation
+  id="signals-and-exit-codes"
+  title="Graceful Shutdown: `SIGTERM` vs `SIGKILL`"
+  kind="implementation"
+>
+  <p>
+    When you execute <code>docker stop</code>, Docker sends <code>SIGTERM</code> (signal 15) to
+    PID 1 inside the container, giving your application a default <strong>10-second grace period</strong>{' '}
+    (configurable with <code>-t</code>) to close database pools, flush buffers, and finish in-flight
+    HTTP requests.
+  </p>
+  <p>
+    If PID 1 ignores <code>SIGTERM</code> (a common pitfall when wrapping commands in{' '}
+    <code>/bin/sh -c</code> shell form), Docker waits out the timeout and sends an uncatchable{' '}
+    <code>SIGKILL</code> (signal 9), terminating the process immediately with exit code{' '}
+    <code>137</code> (<code>128 + 9</code>).
+  </p>
+</ConceptExplanation>
+
+<div id="lifecycle-commands" className="scroll-mt-20">
+  <ComparisonTable
+    caption="Container Exit Codes & State Transitions"
+    headers={['Exit Code / Signal', 'Meaning', 'Common Root Cause']}
+    highlightColumn={0}
+    rows={[
+      ['0', 'Clean exit', 'Batch job finished or PID 1 daemonized into the background'],
+      ['1', 'Application error', 'Unhandled exception, bad config file, or missing environment variable'],
+      ['125 / 126 / 127', 'Docker / command error', 'Daemon run error (125), non-executable binary (126), binary not found (127)'],
+      ['137 (128 + 9)', 'Killed via SIGKILL', 'Grace period expired during `docker stop`, `docker kill`, or kernel OOM killer'],
+      ['143 (128 + 15)', 'Graceful SIGTERM exit', 'Application caught `SIGTERM` and exited cleanly during shutdown'],
+    ]}
+  />
+</div>
+
+<TerminalBlock
+  title="Inspecting Exit Code and OOM Status After a Crash"
+  command="docker inspect api-worker --format 'Status={{.State.Status}} ExitCode={{.State.ExitCode}} OOMKilled={{.State.OOMKilled}}'"
+  output={`Status=exited ExitCode=137 OOMKilled=true`}
+/>
+
+<WarningCallout title="Avoid `docker rm -f` for Stateful Containers">
+  Running <code>docker rm -f</code> sends <code>SIGKILL</code> without waiting for a graceful
+  shutdown. For databases or queue workers, always run <code>docker stop</code> first so the process
+  receives <code>SIGTERM</code> and flushes data to its volume cleanly.
+</WarningCallout>
+
+<KeyTakeaways
+  items={[
+    'A container lives only as long as its PID 1 foreground process remains running.',
+    'Stopped containers keep their writable filesystem layer and logs until explicitly deleted with `docker rm` (or auto-cleaned via `docker run --rm`).',
+    '`docker stop` sends `SIGTERM` followed by `SIGKILL` after 10 seconds; exit code `137` indicates a forced kill or an out-of-memory (`OOMKilled`) termination.',
+  ]}
+/>
+
+<KnowledgeCheck
+  questions={[
+    {
+      question: 'A container exits with code `137` and `OOMKilled=false` right after you ran `docker stop`. What most likely happened?',
+      options: [
+        'PID 1 failed to handle `SIGTERM` within the 10-second grace period, so Docker sent `SIGKILL` (128 + 9 = 137).',
+        'The application exited cleanly with zero errors.',
+        'The image layer checksum was corrupted.',
+      ],
+      correctIndex: 0,
+      explanation:
+        'When `SIGTERM` is ignored or shutdown takes longer than the stop timeout, Docker sends `SIGKILL` (signal 9), producing exit code 128 + 9 = 137.',
+    },
+    {
+      question: 'What happens to a container’s writable filesystem layer when it enters the `exited` state?',
+      options: [
+        'It stays on disk until `docker rm` removes the container.',
+        'It is permanently merged back into the base image.',
+        'It is deleted immediately on process exit even without `--rm`.',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Stopped containers retain their writable upperdir and logs so you can inspect or restart them until `docker rm` is invoked.',
+    },
+  ]}
+/>

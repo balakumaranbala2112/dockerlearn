@@ -1,0 +1,137 @@
+export const sections = [
+  { id: 'learning-objectives', label: 'Learning Objectives' },
+  { id: 'before-docker-existed', label: 'Containers Before Docker' },
+  { id: 'evolution-diagram', label: 'Kernel Isolation Timeline' },
+  { id: 'linux-primitives', label: 'Namespaces, cgroups & UnionFS' },
+  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'knowledge-check', label: 'Knowledge Check' },
+];
+
+<LearningObjectives
+  objectives={[
+    'Understand that Docker did not invent Linux containers—it unified decades of OS isolation primitives.',
+    'Trace the lineage from chroot (1979) through FreeBSD Jails, Solaris Zones, Linux namespaces, cgroups, and LXC.',
+    'Distinguish what Linux namespaces isolate versus what cgroups limit.',
+  ]}
+/>
+
+<ConceptExplanation
+  id="before-docker-existed"
+  title="Containers Existed Long Before Docker"
+  kind="mental-model"
+>
+  <p>
+    A common misconception is that Docker invented containers from scratch in 2013. In truth,
+    operating system researchers and kernel engineers spent over <strong>three decades</strong>{' '}
+    building the isolation primitives that make containers possible.
+  </p>
+  <p>
+    Docker’s breakthrough was taking low-level, hard-to-use Linux kernel mechanisms—specifically{' '}
+    <strong>namespaces</strong>, <strong>control groups (cgroups)</strong>, and{' '}
+    <strong>union filesystems</strong>—and wrapping them in a portable image format and developer
+    workflow.
+  </p>
+</ConceptExplanation>
+
+<div id="evolution-diagram" className="scroll-mt-20">
+  <InteractiveDiagram
+    title="Evolution of OS-Level Isolation Primitives"
+    filename="container-history.diagram"
+    nodes={[
+      {
+        id: 'chroot',
+        label: '1979 · Unix chroot()',
+        sublabel: 'Version 7 Unix / BSD',
+        role: 'Changed the apparent root directory (/) for a process and its children—the earliest filesystem jail.',
+        details: 'Isolated directory visibility only; did not isolate PIDs, networking, or CPU/RAM.',
+      },
+      {
+        id: 'jails',
+        label: '2000 · FreeBSD Jails',
+        sublabel: 'First Practical Multi-Tenant OS Jails',
+        role: 'Extended chroot with process, user, and IP-address isolation so hosting providers could partition FreeBSD hosts.',
+      },
+      {
+        id: 'zones-vserver',
+        label: '2001–2005 · Linux-VServer, OpenVZ & Solaris Zones',
+        sublabel: 'Early OS Virtualization',
+        role: 'Demonstrated near-zero-overhead multi-tenant OS environments, though Linux implementations required out-of-tree kernel patches.',
+      },
+      {
+        id: 'cgroups-ns',
+        label: '2006–2008 · Linux cgroups & Namespaces',
+        sublabel: 'Merged Into Upstream Linux Kernel',
+        role: 'Google engineers contributed Process Containers (renamed cgroups) while Linux added mount, PID, network, IPC, and UTS namespaces.',
+        details: 'This upstream kernel foundation eliminated custom kernel patches.',
+      },
+      {
+        id: 'lxc',
+        label: '2008 · LXC (Linux Containers)',
+        sublabel: 'User-Space Tooling Over Kernel Primitives',
+        role: 'Combined cgroups and namespaces into a single Linux container runtime—powerful for sysadmins, but lacking portable layered images.',
+      },
+    ]}
+  />
+</div>
+
+<ConceptExplanation
+  id="linux-primitives"
+  title="The Two Pillars Inside the Linux Kernel"
+  kind="implementation"
+>
+  <p>
+    Modern Linux containers—whether launched by Docker, Podman, or Kubernetes—rely on two distinct
+    kernel subsystems working together:
+  </p>
+</ConceptExplanation>
+
+<ComponentDetails
+  title="Core Kernel Building Blocks"
+  items={[
+    {
+      name: 'Linux Namespaces (Visibility Isolation)',
+      mechanism: 'clone() · unshare() · setns()',
+      role: 'Control what a process can SEE: PID (private process tree), NET (private interfaces & routing), MNT (private filesystem mounts), UTS (hostname), IPC, and USER (UID mapping).',
+    },
+    {
+      name: 'Control Groups — cgroups (Resource Metering)',
+      mechanism: '/sys/fs/cgroup (cgroups v1 / v2)',
+      role: 'Control how much a process can USE: hard memory limits, CPU quotas, block I/O weights, and PID count caps to stop noisy-neighbor exhaustion.',
+    },
+    {
+      name: 'Union Filesystems (Copy-on-Write)',
+      mechanism: 'OverlayFS (lowerdir + upperdir)',
+      role: 'Stack immutable read-only image layers beneath a thin writable layer so containers launch instantly without copying gigabytes of files.',
+    },
+  ]}
+/>
+
+<InfoCallout title="Why LXC Alone Didn't Trigger the Container Revolution">
+  LXC created isolated Linux environments effectively, but it behaved much like lightweight VMs:
+  there was no standardized, layered image format, no Dockerfile build pipeline, and no universal
+  registry distribution workflow.
+</InfoCallout>
+
+<KeyTakeaways
+  items={[
+    'Container isolation evolved from 1979 Unix chroot through FreeBSD Jails, Solaris Zones, Linux namespaces, cgroups, and LXC.',
+    'Namespaces control what a process can see (PIDs, network, mounts); cgroups control how much CPU, RAM, and I/O it can consume.',
+    'Once cgroups and namespaces landed in the mainline Linux kernel, the stage was set for a portable image and developer toolchain.',
+  ]}
+/>
+
+<KnowledgeCheck
+  questions={[
+    {
+      question: 'In the Linux kernel, what is the difference between namespaces and cgroups?',
+      options: [
+        'Namespaces isolate what resources a process can see; cgroups limit how much CPU, memory, and I/O a process can use.',
+        'Namespaces limit RAM while cgroups isolate hostnames.',
+        'Both are identical aliases for chroot.',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Namespaces provide isolation of kernel views (PID, NET, MNT, UTS, IPC, USER), whereas cgroups enforce resource accounting and quotas.',
+    },
+  ]}
+/>

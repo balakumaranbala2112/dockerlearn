@@ -1,0 +1,173 @@
+export const sections = [
+  { id: 'learning-objectives', label: 'Learning Objectives' },
+  { id: 'registry-role', label: 'How Container Registries Work' },
+  { id: 'pull-push-flow', label: 'Pull & Push Protocol Flow' },
+  { id: 'image-naming', label: 'Decoding Fully Qualified Image Names' },
+  { id: 'hub-workflow-steps', label: 'Tag, Authenticate & Push Workflow' },
+  { id: 'rate-limits-security', label: 'Rate Limits, Private Registries & Supply Chain' },
+  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'knowledge-check', label: 'Knowledge Check' },
+];
+
+<LearningObjectives
+  objectives={[
+    'Explain how Docker registries (Docker Hub, GHCR, ECR, ACR) implement the OCI Distribution Specification.',
+    'Trace how `docker pull` and `docker push` check layer digests to skip transferring blobs already present.',
+    'Parse fully qualified image references (`registry/namespace/repository:tag@digest`) accurately.',
+  ]}
+/>
+
+<ConceptExplanation
+  id="registry-role"
+  title="Registries Are Content-Addressable Blob & Manifest Servers"
+  kind="mental-model"
+>
+  <p>
+    Just as GitHub hosts Git repositories and npm hosts JavaScript packages, a{' '}
+    <strong>Container Registry</strong> (like Docker Hub, GitHub Container Registry, or AWS ECR)
+    stores and distributes OCI images.
+  </p>
+  <p>
+    Under the hood, registries expose the standardized{' '}
+    <strong>OCI Distribution HTTP API (v2)</strong>. Instead of downloading an entire image on every
+    update, your Docker client downloads the manifest first, compares layer SHA-256 digests against
+    what you already have locally, and transfers <strong>only the missing layer blobs</strong>.
+  </p>
+</ConceptExplanation>
+
+<div id="pull-push-flow" className="scroll-mt-20">
+  <InteractiveDiagram
+    title="OCI Registry Pull & Push Protocol"
+    filename="docker-hub-workflow.diagram"
+    nodes={[
+      {
+        id: 'auth',
+        label: '1. Registry Auth Challenge (Bearer Token)',
+        sublabel: 'GET /v2/ → 401 → Token Service',
+        role: 'Registry returns a `WWW-Authenticate` realm; the client exchanges credentials (or anonymous scope) for a short-lived JWT.',
+        details: 'Credentials are stored via credential helpers in ~/.docker/config.json.',
+      },
+      {
+        id: 'manifest',
+        label: '2. Manifest Resolution',
+        sublabel: 'GET /v2/<repo>/manifests/<tag>',
+        role: 'Client fetches the OCI Image Index / Manifest JSON listing the config digest and all required layer digests.',
+        details: 'Accept headers advertise support for multi-arch OCI indexes and Docker schema2 manifests.',
+      },
+      {
+        id: 'dedup',
+        label: '3. Layer Digest Deduplication Check',
+        sublabel: 'HEAD /v2/<repo>/blobs/sha256:...',
+        role: 'During pull, Docker skips layers already in the local store. During push, Docker issues HEAD checks so unchanged base layers are never re-uploaded.',
+        details: 'Registry mounts or reports "Layer already exists" in milliseconds.',
+      },
+      {
+        id: 'transfer',
+        label: '4. Parallel Compressed Blob Transfer',
+        sublabel: 'GET or PUT/PATCH chunks (CDN-backed)',
+        role: 'Only missing compressed layer tarballs and the config JSON are streamed concurrently and verified against their SHA-256 digests.',
+        details: 'Docker Hub serves layer blobs via globally distributed CDN edge nodes.',
+      },
+    ]}
+  />
+</div>
+
+<div id="image-naming" className="scroll-mt-20">
+  <ComparisonTable
+    caption="Anatomy of a Fully Qualified Image Reference"
+    headers={['Segment', 'Example', 'Default When Omitted']}
+    highlightColumn={1}
+    rows={[
+      ['Registry Host', 'ghcr.io / 123456.dkr.ecr.us-east-1.amazonaws.com', 'docker.io (Docker Hub)'],
+      ['Namespace / Org', 'library / mycompany', 'library (Official Images on Docker Hub)'],
+      ['Repository Name', 'nginx / payments-api', 'Required (no default)'],
+      ['Tag', ':1.27-alpine', ':latest'],
+      ['Immutable Digest', '@sha256:a40c03cb...', 'Optional (pins exact manifest bytes)'],
+    ]}
+  />
+</div>
+
+<div id="hub-workflow-steps" className="scroll-mt-20">
+  <StepByStep
+    title="Standard Build, Tag, Login & Push Workflow"
+    steps={[
+      {
+        title: '1. Authenticate with the Registry',
+        description:
+          'Log in using a Personal Access Token (PAT) piped via `--password-stdin` in CI rather than passing secrets on the command line.',
+        code: 'echo "$DOCKER_PAT" | docker login -u acme-ci --password-stdin',
+      },
+      {
+        title: '2. Tag the Local Image with Target Registry Coordinates',
+        description:
+          'Re-tagging creates an alias pointing to the exact same local image ID without duplicating bytes.',
+        code: 'docker tag payments-api:build-42 acmeorg/payments-api:1.4.2',
+      },
+      {
+        title: '3. Push Only Changed Layers',
+        description:
+          'Docker checks each layer digest on the registry and uploads only your new application layers.',
+        code: 'docker push acmeorg/payments-api:1.4.2',
+      },
+      {
+        title: '4. Pull & Run on Target Hosts',
+        description:
+          'Production nodes pull the manifest, verify SHA-256 hashes of every layer, and launch the verified image.',
+        code: 'docker pull acmeorg/payments-api:1.4.2',
+      },
+    ]}
+  />
+</div>
+
+<TerminalBlock
+  title="Observing Layer Deduplication During `docker push`"
+  command="docker push acmeorg/payments-api:1.4.2"
+  output={`The push refers to repository [docker.io/acmeorg/payments-api]
+9b82d1a04f11: Pushed
+c34e812a9901: Layer already exists
+7a0f2e118b42: Mounted from library/node
+1.4.2: digest: sha256:e4c9f8b2d1a4... size: 1574`}
+/>
+
+<div id="rate-limits-security" className="scroll-mt-20">
+  <WarningCallout title="Avoid Unauthenticated Docker Hub Pulls in CI/CD">
+    Docker Hub enforces IP-based pull rate limits for anonymous requests. Shared CI runners and NAT
+    gateways frequently hit <code>429 Too Many Requests</code> unless workflows authenticate with a
+    registry token or use a pull-through registry mirror.
+  </WarningCallout>
+</div>
+
+<KeyTakeaways
+  items={[
+    'Writing `nginx` is shorthand for `docker.io/library/nginx:latest`.',
+    'Registries exchange manifests first and use `HEAD` digest checks so unchanged base layers are never re-downloaded or re-uploaded.',
+    'Always authenticate CI pipelines via `--password-stdin` and never rely on unauthenticated public pulls in production.',
+  ]}
+/>
+
+<KnowledgeCheck
+  questions={[
+    {
+      question: 'When you push a 2 KB application code change on top of a 150 MB Node.js base image, why does `docker push` finish in seconds?',
+      options: [
+        'Docker checks layer digests on the registry and skips uploading base layers that already exist ("Layer already exists" or "Mounted").',
+        'Docker automatically deletes the base image before pushing.',
+        'Docker compresses 150 MB down to 2 KB on every push.',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Content-addressable digests allow registries to deduplicate unchanged base layers across tags and repositories.',
+    },
+    {
+      question: 'What is the full canonical reference for `docker pull alpine`?',
+      options: [
+        'docker.io/library/alpine:latest',
+        'hub.docker.com/root/alpine:stable',
+        'localhost:5000/alpine:v1',
+      ],
+      correctIndex: 0,
+      explanation:
+        'When registry, namespace, and tag are omitted, Docker defaults to `docker.io`, `library`, and `:latest`.',
+    },
+  ]}
+/>

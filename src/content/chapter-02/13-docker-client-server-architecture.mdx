@@ -1,0 +1,153 @@
+export const sections = [
+  { id: 'learning-objectives', label: 'Learning Objectives' },
+  { id: 'client-server-model', label: 'The Client-Server Split' },
+  { id: 'client-server-diagram', label: 'Client-Server Diagram' },
+  { id: 'transport-mechanisms', label: 'Unix Sockets, SSH, and Remote TCP' },
+  { id: 'contexts-workflow', label: 'Switching Hosts with Docker Contexts' },
+  { id: 'security-warning', label: 'Socket & TCP Security Boundaries' },
+  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'knowledge-check', label: 'Knowledge Check' },
+];
+
+<LearningObjectives
+  objectives={[
+    'Explain how the Docker CLI communicates with `dockerd` over an HTTP REST API.',
+    'Compare local Unix domain sockets (`/var/run/docker.sock`), SSH contexts, and TLS-authenticated TCP endpoints.',
+    'Use `docker context` to target remote Docker Engines securely without modifying shell scripts.',
+  ]}
+/>
+
+<ConceptExplanation
+  id="client-server-model"
+  title="Your `docker` Command Is Just an HTTP Client"
+  kind="mental-model"
+>
+  <p>
+    The <code>docker</code> binary installed on your laptop does not have to run on the same
+    machine as the <code>dockerd</code> daemon that executes containers. Every subcommand—whether{' '}
+    <code>docker ps</code>, <code>docker build</code>, or <code>docker logs</code>—serializes your
+    request into an HTTP call against the Docker Engine REST API.
+  </p>
+  <p>
+    Because the interface is pure HTTP, a single local CLI can seamlessly manage containers running
+    on your local Linux kernel, inside a Docker Desktop VM, or on a remote cloud server.
+  </p>
+</ConceptExplanation>
+
+<div id="client-server-diagram" className="scroll-mt-20">
+  <LessonDiagram diagramId="docker-client-server" />
+</div>
+
+<div id="transport-mechanisms" className="scroll-mt-20">
+  <ComparisonTable
+    caption="Docker Client-Server Transport Options"
+    headers={['Transport', 'Endpoint Format', 'Authentication', 'Recommended Use']}
+    highlightColumn={1}
+    rows={[
+      [
+        'Local Unix Socket',
+        'unix:///var/run/docker.sock',
+        'Filesystem permissions (root / docker group)',
+        'Default local Linux & container-to-daemon tooling',
+      ],
+      [
+        'SSH Tunnel Context',
+        'ssh://deploy@prod-01.example.com',
+        'OpenSSH keys & ssh-agent',
+        'Remote administration without opening TCP ports',
+      ],
+      [
+        'TLS TCP Socket',
+        'tcp://10.0.1.25:2376',
+        'Mutual TLS (mTLS client + server certs)',
+        'Automated CI runners or legacy API integrations',
+      ],
+      [
+        'Unencrypted TCP (Avoid)',
+        'tcp://0.0.0.0:2375',
+        'None (unauthenticated)',
+        'Never expose publicly; immediate root takeover risk',
+      ],
+    ]}
+  />
+</div>
+
+<TerminalBlock
+  title="Querying the Docker REST API Directly with curl"
+  command="curl --unix-socket /var/run/docker.sock http://localhost/v1.45/info | jq '{ServerVersion, ContainersRunning, Driver}'"
+  output={`{
+  "ServerVersion": "27.3.1",
+  "ContainersRunning": 4,
+  "Driver": "overlay2"
+}`}
+/>
+
+<div id="contexts-workflow" className="scroll-mt-20">
+  <StepByStep
+    title="Managing Remote Engines with `docker context`"
+    steps={[
+      {
+        title: '1. Create an SSH-Backed Context',
+        description:
+          'Point a named context at a remote Linux host running Docker. Docker tunnels the Unix socket automatically over SSH.',
+        code: 'docker context create prod-eu --docker "host=ssh://deploy@198.51.100.14"',
+      },
+      {
+        title: '2. Switch or Run One-Off Commands',
+        description:
+          'Either switch your active default context or target it explicitly with `--context` so you never accidentally deploy to production.',
+        code: 'docker --context prod-eu ps',
+      },
+      {
+        title: '3. Verify Active Endpoint',
+        description:
+          'Inspect all configured contexts to confirm whether commands target `default` (local) or a remote host.',
+        code: 'docker context ls',
+      },
+    ]}
+  />
+</div>
+
+<div id="security-warning" className="scroll-mt-20">
+  <WarningCallout title="Access to `/var/run/docker.sock` Equals Root Access">
+    Anyone who can talk to the Docker socket can run{' '}
+    <code>docker run -v /:/host -it alpine chroot /host</code> and gain full root control over the
+    host OS. Never mount <code>/var/run/docker.sock</code> into untrusted containers, and never bind
+    port <code>2375</code> without mutual TLS.
+  </WarningCallout>
+</div>
+
+<KeyTakeaways
+  items={[
+    'Docker separates the `docker` CLI client from the `dockerd` server using a versioned HTTP REST API.',
+    'Locally, communication happens over `/var/run/docker.sock` (or a named pipe on Windows) with zero TCP network overhead.',
+    'Use `docker context` over `ssh://` (or mTLS on port 2376) for remote engines—never expose unencrypted port 2375.',
+  ]}
+/>
+
+<KnowledgeCheck
+  questions={[
+    {
+      question: 'Which transport lets you control a remote Docker daemon securely using your existing SSH keys without opening extra firewall ports?',
+      options: [
+        'A `docker context` configured with `ssh://user@host`.',
+        'Binding `dockerd` to `tcp://0.0.0.0:2375`.',
+        'Sharing `/var/run/docker.sock` over public HTTP.',
+      ],
+      correctIndex: 0,
+      explanation:
+        'SSH contexts tunnel the Docker API over an authenticated SSH connection to the remote Unix socket.',
+    },
+    {
+      question: 'Why is mounting `/var/run/docker.sock` into an untrusted container dangerous?',
+      options: [
+        'A container with socket access can ask `dockerd` to launch a privileged container mounting the host root `/` filesystem.',
+        'It slows down container DNS resolution.',
+        'It automatically deletes all local images.',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Docker daemon API access effectively grants host-level root privileges because `dockerd` runs as root and can bind-mount any host path.',
+    },
+  ]}
+/>

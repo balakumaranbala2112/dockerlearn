@@ -1,0 +1,236 @@
+export const sections = [
+  { id: 'learning-objectives', label: 'Learning Objectives' },
+  { id: 'why-separate-dev-prod', label: 'Why One Compose File Rarely Fits Both Dev & Prod' },
+  { id: 'override-and-multiple-files', label: 'Compose Override Files & Multi-File Merging' },
+  { id: 'compose-watch-and-profiles', label: 'Compose Watch Mode & Service Profiles' },
+  { id: 'production-hardening', label: 'Hardening a Production Compose Config' },
+  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'knowledge-check', label: 'Knowledge Check' },
+];
+
+<LearningObjectives
+  objectives={[
+    'Layer compose.yaml with compose.override.yaml and compose.prod.yaml without duplicating service definitions.',
+    'Use Compose profiles and develop.watch for ergonomic local development workflows.',
+    'Harden production Compose deployments with restart policies, resource caps, read-only rootfs, and zero exposed DB ports.',
+  ]}
+/>
+
+<ConceptExplanation
+  id="why-separate-dev-prod"
+  title="Why One Compose File Rarely Fits Both Dev & Prod"
+  kind="mental-model"
+>
+  <p>
+    Local development optimizes for fast feedback loops: source bind mounts, hot-reloading dev
+    servers, exposed database ports for GUI clients, and debug tools like Adminer or Mailpit.
+    Production optimizes for immutability, security, and availability: pre-built pinned registry
+    images, zero source bind mounts, non-root users, restart policies, and strict memory limits.
+  </p>
+  <p>
+    Trying to cram both into a single unlayered file either leaks dev bind mounts into production or
+    forces developers into slow production builds on every keystroke.
+  </p>
+</ConceptExplanation>
+
+<div id="override-and-multiple-files" className="scroll-mt-20">
+  <ConceptExplanation
+    title="Compose Override Files & Multi-File Merging"
+    kind="implementation"
+  >
+    <p>
+      Compose supports deep-merging multiple YAML files. By convention, running{' '}
+      <code>docker compose up</code> automatically loads <code>compose.yaml</code>{' '}
+      <strong>plus</strong> <code>compose.override.yaml</code> (if present) for local development.
+      In production, you bypass the automatic override by explicitly passing{' '}
+      <code>-f compose.yaml -f compose.prod.yaml</code>.
+    </p>
+  </ConceptExplanation>
+
+  <CodeBlock
+    language="yaml"
+    filename="compose.yaml"
+    code={`# Base topology shared across dev, CI, and production
+services:
+  api:
+    image: ghcr.io/acme/shop-api:\${APP_TAG:-latest}
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - backend
+
+  db:
+    image: postgres:16-alpine
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - backend
+
+networks:
+  backend:
+
+volumes:
+  pgdata:`}
+  />
+
+  <CodeBlock
+    language="yaml"
+    filename="compose.override.yaml"
+    code={`# Automatically applied locally by "docker compose up"
+services:
+  api:
+    build:
+      context: ./api
+      target: dev
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: development
+    develop:
+      watch:
+        - action: sync
+          path: ./api/src
+          target: /app/src
+        - action: rebuild
+          path: ./api/package-lock.json
+
+  db:
+    ports:
+      - "5432:5432"   # Convenient for local pgAdmin/TablePlus
+
+  adminer:
+    image: adminer:latest
+    profiles: ["tools"]
+    ports:
+      - "8081:8080"
+    networks:
+      - backend`}
+  />
+
+  <CodeBlock
+    language="yaml"
+    filename="compose.prod.yaml"
+    code={`# Production overlay: run with "docker compose -f compose.yaml -f compose.prod.yaml up -d"
+services:
+  api:
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  db:
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 1G`}
+  />
+</div>
+
+<div id="compose-watch-and-profiles" className="scroll-mt-20">
+  <ComponentDetails
+    title="Modern Compose Developer Experience Features"
+    items={[
+      {
+        name: 'develop.watch (docker compose watch)',
+        mechanism: 'sync · rebuild · sync+restart',
+        role: 'Replaces brittle cross-OS bind mounts by selectively syncing changed source files or triggering fast image rebuilds when lockfiles change.',
+      },
+      {
+        name: 'profiles: ["tools"]',
+        mechanism: 'Conditional service activation',
+        role: 'Keeps optional helpers (Adminer, RedisInsight, seeders) out of normal startup until invoked with --profile tools.',
+      },
+      {
+        name: 'docker compose -f ... config',
+        mechanism: 'Merged YAML validator',
+        role: 'Renders the exact merged result of base + override/prod files so you can audit final settings before deploying.',
+      },
+    ]}
+  />
+</div>
+
+<div id="production-hardening" className="scroll-mt-20">
+  <ComparisonTable
+    caption="Development vs Production Compose Checklist"
+    headers={['Dimension', 'Local Development (compose.override.yaml)', 'Production (compose.prod.yaml)']}
+    rows={[
+      ['Image source', 'Local build: target: dev', 'Immutable pinned image tag/digest from registry'],
+      ['Source code', 'develop.watch sync or targeted bind mount', 'Baked inside image only (no host bind mounts)'],
+      ['Database ports', 'Published locally (5432:5432) for GUI tools', 'Never published to host; internal network only'],
+      ['Restart policy', 'Default "no" (fail loudly during debugging)', 'unless-stopped or always'],
+      ['Resource & log caps', 'Unbounded for quick local tests', 'deploy.resources.limits + log rotation (max-size/max-file)'],
+    ]}
+    highlightColumn={2}
+  />
+</div>
+
+<TerminalBlock
+  title="Starting Dev with Optional Tools vs Deploying Hardened Production"
+  command="docker compose --profile tools up -d && docker compose -f compose.yaml -f compose.prod.yaml config --quiet"
+  output={`[+] Running 4/4
+ ✔ Network shop_backend   Created
+ ✔ Container shop-db-1    Healthy
+ ✔ Container shop-api-1   Started
+ ✔ Container shop-adminer-1 Started`}
+/>
+
+<WarningCallout title="Beware of Accidental compose.override.yaml Loading in Production">
+  If you deploy from a Git checkout that includes <code>compose.override.yaml</code> and
+  accidentally run plain <code>docker compose up -d</code> on a production VM, Compose will
+  automatically merge the dev override—exposing database ports or trying to mount local dev paths!
+  In production CI/CD pipelines, always pass explicit <code>-f compose.yaml -f compose.prod.yaml</code>{' '}
+  flags (or deploy a clean artifact containing only production Compose files).
+</WarningCallout>
+
+<KeyTakeaways
+  items={[
+    'Keep shared architecture in compose.yaml, local ergonomics in compose.override.yaml, and hardening in compose.prod.yaml.',
+    'Use compose watch for fast, cross-platform file syncing and automatic dependency rebuilds without full-directory bind mounts.',
+    'Gate optional debugging tools behind Compose profiles so daily startups stay lean.',
+    'Always specify -f compose.yaml -f compose.prod.yaml in production so compose.override.yaml is never merged accidentally.',
+  ]}
+/>
+
+<KnowledgeCheck
+  questions={[
+    {
+      question: 'What happens if `compose.override.yaml` exists in the same directory as `compose.yaml` and you run `docker compose up -d` with no `-f` flags?',
+      options: [
+        'Compose automatically merges `compose.yaml` and `compose.override.yaml`.',
+        'Compose ignores `compose.override.yaml` unless `--override` is passed.',
+        'Compose throws an ambiguous filename error.',
+      ],
+      correctIndex: 0,
+      explanation:
+        'By default, `docker compose` automatically reads `compose.yaml` followed by `compose.override.yaml` when no `-f` flags are provided.',
+    },
+    {
+      question: 'How does `develop.watch` improve on bind-mounting an entire project directory on macOS or Windows?',
+      options: [
+        'It selectively syncs only edited source paths and triggers clean rebuilds when lockfiles change, avoiding cross-VM bind-mount performance penalties over node_modules.',
+        'It compiles JavaScript into native Windows binaries.',
+        'It stores source files inside a Docker registry on every save.',
+      ],
+      correctIndex: 0,
+      explanation:
+        '`compose watch` keeps container-installed dependencies inside the container filesystem while syncing source edits or rebuilding on dependency changes.',
+    },
+  ]}
+/>

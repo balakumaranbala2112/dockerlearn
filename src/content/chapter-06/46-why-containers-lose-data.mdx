@@ -1,0 +1,180 @@
+export const sections = [
+  { id: 'learning-objectives', label: 'Learning Objectives' },
+  { id: 'the-ephemeral-trap', label: 'The Ephemeral Container Trap' },
+  { id: 'container-layer-diagram', label: 'Tracing Data Loss Across Lifecycle Events' },
+  { id: 'stop-vs-rm', label: 'docker stop vs docker rm: When Data Disappears' },
+  { id: 'reproducing-data-loss', label: 'Reproducing Data Loss in Practice' },
+  { id: 'stateless-design', label: 'Designing Stateless Containers' },
+  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'knowledge-check', label: 'Knowledge Check' },
+];
+
+<LearningObjectives
+  objectives={[
+    'Explain why files written inside an unmounted container directory vanish when the container is removed.',
+    'Distinguish between stopping a container (writable layer retained) and removing a container (writable layer deleted).',
+    'Adopt the stateless container mental model required for safe upgrades and horizontal scaling.',
+  ]}
+/>
+
+<ConceptExplanation
+  id="the-ephemeral-trap"
+  title="The Ephemeral Container Trap"
+  kind="mental-model"
+>
+  <p>
+    One of the most painful beginner mistakes in Docker is running a database or file-upload service
+    with a plain <code>docker run</code> command, inserting production records, and later losing
+    everything during a routine upgrade.
+  </p>
+  <p>
+    Containers look like mini servers when you shell into them and create files under{' '}
+    <code>/app/uploads</code> or <code>/var/lib/postgresql/data</code>. However, unless those paths
+    are backed by a mount, every byte you write lands in the container&apos;s{' '}
+    <strong>ephemeral writable layer</strong> (<code>upperdir</code>)—which is strictly bound to
+    that single container ID.
+  </p>
+</ConceptExplanation>
+
+<div id="container-layer-diagram" className="scroll-mt-20">
+  <InteractiveDiagram
+    title="Lifecycle of a Container's Writable Upperdir"
+    filename="overlay2/upperdir"
+    nodes={[
+      {
+        id: 'create',
+        label: '1. docker create / run',
+        sublabel: 'Allocates empty upperdir',
+        role: 'Docker creates a fresh, thin writable directory tied exclusively to the new container ID on top of read-only image layers.',
+        details: 'Image layers remain untouched and shared with any other containers using the same image.',
+      },
+      {
+        id: 'write',
+        label: '2. Runtime Writes & Deletes',
+        sublabel: 'upperdir + whiteout files',
+        role: 'New files, modified configs, and database pages are written into upperdir; deleting an image file creates a whiteout marker there.',
+        details: 'Modifying an existing large file from an image triggers a Copy-on-Write copy-up into upperdir first.',
+      },
+      {
+        id: 'stop',
+        label: '3. docker stop',
+        sublabel: 'Process exits · upperdir preserved',
+        role: 'Stopping a container terminates PID 1 and releases RAM, but the writable upperdir stays intact on disk.',
+        details: 'Running docker start reattaches the same upperdir so files are still there—leading many teams to falsely believe their data is safe.',
+      },
+      {
+        id: 'rm',
+        label: '4. docker rm (or --rm exit)',
+        sublabel: 'upperdir unlinked permanently',
+        role: 'Removing the container deletes its writable upperdir and metadata directory completely from /var/lib/docker.',
+        details: 'Even if you immediately run a new container from the exact same image, it starts with a brand-new empty upperdir.',
+      },
+    ]}
+    footerNote="Click Step to trace why data survives a container restart but disappears permanently on replacement or upgrade."
+  />
+</div>
+
+<ConceptExplanation
+  id="stop-vs-rm"
+  title="docker stop vs docker rm: When Data Disappears"
+  kind="implementation"
+>
+  <p>
+    Because <code>docker stop</code> and <code>docker restart</code> preserve the container&apos;s
+    writable layer, unmounted state often goes unnoticed during early development. The failure only
+    strikes when you must <strong>replace</strong> the container—for example, to upgrade from{' '}
+    <code>postgres:15</code> to <code>postgres:16</code>, change environment variables, or publish a
+    new port mapping.
+  </p>
+  <p>
+    Containers are immutable with respect to most runtime configuration flags once created. To
+    change an image tag, port binding, or environment variable, you must run{' '}
+    <code>docker rm</code> and recreate the container—instantly destroying its{' '}
+    <code>upperdir</code>.
+  </p>
+</ConceptExplanation>
+
+<ComparisonTable
+  caption="What Survives Across Container Lifecycle Operations"
+  headers={['Lifecycle Action', 'PID 1 & RAM State', 'Writable Layer (upperdir)', 'Attached Named Volume']}
+  rows={[
+    ['docker restart', 'Restarted / cleared', 'Preserved', 'Preserved'],
+    ['docker stop -> docker start', 'Stopped / cleared', 'Preserved', 'Preserved'],
+    ['docker rm', 'Terminated', 'Deleted permanently', 'Preserved'],
+    ['docker run --rm (on exit)', 'Terminated', 'Deleted automatically on exit', 'Preserved'],
+    ['Image upgrade (rm + run)', 'New container process', 'Replaced with empty upperdir', 'Reattached with existing data'],
+  ]}
+  highlightColumn={3}
+/>
+
+<div id="reproducing-data-loss" className="scroll-mt-20">
+  <TerminalBlock
+    title="Observing Writable Layer Loss After docker rm"
+    command={`docker run --name ephemeral-demo alpine sh -c "echo 'important-order-42' > /tmp/orders.txt && cat /tmp/orders.txt"
+docker start -a ephemeral-demo || true
+docker rm ephemeral-demo
+docker run --rm alpine cat /tmp/orders.txt`}
+    output={`important-order-42
+ephemeral-demo
+cat: can't open '/tmp/orders.txt': No such file or directory`}
+  />
+</div>
+
+<ConceptExplanation
+  id="stateless-design"
+  title="Designing Stateless Containers"
+  kind="production"
+>
+  <p>
+    Production container architectures treat every container&apos;s writable layer as{' '}
+    <strong>pure scratch space</strong>. If you run a stateless web API, logs should stream to{' '}
+    <code>stdout</code>/<code>stderr</code> rather than accumulating in <code>/var/log</code>,
+    sessions should live in Redis rather than local disk files, and uploaded assets should go to
+    object storage or a mounted persistent volume.
+  </p>
+</ConceptExplanation>
+
+<WarningCallout title="Watch Out for Hidden Anonymous Volumes and --rm">
+  Some database images (like <code>mongo</code> or <code>postgres</code>) declare a{' '}
+  <code>VOLUME</code> instruction inside their <code>Dockerfile</code>. If you run them without{' '}
+  <code>-v name:/path</code>, Docker silently creates an <strong>anonymous volume</strong> with a
+  random 64-character hash ID—which still gets orphaned or deleted if you pass{' '}
+  <code>docker rm -v</code> or <code>docker run --rm</code>. Always name your persistent volumes
+  explicitly.
+</WarningCallout>
+
+<KeyTakeaways
+  items={[
+    'Any write to an unmounted directory lands in the container writable upperdir.',
+    'Stopping or restarting a container keeps upperdir intact, which masks the persistence bug until an upgrade.',
+    'Removing a container (docker rm) or using --rm permanently deletes its writable layer.',
+    'Treat containers as disposable compute units and externalize all durable state into named volumes or external services.',
+  ]}
+/>
+
+<KnowledgeCheck
+  questions={[
+    {
+      question: 'Why did a file written inside /app/data survive `docker stop` and `docker start`, yet disappear during an image upgrade?',
+      options: [
+        'Stopping a container preserves its writable upperdir, whereas upgrading requires removing the container and creating a new one with an empty upperdir.',
+        'Docker only deletes files when the image tag changes.',
+        'docker start automatically restores deleted files from the Docker registry.',
+      ],
+      correctIndex: 0,
+      explanation:
+        'A container writable layer survives stop/start cycles, but `docker rm` deletes that upperdir permanently.',
+    },
+    {
+      question: 'What is the safest way to handle application logs inside a stateless container?',
+      options: [
+        'Write structured logs to stdout/stderr so the Docker logging driver and log collectors capture them outside the container filesystem.',
+        'Append logs inside /var/log/app.log in the writable layer and copy them manually before every restart.',
+        'Commit the container to a new image every hour.',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Writing logs to stdout/stderr prevents unbounded upperdir growth and integrates cleanly with Docker logging drivers.',
+    },
+  ]}
+/>

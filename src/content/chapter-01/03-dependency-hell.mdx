@@ -1,0 +1,124 @@
+export const sections = [
+  { id: 'learning-objectives', label: 'Learning Objectives' },
+  { id: 'what-is-dependency-hell', label: 'The Shared Dependency Conflict' },
+  { id: 'collision-diagram', label: 'Dependency Collision Diagram' },
+  { id: 'isolation-mechanisms', label: 'Why Virtualenvs Aren’t Enough' },
+  { id: 'comparison', label: 'Host vs Virtualenv vs Container' },
+  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'knowledge-check', label: 'Knowledge Check' },
+];
+
+<LearningObjectives
+  objectives={[
+    'Understand how conflicting language runtimes and transitive C libraries create dependency hell.',
+    'Identify why language-level tools (nvm, pyenv, venv) only isolate part of the dependency tree.',
+    'See how mount namespaces give each container an independent root filesystem.',
+  ]}
+/>
+
+<ConceptExplanation
+  id="what-is-dependency-hell"
+  title="The Shared Dependency Conflict"
+  kind="mental-model"
+>
+  <p>
+    <strong>Dependency hell</strong> happens when two applications on the same machine—or two
+    libraries inside the same system—require incompatible versions of a shared dependency.
+  </p>
+  <p>
+    For example, Legacy Billing Service requires <code>Python 3.8</code> linked against{' '}
+    <code>OpenSSL 1.1</code> and an older <code>libpq</code> client, while the new Analytics API
+    requires <code>Python 3.12</code> and <code>OpenSSL 3.0</code>. On a shared host OS, upgrading the
+    global package breaks the older service immediately.
+  </p>
+</ConceptExplanation>
+
+<div id="collision-diagram" className="scroll-mt-20">
+  <InteractiveDiagram
+    title="Transitive System Library Collision"
+    filename="dependency-hell.diagram"
+    nodes={[
+      {
+        id: 'services',
+        label: 'Service A (Legacy) & Service B (Modern)',
+        sublabel: 'Co-located on Same Host',
+        role: 'Both services invoke language extensions backed by compiled C shared objects.',
+      },
+      {
+        id: 'lang-layer',
+        label: 'Language Runtimes (Python 3.8 vs 3.12)',
+        sublabel: 'Partial Isolation via venv / nvm',
+        role: 'Virtual environments separate Python/Node packages, but still dynamically load system libraries from host paths.',
+      },
+      {
+        id: 'sys-libs',
+        label: 'Global Shared Libraries (/usr/lib/x86_64-linux-gnu)',
+        sublabel: 'libssl.so · libcrypto.so · glibc',
+        role: 'A single host directory cannot simultaneously satisfy mutually incompatible ABI versions cleanly without container isolation.',
+      },
+    ]}
+  />
+</div>
+
+<ConceptExplanation
+  id="isolation-mechanisms"
+  title="Why Language Virtual Environments Aren’t Enough"
+  kind="implementation"
+>
+  <p>
+    Tools like Python <code>venv</code>, Ruby <code>rbenv</code>, or Node <code>nvm</code> solve
+    conflicts within a single language ecosystem by switching <code>PATH</code> or{' '}
+    <code>site-packages</code>. However, they do <strong>not</strong> isolate:
+  </p>
+  <ul>
+    <li>System-level shared objects (<code>.so</code> libraries in <code>/usr/lib</code>)</li>
+    <li>Global OS configuration files (<code>/etc/ssl</code>, <code>/etc/hosts</code>)</li>
+    <li>System CLI binaries (<code>wkhtmltopdf</code>, <code>ffmpeg</code>, <code>tesseract</code>)</li>
+    <li>Listening network ports or background daemon dependencies</li>
+  </ul>
+</ConceptExplanation>
+
+<div id="comparison" className="scroll-mt-20">
+  <ComparisonTable
+    caption="Isolation Scope Across Packaging Approaches"
+    headers={['Capability', 'Global Host Install', 'Language venv / nvm', 'Docker Container']}
+    highlightColumn={3}
+    rows={[
+      ['Language packages (npm / pip)', 'Shared globally', 'Isolated per project', 'Isolated per container'],
+      ['OS shared libraries (OpenSSL, glibc)', 'Shared globally', 'Shared globally', 'Isolated rootfs'],
+      ['System CLI tools (ffmpeg, curl)', 'Shared globally', 'Shared globally', 'Bundled inside image'],
+      ['Filesystem root (/)', 'Shared host /', 'Shared host /', 'Private Mount Namespace'],
+      ['Reproducibility across servers', 'Fragile', 'Partial', 'Deterministic image digest'],
+    ]}
+  />
+</div>
+
+<WarningCallout title="The 'Just Install Both Versions on the Server' Trap">
+  Maintaining custom symlink trees or compiling multiple versions of OpenSSL and C libraries into{' '}
+  <code>/opt</code> turns every host into an unmaintainable snowflake. Containers keep the host OS
+  clean and push all dependency complexity inside reproducible image layers.
+</WarningCallout>
+
+<KeyTakeaways
+  items={[
+    'Dependency hell affects both language libraries and underlying OS shared libraries (OpenSSL, glibc, ImageMagick).',
+    'Virtual environments isolate language dependencies, but leave the host filesystem and system libraries shared.',
+    'Containers isolate the entire root filesystem via Linux mount namespaces, letting incompatible stacks coexist safely.',
+  ]}
+/>
+
+<KnowledgeCheck
+  questions={[
+    {
+      question: 'What dependency layer do tools like `venv` or `nvm` fail to isolate on their own?',
+      options: [
+        'OS-level shared libraries (such as libssl), system binaries, and global `/etc` configuration.',
+        'Local JavaScript or Python source files.',
+        'Git commit history.',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Language version managers adjust PATH and local package folders, but still link against the shared host OS libraries.',
+    },
+  ]}
+/>

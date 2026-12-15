@@ -1,0 +1,287 @@
+export const sections = [
+  { id: 'learning-objectives', label: 'Learning Objectives' },
+  { id: 'ci-cd-goals', label: 'Anatomy of a Reliable Docker CI/CD Pipeline' },
+  { id: 'pipeline-stages-diagram', label: 'Interactive CI/CD Pipeline Flow' },
+  { id: 'github-actions-workflow', label: 'Production GitHub Actions Pipeline' },
+  { id: 'caching-and-rollout', label: 'BuildKit Caching, Tagging & Safe Rollouts' },
+  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'knowledge-check', label: 'Knowledge Check' },
+];
+
+<LearningObjectives
+  objectives={[
+    'Design an automated container CI/CD pipeline: test, multi-stage build, security scan, SBOM/sign, push, and deploy.',
+    'Configure BuildKit remote caching (GitHub Actions cache or registry cache) to turn 10-minute builds into 30-second builds.',
+    'Explain why immutable Git SHA tags and @sha256 digests replace mutable :latest tags in production deployments.',
+    'Implement gated rollouts so failing tests or critical CVEs stop bad images before they ever reach the registry or production host.',
+  ]}
+/>
+
+<ConceptExplanation
+  id="ci-cd-goals"
+  title="Anatomy of a Reliable Docker CI/CD Pipeline"
+  kind="mental-model"
+>
+  <p>
+    Manual <code>docker build</code> and <code>scp</code> workflows fail under pressure: someone
+    builds from an uncommitted branch on macOS ARM64, forgets to run tests, overwrites{' '}
+    <code>:latest</code>, and breaks an x86_64 Linux server.
+  </p>
+  <p>
+    A production CI/CD pipeline eliminates human drift by turning every merge into a deterministic
+    assembly line: <strong>test first</strong>, build once on Linux with{' '}
+    <strong>BuildKit caching</strong>, scan the exact built artifact for{' '}
+    <strong>fixable CVEs</strong>, push an <strong>immutable Git SHA tag</strong>, and deploy that
+    exact tag to production.
+  </p>
+</ConceptExplanation>
+
+<div id="pipeline-stages-diagram" className="scroll-mt-20">
+  <InteractiveDiagram
+    title="End-to-End CI/CD Docker Pipeline"
+    filename=".github/workflows/deploy.yml"
+    nodes={[
+      {
+        id: 'ci-test',
+        label: '1. Lint & Unit/Integration Tests',
+        sublabel: 'Fast fail before image export',
+        role: 'Runs type checks, unit tests, and migration checks on every pull request and push.',
+        details:
+          'Failing fast prevents wasting build minutes or pushing broken artifacts.',
+      },
+      {
+        id: 'buildx-cache',
+        label: '2. Buildx Build + Remote Layer Cache',
+        sublabel: 'type=gha or type=registry,mode=max',
+        role: 'Builds multi-stage production image using cached intermediate builder layers from prior CI runs.',
+        details:
+          'mode=max caches builder stages too—essential for fast multi-stage TypeScript/Go rebuilds.',
+      },
+      {
+        id: 'scan-attest',
+        label: '3. Trivy Scan & SBOM / Signing',
+        sublabel: 'Gate on CRITICAL/HIGH · Cosign',
+        role: 'Scans the built image locally (or in staging tag) before promoting or deploying, failing if fixable critical CVEs appear.',
+        details:
+          'Optionally attaches SBOM provenance and signs the digest with Cosign OIDC keyless signing.',
+      },
+      {
+        id: 'push-deploy',
+        label: '4. Push Immutable Tag & Rolling Deploy',
+        sublabel: 'ghcr.io/acme/api:sha-a1b2c3d',
+        role: 'Pushes the immutable Git SHA tag and triggers the target server (via SSH/SSM or ECS/K8s) to pull and recreate with healthcheck wait.',
+        details:
+          'Keeping the previous SHA tag makes rollbacks a single command.',
+      },
+    ]}
+  />
+</div>
+
+<ConceptExplanation
+  id="github-actions-workflow"
+  title="Production GitHub Actions Pipeline"
+  kind="implementation"
+>
+  <p>
+    Look closely at the order of operations in the GitHub Actions workflow below: we first build
+    the image locally (<code>load: true</code>) or push a release candidate, scan it with Trivy,
+    and only push the production tag after the security gate passes. Notice also that{' '}
+    <code>cache-to: type=gha,mode=max</code> preserves layers across ephemeral GitHub-hosted
+    runners.
+  </p>
+</ConceptExplanation>
+
+<CodeBlock
+  language="yaml"
+  filename=".github/workflows/deploy.yml"
+  code={`name: Build, Scan, and Deploy
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  packages: write
+  id-token: write
+
+env:
+  IMAGE: ghcr.io/\${{ github.repository_owner }}/orders-api
+
+jobs:
+  build-scan-push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: \${{ github.actor }}
+          password: \${{ secrets.GITHUB_TOKEN }}
+
+      - name: Generate immutable image tags
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: \${{ env.IMAGE }}
+          tags: |
+            type=sha,prefix=sha-
+            type=raw,value=main
+
+      - name: Build image for local Trivy scan
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: \${{ env.IMAGE }}:sha-\${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Scan image with Trivy (fail on fixable CRITICAL/HIGH)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: \${{ env.IMAGE }}:sha-\${{ github.sha }}
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Push verified image to GHCR
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: \${{ steps.meta.outputs.tags }}
+          labels: \${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          sbom: true
+          provenance: true
+
+  deploy-ec2:
+    needs: build-scan-push
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy immutable SHA tag via SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: \${{ secrets.EC2_HOST }}
+          username: \${{ secrets.EC2_USER }}
+          key: \${{ secrets.EC2_SSH_KEY }}
+          script: |
+            export APP_VERSION=sha-\${{ github.sha }}
+            cd /opt/app
+            docker compose -f compose.prod.yaml pull api
+            docker compose -f compose.prod.yaml up -d --no-deps --wait api`}
+/>
+
+<ConceptExplanation
+  id="caching-and-rollout"
+  title="BuildKit Caching, Tagging & Safe Rollouts"
+  kind="production"
+>
+  <p>
+    Ephemeral CI runners start with an empty <code>/var/lib/docker</code> disk on every job.
+    Without external BuildKit caching, every pipeline rebuilds <code>npm ci</code> and{' '}
+    <code>go mod download</code> from scratch. Using <code>type=gha</code> or{' '}
+    <code>type=registry</code> with <code>mode=max</code> exports intermediate builder stage layers
+    so unchanged dependency layers restore in seconds.
+  </p>
+</ConceptExplanation>
+
+<ComparisonTable
+  caption="CI Cache Backends & Tagging Strategies"
+  headers={['Option', 'How It Works', 'Pros', 'Cons / Caveats']}
+  highlightColumn={1}
+  rows={[
+    ['type=gha (GitHub Actions Cache)', 'Stores compressed BuildKit cache in GHA cache API', 'Zero registry setup, fast inside GitHub', '10 GB per-repo GHA cache cap'],
+    ['type=registry (OCI Registry Cache)', 'Pushes cache manifest to ECR/GHCR (:buildcache)', 'Unlimited size, works across any CI vendor or local dev', 'Requires registry network transfer'],
+    [':latest Tag Only', 'Overwrites single floating tag on each push', 'Simple to type', 'Breaks rollbacks, causes node version skew, hides which commit is live'],
+    ['Immutable sha-<commit> Tag', 'Tags every build with exact Git commit SHA', '100% traceability from container back to exact Git commit + instant rollback', 'Requires periodic registry retention cleanup policy'],
+  ]}
+/>
+
+<TerminalBlock
+  title="Using registry-backed BuildKit cache from any CI runner"
+  command={`docker buildx build \\
+  --cache-from type=registry,ref=ghcr.io/acme/api:buildcache \\
+  --cache-to type=registry,ref=ghcr.io/acme/api:buildcache,mode=max \\
+  --tag ghcr.io/acme/api:sha-9f4c21a \\
+  --push .`}
+  output={`#7 importing cache manifest from ghcr.io/acme/api:buildcache
+#7 CACHED
+#12 [builder 3/5] RUN npm ci
+#12 CACHED
+#15 exporting cache to registry (mode=max)
+#15 DONE 2.1s`}
+/>
+
+<StepByStep
+  title="Safe Deployment Verification in CI"
+  steps={[
+    {
+      title: 'Use --wait on docker compose up -d',
+      description:
+        'Compose V2 blocks until the updated service passes its HEALTHCHECK. If the new release crashes on startup or fails /healthz, the CI deploy step immediately turns red instead of reporting a false success.',
+      code: 'docker compose -f compose.prod.yaml up -d --no-deps --wait api',
+    },
+    {
+      title: 'Keep registry retention policies clean',
+      description:
+        'Enable an ECR Lifecycle Policy or GHCR retention rule to expire untagged manifests and old dev SHA tags after 30 days while keeping the last 10–20 production releases.',
+    },
+  ]}
+/>
+
+<WarningCallout title="Never Deploy Mutable :latest Tags in Production">
+  If your Compose file points to <code>ghcr.io/acme/api:latest</code>, running{' '}
+  <code>docker compose up -d</code> does not even guarantee pulling the newest image—and if the new
+  deploy crashes, you cannot tell which commit was previously working or roll back cleanly. Always
+  deploy explicit <code>sha-&lt;commit&gt;</code> or SemVer tags.
+</WarningCallout>
+
+<InfoCallout title="Cross-Architecture Builds (ARM64 Mac vs AMD64 EC2)">
+  If you ever build images locally on an Apple Silicon Mac (<code>arm64</code>) and push to an
+  <code>x86_64</code> (<code>amd64</code>) EC2 server, pass <code>--platform linux/amd64</code>{' '}
+  to <code>docker buildx build</code>—or let Linux CI runners build natively for your target
+  architecture.
+</InfoCallout>
+
+<KeyTakeaways
+  items={[
+    'Automate test → multi-stage build → Trivy CVE scan → push immutable SHA tag → deploy in CI so no untested laptop build reaches production.',
+    'Use BuildKit remote caching (type=gha or type=registry) with mode=max so multi-stage builder layers stay cached across ephemeral CI runners.',
+    'Tag production images with immutable Git commit SHAs (sha-<commit>) rather than mutable :latest tags to guarantee traceability and fast rollbacks.',
+    'Pass --wait to docker compose up -d in CD scripts so deployments fail fast if the container’s HEALTHCHECK fails.',
+  ]}
+/>
+
+<KnowledgeCheck
+  questions={[
+    {
+      question: 'Why is mode=max recommended for BuildKit cache-to in multi-stage Dockerfiles?',
+      options: [
+        'It disables layer compression for faster CPU speeds.',
+        'By default (mode=min), BuildKit only caches layers in the final stage; mode=max caches intermediate builder stages too.',
+        'It automatically pushes images to Docker Hub.',
+      ],
+      correctIndex: 1,
+      explanation:
+        'Multi-stage Dockerfiles do their heaviest work (npm ci, compiling, go mod download) in builder stages discarded from the final image; mode=max preserves those layers in the cache.',
+    },
+    {
+      question: 'What is the main operational advantage of docker compose up -d --no-deps --wait api in a CD script?',
+      options: [
+        'It deletes all database volumes before starting.',
+        'It updates only the api service and waits until its HEALTHCHECK reports healthy before returning exit code 0.',
+        'It skips pulling the new image.',
+      ],
+      correctIndex: 1,
+      explanation:
+        '--no-deps avoids restarting healthy dependencies like Postgres, and --wait fails the pipeline if the new container fails its health probe.',
+    },
+  ]}
+/>

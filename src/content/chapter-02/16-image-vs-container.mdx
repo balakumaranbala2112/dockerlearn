@@ -1,0 +1,142 @@
+export const sections = [
+  { id: 'learning-objectives', label: 'Learning Objectives' },
+  { id: 'mental-model', label: 'Blueprint vs Running Instance' },
+  { id: 'cow-stack', label: 'Read-Only Layers + Writable Layer' },
+  { id: 'side-by-side', label: 'Image vs Container Comparison' },
+  { id: 'hands-on-proof', label: 'Observing Isolation Between Containers' },
+  { id: 'persistence-warning', label: 'Ephemeral Writes & Volumes' },
+  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'knowledge-check', label: 'Knowledge Check' },
+];
+
+<LearningObjectives
+  objectives={[
+    'Distinguish an immutable Docker image (build-time artifact) from a live Docker container (runtime instance).',
+    'Explain how multiple containers share the exact same read-only image layers while keeping private writable layers.',
+    'Recognize why container-local writes are ephemeral and when to mount persistent volumes.',
+  ]}
+/>
+
+<ConceptExplanation
+  id="mental-model"
+  title="Class vs Object, Recipe vs Meal"
+  kind="mental-model"
+>
+  <p>
+    An <strong>Image</strong> is an inert, read-only package stored on disk—containing application
+    binaries, libraries, runtime defaults, and layered filesystems. You can store an image for years
+    and it consumes zero CPU or RAM.
+  </p>
+  <p>
+    A <strong>Container</strong> is a live, isolated Linux process tree instantiated from that
+    image. When you run <code>docker run</code>, Docker attaches a thin, private{' '}
+    <strong>read-write layer</strong> on top of the image’s read-only stack, creates namespaces and
+    cgroups, and starts PID 1.
+  </p>
+</ConceptExplanation>
+
+<div id="cow-stack" className="scroll-mt-20">
+  <InteractiveDiagram
+    title="How Multiple Containers Share One Image"
+    filename="image-vs-container-cow.diagram"
+    nodes={[
+      {
+        id: 'ro-base',
+        label: 'Read-Only Image Layers (Shared)',
+        sublabel: 'Alpine + Python + App Code · Immutable',
+        role: 'Stored once on disk and mounted read-only as OverlayFS `lowerdir` stacks for every container derived from the image.',
+        details: 'Running 10 containers from a 200 MB image does NOT copy 2 GB on disk.',
+      },
+      {
+        id: 'rw-a',
+        label: 'Container A: Private Writable Layer',
+        sublabel: 'OverlayFS upperdir (e.g., PID 4102)',
+        role: 'Captures files created or modified by Container A via Copy-on-Write without affecting the underlying image or Container B.',
+        details: 'Deleted automatically when Container A is removed with `docker rm`.',
+      },
+      {
+        id: 'rw-b',
+        label: 'Container B: Private Writable Layer',
+        sublabel: 'OverlayFS upperdir (e.g., PID 4189)',
+        role: 'Completely independent writable scratchpad and PID/network namespace running alongside Container A from the exact same image.',
+        details: 'Both containers read identical shared pages from the OS page cache.',
+      },
+    ]}
+  />
+</div>
+
+<div id="side-by-side" className="scroll-mt-20">
+  <ComparisonTable
+    caption="Docker Image vs Docker Container"
+    headers={['Dimension', 'Docker Image', 'Docker Container']}
+    highlightColumn={2}
+    rows={[
+      ['Mutability', 'Read-only & immutable (identified by SHA-256)', 'Has a thin private read-write layer on top'],
+      ['Execution state', 'Static artifact at rest (no PID, no RAM)', 'Live isolated process(es) with namespaces & cgroups'],
+      ['Cardinality', '1 image definition on disk', '0, 1, or N independent containers per image'],
+      ['Created by', '`docker build` or `docker pull`', '`docker create` or `docker run`'],
+      ['Inspected via', '`docker images`, `docker image inspect`', '`docker ps`, `docker inspect`, `docker logs`'],
+      ['Lifetime', 'Persists until `docker rmi`', 'Ephemeral; writable changes vanish on `docker rm`'],
+    ]}
+  />
+</div>
+
+<div id="hands-on-proof" className="scroll-mt-20">
+  <TerminalBlock
+    title="Proving Image Immutability Across Two Containers"
+    command={`docker run --name box-1 alpine sh -c "echo hello > /tmp/note.txt && cat /tmp/note.txt"
+docker run --rm alpine cat /tmp/note.txt`}
+    output={`hello
+cat: can't open '/tmp/note.txt': No such file or directory`}
+  />
+</div>
+
+<div id="persistence-warning" className="scroll-mt-20">
+  <WarningCallout title="Never Store Production Data Only Inside the Container Layer">
+    Any file written inside a container’s writable layer disappears permanently when the container
+    is replaced during a deployment or removed with <code>docker rm</code>. Always mount a{' '}
+    <strong>Docker Volume</strong> or external object/database service for state that must survive
+    container replacement.
+  </WarningCallout>
+</div>
+
+<InfoCallout title="Inspecting What Changed Inside a Running Container">
+  You can view every file added (`A`), modified (`C`), or deleted (`D`) inside a container’s
+  writable layer using <code>docker diff &lt;container&gt;</code>. In healthy stateless services, this
+  list should stay minimal (mainly <code>/tmp</code> or PID files).
+</InfoCallout>
+
+<KeyTakeaways
+  items={[
+    'An image is an immutable, read-only template; a container is a live process paired with a private writable layer.',
+    'Ten containers launched from the same image share the underlying read-only layers in storage and kernel page cache.',
+    'Because the container writable layer is tied to the container’s lifetime, durable state belongs in volumes or external datastores.',
+  ]}
+/>
+
+<KnowledgeCheck
+  questions={[
+    {
+      question: 'If you start 5 containers from the same 300 MB image, how much extra disk space do the base image layers consume?',
+      options: [
+        'Zero extra base-layer copies—all 5 containers share the single read-only image layers, allocating only small per-container writable layers.',
+        '1,500 MB (300 MB copied 5 times).',
+        '300 MB per running CPU core.',
+      ],
+      correctIndex: 0,
+      explanation:
+        'OverlayFS mounts the read-only image layers as shared `lowerdir` entries and gives each container its own thin `upperdir`.',
+    },
+    {
+      question: 'If you run `apt-get install curl` inside a running container and then delete the container, what happens to the underlying image?',
+      options: [
+        'The image remains completely unchanged; `curl` existed only in that container’s writable layer.',
+        'The image automatically updates with a new layer.',
+        'All other running containers immediately gain `curl`.',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Image layers are immutable. Changes made at runtime live exclusively in the container’s private writable layer.',
+    },
+  ]}
+/>

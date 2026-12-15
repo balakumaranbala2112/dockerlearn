@@ -1,0 +1,175 @@
+export const sections = [
+  { id: 'learning-objectives', label: 'Learning Objectives' },
+  { id: 'what-are-bind-mounts', label: 'What Bind Mounts Are' },
+  { id: 'bind-mount-syntax', label: 'Bind Mount Syntax & Hot Reloading' },
+  { id: 'shadowing-pitfalls', label: 'Directory Shadowing & node_modules Pitfalls' },
+  { id: 'permissions-and-platform', label: 'UID Permissions, SELinux & Docker Desktop I/O' },
+  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'knowledge-check', label: 'Knowledge Check' },
+];
+
+<LearningObjectives
+  objectives={[
+    'Map host files and directories into containers using both --mount and -v bind mount syntax.',
+    'Prevent host bind mounts from shadowing container-installed dependencies such as node_modules.',
+    'Diagnose UID/GID ownership mismatches, SELinux labels, and macOS/Windows file-sync bottlenecks.',
+  ]}
+/>
+
+<ConceptExplanation
+  id="what-are-bind-mounts"
+  title="What Bind Mounts Are"
+  kind="mental-model"
+>
+  <p>
+    A <strong>bind mount</strong> directly links an arbitrary file or directory path on your host
+    machine into a target path inside a container. Every edit you save in VS Code or Vim on your
+    laptop appears immediately inside the container, and every file written by the container process
+    appears on your host disk.
+  </p>
+  <p>
+    Unlike Docker volumes, bind mounts are <strong>not</strong> managed by the Docker daemon and do
+    not live in <code>/var/lib/docker/volumes</code>. You take full responsibility for the host path
+    existing, having the right permissions, and matching the host operating system&apos;s layout.
+  </p>
+</ConceptExplanation>
+
+<div id="bind-mount-syntax" className="scroll-mt-20">
+  <CodeBlock
+    language="bash"
+    filename="bind-mount-examples.sh"
+    code={`# Preferred --mount syntax (fails cleanly if host folder does not exist)
+docker run -d \\
+  --name web-dev \\
+  --mount type=bind,src="$(pwd)/src",dst=/app/src \\
+  -p 3000:3000 \\
+  node:22-alpine
+
+# Mounting a single read-only configuration file
+docker run -d \\
+  --name proxy \\
+  --mount type=bind,src="$(pwd)/nginx.conf",dst=/etc/nginx/nginx.conf,readonly \\
+  -p 8080:80 \\
+  nginx:alpine`}
+  />
+</div>
+
+<InfoCallout title="Why --mount Fails Safely When a Host Path Is Missing">
+  With legacy <code>-v /missing/path:/app</code>, if the host path does not exist yet, Docker
+  silently creates an empty <strong>directory</strong> owned by <code>root</code> at that host
+  path—a notorious bug when trying to bind-mount a missing config file. By contrast,{' '}
+  <code>--mount type=bind,src=...,dst=...</code> immediately returns an error if the host source
+  does not exist.
+</InfoCallout>
+
+<ConceptExplanation
+  id="shadowing-pitfalls"
+  title="Directory Shadowing & node_modules Pitfalls"
+  kind="implementation"
+>
+  <p>
+    Bind mounts use standard Linux kernel bind-mount semantics: whatever exists on the host at the
+    source path completely <strong>hides</strong> whatever was built into the image at the target
+    path. No pre-population occurs, even if the host folder is empty.
+  </p>
+  <p>
+    This creates a classic Node.js/Python bug: your <code>Dockerfile</code> runs{' '}
+    <code>npm ci</code> into <code>/app/node_modules</code>, and then you start the container with{' '}
+    <code>-v $(pwd):/app</code>. Because your host folder does not have Linux-compiled{' '}
+    <code>node_modules</code> (or has none at all), your bind mount hides{' '}
+    <code>/app/node_modules</code> and the app crashes with <code>Cannot find module</code>.
+  </p>
+</ConceptExplanation>
+
+<StepByStep
+  title="Fixing the Bind-Mount node_modules Shadowing Pattern"
+  steps={[
+    {
+      title: 'Mount Only Your Source Subdirectories (Recommended)',
+      description:
+        'Instead of bind-mounting the entire /app root, bind-mount only ./src -> /app/src so /app/node_modules from the image stays untouched.',
+      code: 'docker run --mount type=bind,src="$(pwd)/src",dst=/app/src my-node-dev',
+    },
+    {
+      title: 'Or Shadow /app/node_modules Back with a Volume',
+      description:
+        'If you must mount the whole project root, layer an anonymous or named volume over /app/node_modules so Docker preserves the container-installed packages.',
+      code: 'docker run -v "$(pwd):/app" -v /app/node_modules my-node-dev',
+    },
+  ]}
+/>
+
+<ConceptExplanation
+  id="permissions-and-platform"
+  title="UID Permissions, SELinux & Docker Desktop I/O"
+  kind="platform"
+>
+  <p>
+    Because a bind mount exposes the raw host inode directly to the container, Linux user IDs
+    (<code>UID</code>) and group IDs (<code>GID</code>) must align:
+  </p>
+  <ul>
+    <li>
+      <strong>UID/GID mismatches:</strong> If the container runs as <code>root</code> (UID 0), files
+      it creates in your bind mount will be owned by <code>root</code> on your Linux host, locking
+      out your non-root editor. Conversely, if the container runs as UID <code>1000</code> (e.g.,{' '}
+      <code>node</code>) and your host directory is owned by UID <code>1001</code>, writes fail
+      with <code>EACCES: permission denied</code>.
+    </li>
+    <li>
+      <strong>SELinux (Fedora, RHEL, Rocky):</strong> On SELinux-enforcing Linux hosts, containers
+      are blocked from reading bind mounts unless you append <code>:z</code> (shared label) or{' '}
+      <code>:Z</code> (private unshared label) with <code>-v</code>.
+    </li>
+    <li>
+      <strong>macOS & Windows I/O overhead:</strong> Because Docker Desktop runs inside a Linux VM,
+      bind mounts cross the host-to-VM filesystem bridge (<code>VirtioFS</code> on macOS,{' '}
+      <code>9p</code>/DrvFs across Windows <code>/mnt/c</code>). Compiling or running{' '}
+      <code>npm install</code> over a bind mount on Windows <code>/mnt/c</code> or large macOS
+      repos can be dramatically slower than running inside the Linux VM filesystem or WSL 2 ext4.
+    </li>
+  </ul>
+</ConceptExplanation>
+
+<WarningCallout title="Avoid Bind Mounts in Production Application Deployments">
+  Bind mounts couple a container to exact host directory layouts and local permissions, breaking the
+  portability promise of Docker images. Reserve bind mounts for local development hot-reload or
+  read-only host files explicitly required by infrastructure agents (such as{' '}
+  <code>/etc/localtime</code> or host logs).
+</WarningCallout>
+
+<KeyTakeaways
+  items={[
+    'Bind mounts map a specific host file or directory directly into a container for instant two-way visibility.',
+    'Bind mounts always hide the underlying image directory without pre-populating empty host folders.',
+    'Prefer --mount type=bind so missing host paths fail explicitly instead of silently creating root-owned directories.',
+    'Avoid bind-mounting over compiled dependencies like node_modules, and keep Windows projects inside the WSL 2 Linux filesystem for fast I/O.',
+  ]}
+/>
+
+<KnowledgeCheck
+  questions={[
+    {
+      question: 'What happens if you use `--mount type=bind,src=/tmp/missing.conf,dst=/etc/app.conf` when `/tmp/missing.conf` does not exist on the host?',
+      options: [
+        'Docker returns an error immediately because the host source path does not exist.',
+        'Docker silently creates an empty directory named missing.conf on the host.',
+        'Docker copies /etc/app.conf from the image to /tmp/missing.conf.',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Unlike `-v`, `--mount type=bind` strictly validates that the host source path already exists before starting the container.',
+    },
+    {
+      question: 'Why does `-v $(pwd):/app` often break Node.js containers with `Cannot find module`?',
+      options: [
+        'The host directory shadows `/app` including `/app/node_modules` that was installed during `docker build`.',
+        'Bind mounts automatically delete package.json.',
+        'Node.js refuses to run from bind mounts.',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Bind mounts obscure the entire target directory in the image; mounting only `./src:/app/src` or layering `-v /app/node_modules` prevents shadowing installed dependencies.',
+    },
+  ]}
+/>

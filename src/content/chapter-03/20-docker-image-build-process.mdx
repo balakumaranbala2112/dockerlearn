@@ -1,0 +1,178 @@
+export const sections = [
+  { id: 'learning-objectives', label: 'Learning Objectives' },
+  { id: 'how-builds-execute', label: 'What `docker build` Actually Executes' },
+  { id: 'build-pipeline-diagram', label: 'Interactive BuildKit Execution Flow' },
+  { id: 'buildkit-architecture', label: 'BuildKit DAG & Parallelism' },
+  { id: 'build-logs', label: 'Reading BuildKit Output & Secret Mounts' },
+  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'knowledge-check', label: 'Knowledge Check' },
+];
+
+<LearningObjectives
+  objectives={[
+    'Trace how Docker executes Dockerfile instructions sequentially inside ephemeral intermediate containers.',
+    'Explain how modern BuildKit improves on the legacy builder using a Directed Acyclic Graph (DAG), parallel stage execution, and cache mounts.',
+    'Use BuildKit `--mount=type=cache` and `--mount=type=secret` safely without baking secrets or package caches into layers.',
+  ]}
+/>
+
+<ConceptExplanation
+  id="how-builds-execute"
+  title="Each `RUN` Step Executes Inside a Temporary Container"
+  kind="mental-model"
+>
+  <p>
+    How does a <code>RUN apt-get install</code> line inside a text file mutate a Linux root
+    filesystem? During <code>docker build</code>, the builder takes the filesystem snapshot from the
+    previous step, launches an <strong>ephemeral build container</strong> using that snapshot, runs
+    your command inside isolated namespaces, captures the resulting filesystem delta as a new
+    read-only layer, and tears down the temporary container.
+  </p>
+  <p>
+    Every <code>RUN</code> instruction begins from the committed filesystem of the preceding
+    instruction—meaning background processes started in one <code>RUN</code> line do{' '}
+    <strong>not</strong> stay alive in the next <code>RUN</code> line, and environment changes made via{' '}
+    <code>export FOO=bar</code> vanish once that step’s shell exits.
+  </p>
+</ConceptExplanation>
+
+<div id="build-pipeline-diagram" className="scroll-mt-20">
+  <InteractiveDiagram
+    title="BuildKit Image Build Pipeline"
+    filename="buildkit-pipeline.diagram"
+    nodes={[
+      {
+        id: 'frontend',
+        label: '1. Dockerfile Frontend Parser → LLB',
+        sublabel: 'Low-Level Builder (DAG)',
+        role: 'Parses the Dockerfile into an abstract execution graph (LLB) rather than blindly executing line 1 to line N.',
+        details: 'Enables dead-code elimination (unused stages are skipped) and parallel execution of independent stages.',
+      },
+      {
+        id: 'context-transfer',
+        label: '2. Incremental Context & Cache Lookup',
+        sublabel: 'gRPC FileSync Session',
+        role: 'BuildKit pulls only the files referenced by COPY/ADD from the client instead of blindly archiving untouched directories.',
+        details: 'Checks local cache and optional remote registry caches (`--cache-from`) before running any build container.',
+      },
+      {
+        id: 'exec-step',
+        label: '3. Ephemeral Build Worker Execution',
+        sublabel: 'Isolated runc container per RUN step',
+        role: 'Mounts previous layer snapshot + optional cache/secret mounts, executes the command, and snapshots the filesystem diff.',
+        details: 'Secret mounts (`--mount=type=secret`) exist only in tmpfs during that step and never enter the layer.',
+      },
+      {
+        id: 'export',
+        label: '4. OCI Image Exporter',
+        sublabel: 'Layer tarballs + Config JSON + Manifest',
+        role: 'Compresses changed layer diffs into content-addressable blobs, generates Image Config + Manifest, and loads or pushes the result.',
+        details: 'Can export directly to local Docker store, OCI tarballs, or remote registries via `buildx`.',
+      },
+    ]}
+  />
+</div>
+
+<ConceptExplanation
+  id="buildkit-architecture"
+  title="Legacy Builder vs BuildKit"
+  kind="implementation"
+>
+  <p>
+    Since Docker Engine 23.0, <strong>BuildKit</strong> is the default build backend. Unlike the
+    legacy serial builder, BuildKit compiles your Dockerfile into a{' '}
+    <strong>Directed Acyclic Graph (DAG)</strong>:
+  </p>
+  <ul>
+    <li>
+      <strong>Parallel Stages:</strong> If a frontend build stage and a backend build stage do not
+      depend on each other, BuildKit builds both concurrently.
+    </li>
+    <li>
+      <strong>Lazy Stage Pruning:</strong> Unreachable stages (or stages bypassed by{' '}
+      <code>--target</code>) are skipped completely.
+    </li>
+    <li>
+      <strong>Ephemeral Mounts:</strong> <code>RUN --mount=type=cache</code> preserves package
+      manager caches across builds without bloating the final image layers, and{' '}
+      <code>RUN --mount=type=secret</code> passes private tokens without leaving them in image
+      history.
+    </li>
+  </ul>
+</ConceptExplanation>
+
+<div id="build-logs" className="scroll-mt-20">
+  <CodeBlock
+    language="dockerfile"
+    filename="Dockerfile.buildkit"
+    code={`# syntax=docker/dockerfile:1
+FROM python:3.12-slim
+WORKDIR /app
+
+COPY requirements.txt .
+
+# Cache pip downloads across builds without storing ~/.cache inside the image layer!
+RUN --mount=type=cache,target=/root/.cache/pip \\
+    pip install -r requirements.txt
+
+# Pass a private PyPI netrc secret safely at build time (never committed to layer)
+RUN --mount=type=secret,id=netrc,target=/root/.netrc \\
+    pip install private-internal-sdk==2.1.0`}
+  />
+</div>
+
+<TerminalBlock
+  title="Running a BuildKit Build with Secret Mounting"
+  command="docker build --secret id=netrc,src=$HOME/.netrc -t acme/worker:2.1 ."
+  output={`[+] Building 4.8s (10/10) FINISHED
+ => [internal] load build definition from Dockerfile
+ => [internal] load metadata for docker.io/library/python:3.12-slim
+ => [1/4] FROM docker.io/library/python:3.12-slim@sha256:9c8a...
+ => [2/4] WORKDIR /app
+ => [3/4] COPY requirements.txt .
+ => [4/4] RUN --mount=type=cache,target=/root/.cache/pip pip install -r requirements.txt
+ => exporting to image
+ => => writing image sha256:7d31f92a...
+ => => naming to docker.io/acme/worker:2.1`}
+/>
+
+<WarningCallout title="Why `ARG` or `ENV` Must Never Hold Build Secrets">
+  Even if you delete a secret file in a later <code>RUN rm</code> step, the secret remains
+  forever inside the earlier layer tarball and inside <code>docker history</code>. Only{' '}
+  <code>RUN --mount=type=secret</code> keeps credentials completely out of committed image layers.
+</WarningCallout>
+
+<KeyTakeaways
+  items={[
+    'Each `RUN` instruction executes inside an ephemeral container over the previous step’s snapshot and commits a filesystem diff.',
+    'BuildKit builds a DAG (LLB) that parallelizes independent stages, skips unused targets, and fetches context files lazily.',
+    'Use `RUN --mount=type=cache` for faster package installs and `RUN --mount=type=secret` for private build credentials.',
+  ]}
+/>
+
+<KnowledgeCheck
+  questions={[
+    {
+      question: 'If you run `RUN export API_KEY=123` on line 5 of a Dockerfile, what happens on line 6 (`RUN echo $API_KEY`)?',
+      options: [
+        'Nothing is printed because line 5’s ephemeral shell exited and environment variables do not persist across separate `RUN` containers.',
+        'It prints `123` because `export` updates the Image Config.',
+        'The build fails with a syntax error.',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Each `RUN` instruction executes in a fresh container process; use `ENV` in the Dockerfile or chain commands with `&&` inside one `RUN` step if needed.',
+    },
+    {
+      question: 'Which BuildKit feature lets you use a private SSH key or npm token during `RUN` without leaving it in any image layer or `docker history`?',
+      options: [
+        'RUN --mount=type=secret',
+        'ARG NPM_TOKEN followed by RUN rm',
+        'ENV NPM_TOKEN followed by ENV NPM_TOKEN=""',
+      ],
+      correctIndex: 0,
+      explanation:
+        '`--mount=type=secret` mounts the secret into a temporary in-memory mount for that single `RUN` step only and never commits it to a layer.',
+    },
+  ]}
+/>

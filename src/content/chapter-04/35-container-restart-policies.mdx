@@ -1,0 +1,151 @@
+export const sections = [
+  { id: 'learning-objectives', label: 'Learning Objectives' },
+  { id: 'four-policies', label: 'Comparing the Four Restart Policies' },
+  { id: 'exponential-backoff', label: 'Exponential Backoff & Crash Loop Protection' },
+  { id: 'daemon-reboot-behavior', label: 'What Happens on Host or Daemon Restart' },
+  { id: 'updating-live-policy', label: 'Updating Policies Without Recreating' },
+  { id: 'orchestrator-note', label: 'Restart Policies vs Kubernetes / Swarm' },
+  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'knowledge-check', label: 'Knowledge Check' },
+];
+
+<LearningObjectives
+  objectives={[
+    'Compare no, on-failure, always, and unless-stopped restart policies accurately.',
+    'Explain how Docker exponential backoff prevents tight crash loops from saturating CPU and logs.',
+    'Choose the right restart policy for batch jobs, daemonized services, and host reboot recovery.',
+  ]}
+/>
+
+<div id="four-policies" className="scroll-mt-20">
+  <ComparisonTable
+    caption="Docker Container Restart Policies"
+    headers={['Policy', 'Restart on Exit 0?', 'Restart on Non-Zero Exit?', 'Restart on Daemon Reboot After Manual docker stop?']}
+    highlightColumn={3}
+    rows={[
+      ['no (default)', 'No', 'No', 'No'],
+      ['on-failure[:max]', 'No', 'Yes (up to max retries)', 'Only if it had not stopped cleanly before reboot'],
+      ['always', 'Yes', 'Yes (forever)', 'Yes — starts even if you manually ran docker stop earlier!'],
+      ['unless-stopped', 'Yes', 'Yes (forever)', 'No — respects your manual docker stop across host reboots'],
+    ]}
+  />
+</div>
+
+<ConceptExplanation
+  id="exponential-backoff"
+  title="Exponential Backoff Prevents Tight Crash Loops"
+  kind="implementation"
+>
+  <p>
+    Suppose a service crashes immediately on startup because its database is unreachable. If Docker
+    restarted it thousands of times per second, the container would burn host CPU and flood logs.
+    To prevent this, the Docker daemon applies an <strong>exponential backoff delay</strong> before
+    each automatic restart.
+  </p>
+  <p>
+    The delay starts at <strong>100 ms</strong> and doubles on every consecutive failure: 100 ms →
+    200 ms → 400 ms → 800 ms → 1.6 s → 3.2 s, capped at a maximum wait of <strong>1 minute</strong>{' '}
+    between attempts. The backoff timer resets back to 100 ms only after the container successfully
+    stays running for at least <strong>10 seconds</strong>.
+  </p>
+</ConceptExplanation>
+
+<div id="daemon-reboot-behavior" className="scroll-mt-20">
+  <WarningCallout title="Why unless-stopped Usually Beats always">
+    With <code>--restart always</code>, if you deliberately run <code>docker stop maintenance-api</code>{' '}
+    and later reboot the Linux server for kernel patching, Docker Engine will{' '}
+    <strong>start that stopped container back up</strong> during boot! Using{' '}
+    <code>--restart unless-stopped</code> preserves automatic recovery after crashes and host
+    reboots while honoring explicit operator <code>docker stop</code> commands.
+  </WarningCallout>
+</div>
+
+<StepByStep
+  title="Choosing the Right Policy by Workload Type"
+  steps={[
+    {
+      title: 'One-Off Scripts, Migrations, and CLI Tools -> no',
+      description:
+        'Database schema migrations or batch utilities should run once and exit. Combine with --rm to clean up automatically.',
+      code: 'docker run --rm my-app npm run db:migrate',
+    },
+    {
+      title: 'Flaky Batch Workers -> on-failure:5',
+      description:
+        'Retries transient non-zero errors up to 5 times, but stops cleanly if the job exits 0 or exceeds 5 crashes.',
+      code: 'docker run -d --restart on-failure:5 batch-worker',
+    },
+    {
+      title: 'Long-Running Web APIs and Databases -> unless-stopped',
+      description:
+        'Keeps services resilient across crashes and host reboots while respecting deliberate docker stop maintenance windows.',
+      code: 'docker run -d --name api --restart unless-stopped my-api',
+    },
+  ]}
+/>
+
+<div id="updating-live-policy" className="scroll-mt-20">
+  <TerminalBlock
+    title="Changing a Restart Policy on an Existing Container and Checking RestartCount"
+    command="docker update --restart unless-stopped api && docker inspect -f 'Policy={{.HostConfig.RestartPolicy.Name}} Restarts={{.RestartCount}}' api"
+    output={`api
+Policy=unless-stopped Restarts=2`}
+  />
+</div>
+
+<InfoCallout title="Healthchecks vs Restart Policies">
+  Docker restart policies only watch whether <strong>PID 1 exits</strong>—they do not restart a
+  deadlocked process that stays running while returning HTTP 500s. In single-node Compose or Swarm/Kubernetes
+  orchestrators, pair restart policies with a <code>HEALTHCHECK</code> or liveness probe so hung
+  containers can be detected and replaced.
+</InfoCallout>
+
+<ConceptExplanation
+  id="orchestrator-note"
+  title="Single-Host Docker vs Swarm and Kubernetes"
+  kind="production"
+>
+  <p>
+    Docker&apos;s <code>--restart</code> policy is enforced locally by the single-host{' '}
+    <code>dockerd</code> daemon—if the entire server hardware fails, a local daemon cannot migrate
+    your container elsewhere. In Docker Swarm (<code>restart_policy</code>) or Kubernetes (
+    <code>restartPolicy</code> on Pods + Deployments), a cluster control plane reschedules failed
+    workloads onto healthy nodes automatically.
+  </p>
+</ConceptExplanation>
+
+<KeyTakeaways
+  items={[
+    'no never restarts; on-failure restarts only non-zero exits (with an optional max retry count).',
+    'always and unless-stopped restart on any exit, differing mainly in whether a manually stopped container stays stopped after a daemon/host reboot.',
+    'Exponential backoff starts at 100 ms, doubles up to 1 minute, and resets once the container survives 10 seconds.',
+    'Use docker update --restart <policy> <container> to change a policy without deleting the container.',
+  ]}
+/>
+
+<KnowledgeCheck
+  questions={[
+    {
+      question: 'You manually run docker stop billing-api before rebooting the host OS. Which restart policy ensures billing-api does NOT automatically start back up when Docker starts on boot?',
+      options: [
+        'always',
+        'unless-stopped',
+        'Always and unless-stopped behave identically on reboot.',
+      ],
+      correctIndex: 1,
+      explanation:
+        'unless-stopped honors explicit manual docker stop actions across daemon restarts and host reboots, whereas always starts the container on daemon startup regardless.',
+    },
+    {
+      question: 'How long must a container stay running before Docker resets its exponential restart backoff delay back to 100 ms?',
+      options: [
+        '1 second',
+        '10 seconds',
+        '5 minutes',
+      ],
+      correctIndex: 1,
+      explanation:
+        'Docker resets the restart backoff timer once the container has been running continuously for at least 10 seconds.',
+    },
+  ]}
+/>

@@ -1,0 +1,139 @@
+export const sections = [
+  { id: 'learning-objectives', label: 'Learning Objectives' },
+  { id: 'dotcloud-origin', label: 'From dotCloud PaaS to Docker' },
+  { id: 'what-docker-added', label: 'What Docker Added Over LXC' },
+  { id: 'abstraction-diagram', label: 'Docker Developer Abstraction Stack' },
+  { id: 'shipping-container-analogy', label: 'Mental Model: Standardizing Freight' },
+  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'knowledge-check', label: 'Knowledge Check' },
+];
+
+<LearningObjectives
+  objectives={[
+    'Explain why Solomon Hykes and the dotCloud team built Docker in 2013.',
+    'Identify the three innovations Docker added on top of existing Linux container primitives.',
+    'Understand how a single build-ship-run workflow bridged developers and operations.',
+  ]}
+/>
+
+<ConceptExplanation
+  id="dotcloud-origin"
+  title="From Internal PaaS Tooling at dotCloud to Open Source"
+  kind="mental-model"
+>
+  <p>
+    In 2010–2013, <strong>dotCloud</strong> operated a Platform-as-a-Service (PaaS) hosting
+    thousands of customer applications across Python, Node.js, Ruby, Java, and databases on shared
+    Linux hosts. Running untrusted customer code safely required strict isolation—so dotCloud built
+    internal tooling atop Linux <code>LXC</code> and <code>AUFS</code>.
+  </p>
+  <p>
+    In March 2013, Solomon Hykes demonstrated that internal engine publicly as{' '}
+    <strong>Docker</strong>. Within months, it reshaped software delivery—not because it invented
+    kernel isolation, but because it made isolation effortless for everyday developers.
+  </p>
+</ConceptExplanation>
+
+<div id="what-docker-added" className="scroll-mt-20">
+  <ComponentDetails
+    title="The Three Breakthroughs Docker Delivered"
+    items={[
+      {
+        name: '1. Standardized Layered Image Format',
+        mechanism: 'Dockerfile -> Content-Addressable Layers',
+        role: 'Instead of mutating running LXC containers, Docker introduced a reproducible recipe (Dockerfile) producing portable, shareable, versioned image layers.',
+      },
+      {
+        name: '2. Central Registry Distribution',
+        mechanism: 'docker push / docker pull',
+        role: 'Docker Hub created a Git-like workflow for binaries and OS environments—pull `postgres:16` or push your service artifact in one command.',
+      },
+      {
+        name: '3. Application-Centric Single-Process UX',
+        mechanism: 'docker build · docker run',
+        role: 'Shifted containers from "lightweight mini-VMs running systemd" to fast, single-concern application units managed with one ergonomic CLI.',
+      },
+    ]}
+  />
+</div>
+
+<div id="abstraction-diagram" className="scroll-mt-20">
+  <InteractiveDiagram
+    title="How Docker Bridged Developer Workflow and Kernel Primitives"
+    filename="why-docker-created.diagram"
+    nodes={[
+      {
+        id: 'dockerfile',
+        label: 'Declarative Dockerfile',
+        sublabel: 'FROM · COPY · RUN · CMD',
+        role: 'Codifies OS packages, runtime, and app entrypoint into version-controlled source text.',
+      },
+      {
+        id: 'image',
+        label: 'Portable Layered Image',
+        sublabel: 'Build Once · Push to Registry',
+        role: 'Deduplicated read-only layers shared across laptop, CI runner, and production servers.',
+      },
+      {
+        id: 'engine',
+        label: 'Docker Engine Ergonomics',
+        sublabel: 'docker run -p 8080:80 app',
+        role: 'Automatically wires namespaces, cgroups, OverlayFS rootfs, and bridge networking from a single CLI call.',
+      },
+    ]}
+  />
+</div>
+
+<ConceptExplanation
+  id="shipping-container-analogy"
+  title="Why the Intermodal Shipping Container Analogy Sticks"
+  kind="mental-model"
+>
+  <p>
+    Before standardized intermodal steel shipping containers in the 1950s, ports had to pack and
+    unpack odd-sized crates manually between ships, trains, and trucks. Standardizing the box
+    meant any crane, ship, or truck could handle any cargo without inspecting what was inside.
+  </p>
+  <p>
+    Docker applied that exact principle to software: ops teams no longer needed custom runbooks for
+    Python vs Node vs Go—every workload was packaged into a standard container image with a uniform
+    start, stop, log, and health interface.
+  </p>
+</ConceptExplanation>
+
+<CodeBlock
+  language="dockerfile"
+  filename="Dockerfile"
+  code={`# One declarative file replaces multi-page server setup wikis
+FROM node:22-alpine
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci --omit=dev
+COPY . .
+EXPOSE 3000
+CMD ["node", "server.js"]`}
+/>
+
+<KeyTakeaways
+  items={[
+    'Docker emerged from dotCloud’s internal PaaS tooling in 2013 to isolate and ship heterogeneous apps cleanly.',
+    'Its real innovation was packaging existing kernel isolation into layered images, a registry workflow, and an ergonomic CLI.',
+    'Standardizing the container boundary decoupled application engineering from host server administration.',
+  ]}
+/>
+
+<KnowledgeCheck
+  questions={[
+    {
+      question: 'What did Docker introduce that raw LXC lacked for everyday software teams?',
+      options: [
+        'A standardized layered image format, declarative Dockerfile builds, registry distribution (pull/push), and a unified CLI.',
+        'A brand-new CPU instruction set.',
+        'A replacement for TCP/IP networking.',
+      ],
+      correctIndex: 0,
+      explanation:
+        'LXC already exposed namespaces and cgroups, but Docker created the portable layered image ecosystem and developer workflow around them.',
+    },
+  ]}
+/>

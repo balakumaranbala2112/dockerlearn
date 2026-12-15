@@ -1,0 +1,169 @@
+export const sections = [
+  { id: 'learning-objectives', label: 'Learning Objectives' },
+  { id: 'the-parity-gap', label: 'Why Identical Code Fails' },
+  { id: 'environment-drift-diagram', label: 'Environment Mismatch Flow' },
+  { id: 'implicit-assumptions', label: 'Mental Model vs Reality' },
+  { id: 'real-world-example', label: 'Real-World Failure Example' },
+  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'knowledge-check', label: 'Knowledge Check' },
+];
+
+<LearningObjectives
+  objectives={[
+    'Explain why application behavior depends on both source code and the surrounding execution environment.',
+    'Identify the hidden host variables (libc, native binaries, path conventions, env vars) that break environment parity.',
+    'Recognize why macOS and Windows developer laptops diverge from Linux production servers.',
+  ]}
+/>
+
+<ConceptExplanation
+  id="the-parity-gap"
+  title="Why Identical Code Fails Across Machines"
+  kind="mental-model"
+>
+  <p>
+    A common beginner assumption is that software behavior is determined entirely by application
+    source code and a language package file like <code>package.json</code> or{' '}
+    <code>requirements.txt</code>. In reality, application code is only the top layer of a deep
+    runtime stack.
+  </p>
+  <p>
+    Every process relies on the host operating system kernel, C standard library (
+    <code>glibc</code> vs <code>musl</code>), dynamically linked shared objects, pre-installed CLI
+    tools (<code>ffmpeg</code>, <code>openssl</code>, <code>python3</code>), locale/timezone
+    settings, and case-sensitivity rules on the filesystem.
+  </p>
+</ConceptExplanation>
+
+<div id="environment-drift-diagram" className="scroll-mt-20">
+  <InteractiveDiagram
+    title="Environment Parity Breakdown: Laptop vs Production"
+    filename="works-on-my-machine.diagram"
+    nodes={[
+      {
+        id: 'laptop',
+        label: 'Developer Laptop (macOS / Windows)',
+        sublabel: 'Case-insensitive FS · Homebrew · Node 22.11',
+        role: 'Code executes against local OS binaries, cached global CLI tools, and local .env secrets.',
+        details: 'Example: `import UserService from "./userservice"` works on macOS APFS/NTFS but throws MODULE_NOT_FOUND on Linux ext4.',
+      },
+      {
+        id: 'ci',
+        label: 'CI Runner (Ubuntu 24.04)',
+        sublabel: 'Fresh Ephemeral VM · Node 20.18',
+        role: 'Missing a system package installed manually on the developer laptop causes native builds or PDF generators to fail.',
+      },
+      {
+        id: 'prod',
+        label: 'Production Server (Debian / RHEL)',
+        sublabel: 'Case-sensitive ext4 · Older libssl · Strict Env',
+        role: 'Different OpenSSL versions, missing native shared libraries, or mismatched timezone defaults crash requests at runtime.',
+      },
+    ]}
+  />
+</div>
+
+<ConceptExplanation
+  id="implicit-assumptions"
+  title="Implicit Host Assumptions vs Explicit Packaging"
+  kind="implementation"
+>
+  <p>
+    When you run an app directly on a host, your code inherits dozens of implicit assumptions.
+    Package managers like npm or pip only pin language-level libraries—they do <em>not</em> pin
+    system libraries, OS compilers, or kernel behavior.
+  </p>
+</ConceptExplanation>
+
+<ComponentDetails
+  title="Hidden Factors That Break Environment Parity"
+  items={[
+    {
+      name: 'Filesystem Case Sensitivity',
+      mechanism: 'APFS / NTFS vs ext4',
+      role: 'macOS and Windows default to case-insensitive filesystems, hiding import casing typos until code deploys to case-sensitive Linux.',
+    },
+    {
+      name: 'System Shared Libraries',
+      mechanism: 'libssl · libvips · glibc',
+      role: 'Native addons (sharp, bcrypt, psycopg2) dynamically link against host C libraries that vary across OS releases.',
+    },
+    {
+      name: 'Runtime & Tooling Versions',
+      mechanism: 'Node 22 vs 18 · Python 3.12 vs 3.9',
+      role: 'Subtle language standard library changes or missing CLI utilities (curl, git, imagemagick) break runtime assumptions.',
+    },
+    {
+      name: 'OS-Specific Line Endings & Paths',
+      mechanism: 'CRLF vs LF · \\ vs /',
+      role: 'Shell scripts saved with Windows CRLF endings fail on Linux with `/usr/bin/env: bash\\r: No such file or directory`.',
+    },
+  ]}
+/>
+
+<ConceptExplanation
+  id="real-world-example"
+  title="Real-World Example: The Native Image Library Crash"
+  kind="platform"
+>
+  <p>
+    Suppose an engineer builds an image-resizing endpoint on macOS using a Node.js library backed
+    by native C++ bindings. Locally, Homebrew already installed <code>libvips</code>. When the
+    artifact deploys to a clean Linux server, the server lacks the exact shared library version and
+    crashes on the first upload.
+  </p>
+</ConceptExplanation>
+
+<TerminalBlock
+  title="Production Linux crash caused by missing host shared library"
+  command="node dist/server.js"
+  output={`Error: libvips.so.42: cannot open shared object file: No such file or directory
+    at Object.Module._extensions..node (node:internal/modules/cjs/loader:1464:18)`}
+/>
+
+<InfoCallout title="How Containers Change the Contract">
+  Containers solve the &ldquo;works on my machine&rdquo; problem by shipping the{' '}
+  <strong>entire user-space filesystem</strong> (OS libraries, runtime, system tools, and app
+  code) together as a single immutable image, rather than shipping source code onto an unknown host.
+</InfoCallout>
+
+<WarningCallout title="Platform Caveat: CPU Architecture Still Matters">
+  Even with Docker, an image built for Apple Silicon (<code>linux/arm64</code>) will either run
+  under slower QEMU emulation or fail on an <code>x86_64</code> (<code>linux/amd64</code>) cloud
+  server unless built with multi-platform manifests (<code>docker buildx build --platform</code>).
+</WarningCallout>
+
+<KeyTakeaways
+  items={[
+    'Language package lockfiles (package-lock.json, poetry.lock) do not lock OS libraries, binaries, or filesystem semantics.',
+    'The "Works on My Machine" failure stems from hidden environmental differences between dev laptops and Linux servers.',
+    'Shipping an immutable container image turns implicit host assumptions into explicit, versioned build steps.',
+  ]}
+/>
+
+<KnowledgeCheck
+  questions={[
+    {
+      question: 'Why does a `package-lock.json` or `requirements.txt` alone not prevent "works on my machine" failures?',
+      options: [
+        'Because lockfiles only pin language-level packages, not OS shared libraries, system tools, or runtime versions.',
+        'Because lockfiles are ignored in production.',
+        'Because Linux cannot read JSON files.',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Application lockfiles leave out OS-level dependencies like glibc, OpenSSL, native compilers, and filesystem behavior.',
+    },
+    {
+      question: 'Which Linux vs macOS/Windows filesystem difference frequently causes deployment bugs?',
+      options: [
+        'Linux filesystems cannot store nested folders.',
+        'Linux filesystems (e.g., ext4) are case-sensitive, whereas macOS/Windows defaults are case-insensitive.',
+        'Linux does not support relative file paths.',
+      ],
+      correctIndex: 1,
+      explanation:
+        'An import path with mismatched casing succeeds on case-insensitive macOS/Windows disks and fails on Linux.',
+    },
+  ]}
+/>

@@ -1,0 +1,191 @@
+export const sections = [
+  { id: 'learning-objectives', label: 'Learning Objectives' },
+  { id: 'started-vs-ready', label: 'Container Started vs Application Ready' },
+  { id: 'healthcheck-depends-on', label: 'Wiring HEALTHCHECK with condition: service_healthy' },
+  { id: 'dependency-conditions', label: 'Comparing Compose Dependency Conditions' },
+  { id: 'resilient-app-retries', label: 'Why Apps Still Need Connection Retries' },
+  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'knowledge-check', label: 'Knowledge Check' },
+];
+
+<LearningObjectives
+  objectives={[
+    'Explain why plain depends_on only waits for container start, not database TCP or query readiness.',
+    'Configure healthcheck probes and condition: service_healthy in compose.yaml.',
+    'Combine Compose startup ordering with application-level connection retry logic for production resilience.',
+  ]}
+/>
+
+<ConceptExplanation
+  id="started-vs-ready"
+  title="Container Started vs Application Ready"
+  kind="mental-model"
+>
+  <p>
+    A classic multi-container race condition happens when you write <code>depends_on: [db]</code>{' '}
+    and assume your API will connect cleanly on boot. Instead, the API immediately crashes with{' '}
+    <code>ECONNREFUSED 172.18.0.2:5432</code>.
+  </p>
+  <p>
+    Why? Plain list-style <code>depends_on</code> only waits until Docker starts the{' '}
+    <code>db</code> container process (<code>service_started</code>)—which takes ~100 milliseconds.
+    PostgreSQL, MongoDB, or Elasticsearch often need another 3–15 seconds to run crash recovery,
+    initialize empty data directories, and open their listening socket.
+  </p>
+</ConceptExplanation>
+
+<div id="healthcheck-depends-on" className="scroll-mt-20">
+  <ConceptExplanation
+    title="Wiring HEALTHCHECK with condition: service_healthy"
+    kind="implementation"
+  >
+    <p>
+      To make Compose wait until a dependency is genuinely ready to serve traffic, define a{' '}
+      <code>healthcheck</code> on the upstream service and switch the downstream{' '}
+      <code>depends_on</code> to the long-form map syntax with{' '}
+      <code>condition: service_healthy</code>.
+    </p>
+  </ConceptExplanation>
+
+  <CodeBlock
+    language="yaml"
+    filename="compose.yaml"
+    code={`services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: secret
+      POSTGRES_DB: appdb
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d appdb"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+
+  migrate:
+    image: my-api:latest
+    command: ["npx", "prisma", "migrate", "deploy"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    image: my-api:latest
+    ports:
+      - "3000:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  pgdata:`}
+  />
+</div>
+
+<StepByStep
+  title="How Docker Evaluates a Healthcheck State Machine"
+  steps={[
+    {
+      title: '1. Container Boots in `starting` State',
+      description:
+        'During start_period (10s above), failed health probes do not count against the retry budget while the database initializes.',
+    },
+    {
+      title: '2. Docker Executes `test` Inside the Container Periodically',
+      description:
+        'Every interval (5s), the Docker daemon runs pg_isready inside the db container namespace. Exit code 0 marks success; non-zero marks failure.',
+    },
+    {
+      title: '3. Status Transitions to `healthy`',
+      description:
+        'As soon as a probe exits 0, Docker updates the container status to healthy and Compose unblocks both migrate and api.',
+    },
+    {
+      title: '4. One-Shot Job Signals `service_completed_successfully`',
+      description:
+        'Notice how api also waits for the migrate container to exit with code 0 before starting the HTTP server.',
+    },
+  ]}
+/>
+
+<div id="dependency-conditions" className="scroll-mt-20">
+  <ComparisonTable
+    caption="Compose `depends_on` Conditions"
+    headers={['Condition', 'What Compose Waits For', 'Typical Use Case']}
+    rows={[
+      ['service_started (default)', 'Container PID 1 has been started by Docker Engine', 'Stateless sidecars or apps with built-in retry loops'],
+      ['service_healthy', 'Service healthcheck reports healthy status', 'PostgreSQL, MongoDB, Redis, Elasticsearch, RabbitMQ'],
+      ['service_completed_successfully', 'One-shot dependency container exited with status code 0', 'Database schema migrations or asset seed jobs'],
+    ]}
+    highlightColumn={1}
+  />
+</div>
+
+<TerminalBlock
+  title="Observing Compose Wait on Healthchecks Before Starting Dependent Services"
+  command="docker compose up -d"
+  output={`[+] Running 4/4
+ ✔ Network app_default    Created
+ ✔ Container app-db-1     Healthy
+ ✔ Container app-migrate-1 Exited (0)
+ ✔ Container app-api-1    Started`}
+/>
+
+<div id="resilient-app-retries" className="scroll-mt-20">
+  <WarningCallout title="Compose Startup Order Does Not Replace Runtime Retries">
+    <code>depends_on</code> only governs initial startup order when Compose runs. If your database
+    container restarts later due to an OOM event or host reboot, Docker restarts containers
+    independently without re-enforcing Compose <code>depends_on</code>. Production APIs should
+    always implement exponential backoff connection retries on startup and handle transient
+    reconnections gracefully.
+  </WarningCallout>
+</div>
+
+<InfoCallout title="Choosing Lightweight Healthcheck Probes">
+  Prefer native tools already in the image—such as <code>pg_isready</code> for Postgres,{' '}
+  <code>redis-cli ping</code> for Redis, or <code>mongosh --eval &quot;db.adminCommand(&apos;ping&apos;)&quot;</code>{' '}
+  for MongoDB. If a distroless image lacks a shell, use the exec-form array{' '}
+  <code>[&quot;CMD&quot;, &quot;/app/healthcheck&quot;]</code> instead of <code>CMD-SHELL</code>.
+</InfoCallout>
+
+<KeyTakeaways
+  items={[
+    'Default depends_on only waits for container start (service_started), not application readiness.',
+    'Pair a dependency healthcheck with condition: service_healthy so APIs wait until databases accept queries.',
+    'Use condition: service_completed_successfully to run one-off schema migrations before starting application servers.',
+    'Application code should still implement connection retry logic in case a database restarts independently at runtime.',
+  ]}
+/>
+
+<KnowledgeCheck
+  questions={[
+    {
+      question: 'Why can an API container fail with `ECONNREFUSED` even when `depends_on: [db]` is set in `compose.yaml`?',
+      options: [
+        'Plain `depends_on` only waits for the `db` container to start (`service_started`), before the database engine finishes initializing and listening on its port.',
+        'Compose ignores `depends_on` unless you pass `--wait` on the CLI.',
+        'Docker blocks traffic between dependent services for the first 30 seconds.',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Without `healthcheck` and `condition: service_healthy`, Compose considers a service ready the instant its container process starts.',
+    },
+    {
+      question: 'Which `depends_on` condition should an `api` service use to wait for a `migrate` container to finish running database migrations?',
+      options: [
+        'condition: service_completed_successfully',
+        'condition: service_healthy',
+        'condition: service_started',
+      ],
+      correctIndex: 0,
+      explanation:
+        '`service_completed_successfully` waits until the one-shot dependency container exits cleanly with status code 0.',
+    },
+  ]}
+/>

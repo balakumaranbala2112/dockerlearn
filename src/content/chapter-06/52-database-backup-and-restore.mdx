@@ -1,0 +1,187 @@
+export const sections = [
+  { id: 'learning-objectives', label: 'Learning Objectives' },
+  { id: 'two-backup-strategies', label: 'Logical Dumps vs Volume Snapshots' },
+  { id: 'logical-dumps', label: 'Logical Backups with mongodump & pg_dump' },
+  { id: 'archive-tar-backup', label: 'Volume Archive Backups via Helper Containers' },
+  { id: 'restoring-and-verifying', label: 'Restoring & Testing Backups Safely' },
+  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'knowledge-check', label: 'Knowledge Check' },
+];
+
+<LearningObjectives
+  objectives={[
+    'Choose between live logical database dumps (mongodump, pg_dump) and offline filesystem tar archives.',
+    'Back up and restore Docker named volumes using ephemeral helper containers without touching /var/lib/docker directly.',
+    'Avoid corrupt snapshots caused by copying live database files while writes are in flight.',
+  ]}
+/>
+
+<ConceptExplanation
+  id="two-backup-strategies"
+  title="Logical Dumps vs Volume Snapshots"
+  kind="mental-model"
+>
+  <p>
+    Because named volumes store files inside <code>/var/lib/docker/volumes</code> (often owned by
+    root or inside a Docker Desktop VM), you should never manually copy files out of{' '}
+    <code>_data</code> with host <code>cp</code> commands. Instead, Docker teams rely on two proven
+    backup patterns:
+  </p>
+  <ul>
+    <li>
+      <strong>Logical database dumps (<code>mongodump</code>, <code>pg_dump</code>):</strong>{' '}
+      Connect to the running database over the engine protocol to export a transactionally
+      consistent dump without stopping the database.
+    </li>
+    <li>
+      <strong>Volume archive snapshots (<code>tar</code> via helper container):</strong> Mount the
+      named volume into a disposable Alpine/Ubuntu container and archive its raw files—safe only
+      when the database container is stopped or quiesced.
+    </li>
+  </ul>
+</ConceptExplanation>
+
+<ComparisonTable
+  caption="Comparing Database Backup Strategies in Docker"
+  headers={['Criteria', 'Logical Dump (mongodump / pg_dump)', 'Raw Volume Tar Archive']}
+  rows={[
+    ['Requires stopping the DB?', 'No (consistent online export)', 'Yes (stop DB first to avoid tearing)'],
+    ['Cross-version portability', 'High (SQL or BSON logical format)', 'Low (tied to exact storage engine binary format)'],
+    ['Backup speed on huge DBs', 'Moderate (serializes rows/docs)', 'Fast (raw filesystem copy)'],
+    ['Preserves POSIX permissions', 'N/A (re-imported via engine)', 'Yes (tar preserves UID/GID)'],
+  ]}
+  highlightColumn={1}
+/>
+
+<div id="logical-dumps" className="scroll-mt-20">
+  <ConceptExplanation
+    title="Logical Backups with mongodump & pg_dump"
+    kind="production"
+  >
+    <p>
+      For running production databases, logical dumps are the safest default because the database
+      engine guarantees point-in-time consistency across tables or collections without downtime. You
+      can stream the archive straight out of <code>docker exec</code> onto your host backup path.
+    </p>
+  </ConceptExplanation>
+
+  <CodeBlock
+    language="bash"
+    filename="logical-backup-restore.sh"
+    code={`# Online MongoDB logical backup streamed to host compressed archive
+docker exec app-mongo mongodump \\
+  --username admin --password secretpass --authenticationDatabase admin \\
+  --archive --gzip > "./backups/mongo-$(date +%F).archive.gz"
+
+# Restore MongoDB logical backup into a fresh container
+docker exec -i app-mongo-new mongorestore \\
+  --username admin --password secretpass --authenticationDatabase admin \\
+  --archive --gzip < "./backups/mongo-2026-04-10.archive.gz"
+
+# Online PostgreSQL logical backup & restore
+docker exec app-pg pg_dump -U postgres -Fc appdb > "./backups/pg-$(date +%F).dump"
+docker exec -i app-pg-new pg_restore -U postgres -d appdb < "./backups/pg-2026-04-10.dump"`}
+  />
+</div>
+
+<div id="archive-tar-backup" className="scroll-mt-20">
+  <ConceptExplanation
+    title="Volume Archive Backups via Helper Containers"
+    kind="implementation"
+  >
+    <p>
+      When you need to archive an entire named volume—such as uploaded user media, Jenkins state, or
+      an offline database volume—launch an ephemeral <code>--rm</code> helper container that mounts
+      both the target named volume (read-only) and a host backup directory. You can attach the
+      volume explicitly with <code>--mount</code> or inherit mounts from a stopped container via{' '}
+      <code>--volumes-from</code>.
+    </p>
+  </ConceptExplanation>
+
+  <StepByStep
+    title="Consistent Offline Volume Tar Backup & Restore"
+    steps={[
+      {
+        title: '1. Stop the Database Container to Quiesce Writes',
+        description:
+          'Prevent half-flushed WAL/WiredTiger pages by stopping the writer container cleanly before archiving raw files.',
+        code: 'docker stop app-mongo',
+      },
+      {
+        title: '2. Archive the Named Volume Using an Ephemeral Helper Container',
+        description:
+          'Mount mongo_data read-only at /source and your host ./backups folder at /backup, then tar the contents.',
+        code: 'docker run --rm --mount type=volume,src=mongo_data,dst=/source,readonly --mount type=bind,src="$(pwd)/backups",dst=/backup alpine tar czf /backup/mongo_data.tar.gz -C /source .',
+      },
+      {
+        title: '3. Restart the Production Database Container',
+        description:
+          'Bring the database back online immediately after the snapshot finishes.',
+        code: 'docker start app-mongo',
+      },
+      {
+        title: '4. Restore into a New Named Volume',
+        description:
+          'Create a fresh volume and extract the tarball inside a helper container before attaching the restored database.',
+        code: 'docker volume create mongo_data_restored && docker run --rm --mount type=volume,src=mongo_data_restored,dst=/target --mount type=bind,src="$(pwd)/backups",dst=/backup alpine sh -c "cd /target && tar xzf /backup/mongo_data.tar.gz"',
+      },
+    ]}
+  />
+</div>
+
+<WarningCallout title="Never Tar a Live Database Volume While Writes Are Occurring">
+  Archiving <code>/var/lib/postgresql/data</code> or <code>/data/db</code> with <code>tar</code>{' '}
+  while the database is actively accepting writes captures inconsistent file states across data
+  pages and write-ahead logs—often producing a corrupted backup that fails recovery when you need
+  it most. Either stop the database, use snapshot-capable block storage (e.g., AWS EBS snapshots
+  coordinated with filesystem freeze), or run logical dumps.
+</WarningCallout>
+
+<div id="restoring-and-verifying" className="scroll-mt-20">
+  <TerminalBlock
+    title="Verifying a Backup Archive Before Relying on It"
+    command="tar tzf ./backups/mongo_data.tar.gz | head -n 6"
+    output={`./
+./WiredTiger
+./WiredTiger.wt
+./sizeStorer.wt
+./storage.bson
+./journal/`}
+  />
+</div>
+
+<KeyTakeaways
+  items={[
+    'Use online logical dumps (mongodump, pg_dump) when you need consistent zero-downtime backups or cross-version portability.',
+    'Use ephemeral --rm helper containers mounting the volume and a host backup folder to tar or extract named volumes cleanly.',
+    'Always stop the database container before taking a raw filesystem tar backup to prevent torn, unrecoverable data files.',
+    'Regularly test restoring backups into a separate verification volume—an untested backup is not a backup.',
+  ]}
+/>
+
+<KnowledgeCheck
+  questions={[
+    {
+      question: 'Why is running `tar` against a live, actively writing PostgreSQL or MongoDB volume dangerous?',
+      options: [
+        'Files may be copied at different points in time relative to WAL/journal flushes, producing an inconsistent and potentially unrecoverable snapshot.',
+        'Docker blocks `tar` from running inside Alpine containers.',
+        '`tar` automatically deletes files from the source volume after archiving them.',
+      ],
+      correctIndex: 0,
+      explanation:
+        'A raw file archive is not transactionally atomic across multiple database files unless the database is stopped or frozen first.',
+    },
+    {
+      question: 'What is the main advantage of `pg_dump` or `mongodump` over raw volume `tar` archives?',
+      options: [
+        'They run online against the live database engine, guarantee transactional consistency, and can restore cleanly across minor/major engine upgrades.',
+        'They automatically upload files to AWS S3 without credentials.',
+        'They require stopping all application containers first.',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Logical dump utilities coordinate with the database engine for consistent online snapshots in a portable logical format.',
+    },
+  ]}
+/>

@@ -1,0 +1,162 @@
+export const sections = [
+  { id: 'learning-objectives', label: 'Learning Objectives' },
+  { id: 'stateful-mongodb-anatomy', label: 'Anatomy of a Persistent MongoDB Container' },
+  { id: 'running-and-verifying', label: 'Wiring /data/db and Verifying Persistence' },
+  { id: 'uid-permissions', label: 'UID Permissions & Initialization Scripts' },
+  { id: 'upgrade-safety', label: 'Container Replacement & Minor Upgrade Workflow' },
+  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'knowledge-check', label: 'Knowledge Check' },
+];
+
+<LearningObjectives
+  objectives={[
+    'Configure the official MongoDB container with persistent /data/db and /data/configdb volumes.',
+    'Verify that documents survive container removal, recreation, and patch version upgrades.',
+    'Troubleshoot UID/GID ownership errors (uid 999 mongodb) and understand init-script execution rules.',
+  ]}
+/>
+
+<ConceptExplanation
+  id="stateful-mongodb-anatomy"
+  title="Anatomy of a Persistent MongoDB Container"
+  kind="implementation"
+>
+  <p>
+    The official <code>mongo</code> image stores WiredTiger database files, journals, and indexes
+    inside <code>/data/db</code>, while internal sharding/replica metadata lives in{' '}
+    <code>/data/configdb</code>. Inside the image&apos;s <code>Dockerfile</code>, both paths are
+    marked with <code>VOLUME</code> so writes never hit OverlayFS—but without an explicit volume
+    name, Docker creates hard-to-manage anonymous volumes.
+  </p>
+  <p>
+    By binding named volumes such as <code>mongo_data:/data/db</code> and{' '}
+    <code>mongo_config:/data/configdb</code>, you gain deterministic names, clean upgrades, and
+    portable backups.
+  </p>
+</ConceptExplanation>
+
+<div id="running-and-verifying" className="scroll-mt-20">
+  <StepByStep
+    title="Deploying & Verifying Persistent MongoDB"
+    steps={[
+      {
+        title: 'Create Dedicated Network and Named Volumes',
+        description:
+          'Separating volume creation ensures explicit lifecycle ownership before launching the database.',
+        code: 'docker volume create mongo_data && docker volume create mongo_config',
+      },
+      {
+        title: 'Start MongoDB 7 with Root Credentials and Named Volumes',
+        description:
+          'Mount both /data/db and /data/configdb, and pass MONGO_INITDB_ROOT_USERNAME and PASSWORD for initial admin creation.',
+        code: `docker run -d \\
+  --name app-mongo \\
+  -e MONGO_INITDB_ROOT_USERNAME=admin \\
+  -e MONGO_INITDB_ROOT_PASSWORD=secretpass \\
+  --mount type=volume,src=mongo_data,dst=/data/db \\
+  --mount type=volume,src=mongo_config,dst=/data/configdb \\
+  mongo:7.0`,
+      },
+      {
+        title: 'Insert a Test Document via mongosh',
+        description:
+          'Authenticate against the admin database and insert a sample record into appdb.orders.',
+        code: `docker exec app-mongo mongosh -u admin -p secretpass --authenticationDatabase admin --eval "db.getSiblingDB('appdb').orders.insertOne({ sku: 'DKR-101', qty: 3 })"`,
+      },
+      {
+        title: 'Destroy the Container and Recreate It Against the Same Volume',
+        description:
+          'Remove the container completely (without -v!) and start a fresh container pointing to mongo_data.',
+        code: `docker rm -f app-mongo && docker run -d --name app-mongo-v2 --mount type=volume,src=mongo_data,dst=/data/db --mount type=volume,src=mongo_config,dst=/data/configdb mongo:7.0`,
+      },
+    ]}
+  />
+</div>
+
+<TerminalBlock
+  title="Verifying Data Survived Container Replacement"
+  command={`docker exec app-mongo-v2 mongosh -u admin -p secretpass --authenticationDatabase admin --eval "db.getSiblingDB('appdb').orders.find().toArray()"`}
+  output={`[
+  {
+    _id: ObjectId('67fa12b9c3e2a10012a98765'),
+    sku: 'DKR-101',
+    qty: 3
+  }
+]`}
+/>
+
+<ConceptExplanation
+  id="uid-permissions"
+  title="UID Permissions & Initialization Scripts"
+  kind="platform"
+>
+  <p>
+    Inside the official <code>mongo</code> image, the database daemon runs as the non-root{' '}
+    <code>mongodb</code> user (<code>UID 999</code>, <code>GID 999</code>). When you use a Docker
+    named volume, Docker preserves the directory ownership from the image (<code>999:999</code>).
+    However, if you accidentally use a host bind mount owned by your local user (e.g.{' '}
+    <code>UID 1000</code>) or <code>root</code>, <code>mongod</code> immediately fails to start
+    with <code>Permission denied</code> when trying to create <code>WiredTiger.lock</code>.
+  </p>
+  <p>
+    Additionally, initialization scripts mounted into <code>/docker-entrypoint-initdb.d/</code> and
+    credentials like <code>MONGO_INITDB_ROOT_PASSWORD</code> are evaluated{' '}
+    <strong>only when <code>/data/db</code> is completely empty</strong>. If the volume already
+    contains initialized system collections, recreating the container with a new{' '}
+    <code>MONGO_INITDB_ROOT_PASSWORD</code> will <em>not</em> change the existing password.
+  </p>
+</ConceptExplanation>
+
+<div id="upgrade-safety" className="scroll-mt-20">
+  <WarningCallout title="Safe Container Replacement & Major Version Upgrades">
+    Always stop MongoDB gracefully with <code>docker stop app-mongo</code> (sending{' '}
+    <code>SIGTERM</code>) rather than <code>docker kill</code> or <code>docker rm -f</code> in
+    production so WiredTiger flushes dirty pages cleanly. For major version upgrades (such as{' '}
+    <code>6.0</code> to <code>7.0</code>), verify MongoDB&apos;s{' '}
+    <code>featureCompatibilityVersion</code> (FCV) setting before swapping image tags, because
+    WiredTiger refuses to boot if you skip multiple major versions at once.
+  </WarningCallout>
+</div>
+
+<InfoCallout title="Never Run docker rm -v on Stateful Containers">
+  Passing <code>-v</code> to <code>docker rm</code> removes any <em>anonymous</em> volumes attached
+  to the container (though it leaves named volumes intact). Even better, avoid <code>-v</code> on
+  production cleanup commands altogether and manage volume deletion explicitly with{' '}
+  <code>docker volume rm</code>.
+</InfoCallout>
+
+<KeyTakeaways
+  items={[
+    'Always mount explicit named volumes to both /data/db and /data/configdb for stateful MongoDB containers.',
+    'Official database images run as dedicated non-root UIDs (e.g. UID 999 for mongodb), making named volumes far cleaner than host bind mounts.',
+    'MONGO_INITDB_* variables and /docker-entrypoint-initdb.d scripts only run when /data/db is initially empty.',
+    'Gracefully stop database containers before replacement and respect major-version featureCompatibilityVersion upgrade paths.',
+  ]}
+/>
+
+<KnowledgeCheck
+  questions={[
+    {
+      question: 'You recreate a MongoDB container attached to an existing `mongo_data` volume, changing `MONGO_INITDB_ROOT_PASSWORD` in the command. What happens?',
+      options: [
+        'MongoDB keeps the original root password stored inside `mongo_data` because initialization only runs when `/data/db` is empty.',
+        'MongoDB automatically resets the root password on boot.',
+        'MongoDB wipes the existing database and recreates it.',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Entrypoint initialization scripts and MONGO_INITDB_* variables are skipped whenever `/data/db` already contains database files.',
+    },
+    {
+      question: 'Why does mounting a newly created host directory (`./data:/data/db`) often cause `mongod` to fail on Linux?',
+      options: [
+        'The host directory may be owned by UID 1000 or root, whereas `mongod` runs inside the container as UID 999 (`mongodb`).',
+        'MongoDB refuses to run unless `/data/db` is a tmpfs mount.',
+        'Bind mounts are always read-only in Docker.',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Without matching UID 999 ownership, the non-root `mongodb` user inside the container cannot write WiredTiger lock and data files.',
+    },
+  ]}
+/>

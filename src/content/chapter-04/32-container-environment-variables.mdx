@@ -1,0 +1,158 @@
+export const sections = [
+  { id: 'learning-objectives', label: 'Learning Objectives' },
+  { id: 'arg-vs-env', label: 'Build-Time ARG vs Runtime ENV' },
+  { id: 'runtime-injection', label: 'Injecting Variables at Runtime' },
+  { id: 'precedence-order', label: 'Environment Precedence Rules' },
+  { id: 'secrets-warning', label: 'Why ENV Is Unsafe for Secrets' },
+  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'knowledge-check', label: 'Knowledge Check' },
+];
+
+<LearningObjectives
+  objectives={[
+    'Distinguish Dockerfile ARG (build-time only) from ENV (persisted into image metadata and runtime containers).',
+    'Pass and override environment variables cleanly using -e, --env-file, and host shell inheritance.',
+    'Recognize why storing API keys or database passwords in ENV or ARG leaks credentials into image layers and docker inspect.',
+  ]}
+/>
+
+<ConceptExplanation
+  id="arg-vs-env"
+  title="ARG vs ENV: Build-Time Only vs Baked Into the Image"
+  kind="implementation"
+>
+  <p>
+    Twelve-factor applications configure environment-specific settings (ports, feature flags, log
+    levels, database URLs) via environment variables so one immutable image runs across dev,
+    staging, and production. In a <code>Dockerfile</code>, two instructions look similar but have
+    completely different lifetimes:
+  </p>
+  <p>
+    <code>ARG</code> exists <strong>only during <code>docker build</code></strong> (from its
+    declaration line down to the end of the build stage). It is not present in the running container
+    unless you explicitly copy it into an <code>ENV</code>. By contrast, <code>ENV</code> sets a
+    default variable both for subsequent build steps and for every container started from the
+    resulting image.
+  </p>
+</ConceptExplanation>
+
+<CodeBlock
+  language="dockerfile"
+  filename="Dockerfile"
+  code={`FROM node:22-alpine
+
+# Build-time only: used during npm install, absent at runtime
+ARG NPM_CONFIG_LOGLEVEL=warn
+
+# Baked into image Config.Env: available during build AND at runtime
+ENV NODE_ENV=production \\
+    PORT=3000
+
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci --omit=dev
+COPY . .
+CMD ["node", "server.js"]`}
+/>
+
+<div id="runtime-injection" className="scroll-mt-20">
+  <ComparisonTable
+    caption="Ways to Supply Environment Variables to docker run"
+    headers={['Method', 'Syntax Example', 'Best Use Case']}
+    rows={[
+      ['Single flag (-e / --env)', 'docker run -e PORT=8080 -e LOG_LEVEL=debug app', 'Quick local overrides and single flags in scripts.'],
+      ['Inherit from host shell', 'export API_TOKEN=dev && docker run -e API_TOKEN app', 'Avoids typing value directly on the command line (though still visible in inspect).'],
+      ['Env file (--env-file)', 'docker run --env-file .env.staging app', 'Loading dozens of non-secret configuration keys cleanly in one file.'],
+      ['Dockerfile ENV', 'ENV PORT=3000', 'Safe, non-sensitive defaults that belong to the application itself.'],
+    ]}
+  />
+</div>
+
+<div id="precedence-order" className="scroll-mt-20">
+  <StepByStep
+    title="Environment Variable Precedence (Lowest to Highest)"
+    steps={[
+      {
+        title: '1. Dockerfile ENV Instructions',
+        description:
+          'Baseline defaults baked into the image JSON manifest. Overridden by any runtime flags.',
+      },
+      {
+        title: '2. --env-file Entries (In File Order)',
+        description:
+          'Variables read line-by-line from .env files. If multiple --env-file flags are passed, later files override earlier ones.',
+      },
+      {
+        title: '3. Explicit -e / --env Flags on docker run',
+        description:
+          'Command-line -e KEY=VALUE flags have the highest precedence and override both Dockerfile ENV and --env-file values.',
+        code: 'docker run --env-file .env -e LOG_LEVEL=trace my-api',
+      },
+    ]}
+  />
+</div>
+
+<TerminalBlock
+  title="Verifying Runtime Variables and Parsing Behavior"
+  command="docker run --rm -e PORT=4000 --env-file ./app.env alpine env | sort"
+  output={`HOME=/root
+HOSTNAME=9c84a21f11b0
+LOG_LEVEL=info
+NODE_ENV=production
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+PORT=4000`}
+/>
+
+<InfoCallout title="Watch Out for Quotes in --env-file">
+  Unlike Bash scripts or Docker Compose <code>.env</code> interpolation, <code>docker run --env-file</code>{' '}
+  treats quotes literally in older Engine versions (for example, <code>FOO=&quot;bar&quot;</code>{' '}
+  passes literal quotation marks as part of the value unless stripped in modern CLI/Compose
+  parsers). Keep <code>--env-file</code> values unquoted like <code>FOO=bar</code> and skip inline
+  comments after values.
+</InfoCallout>
+
+<div id="secrets-warning" className="scroll-mt-20">
+  <WarningCallout title="Never Put Secrets in Dockerfile ARG, ENV, or Production -e Flags">
+    Values passed to <code>ARG</code> are recorded in plaintext inside <code>docker history</code>{' '}
+    for every <code>RUN</code> layer. Runtime <code>ENV</code> values are readable by anyone who can
+    run <code>docker inspect</code>, appear in crash dumps or child process <code>/proc/1/environ</code>,
+    and leak when debug endpoints dump <code>process.env</code>. Use <code>RUN --mount=type=secret</code>{' '}
+    at build time and mounted secret files (<code>/run/secrets/db_pass</code>) or a secrets manager
+    in production.
+  </WarningCallout>
+</div>
+
+<KeyTakeaways
+  items={[
+    'ARG is scoped strictly to docker build; ENV persists into the final image configuration and every runtime container.',
+    'Runtime precedence flows from Dockerfile ENV (lowest) -> --env-file -> explicit -e flags (highest).',
+    'Never embed passwords, private keys, or tokens into ARG/ENV; inspectable metadata and layer history expose them permanently.',
+  ]}
+/>
+
+<KnowledgeCheck
+  questions={[
+    {
+      question: 'If a Dockerfile defines ENV LOG_LEVEL=warn, app.env sets LOG_LEVEL=info, and you run docker run --env-file app.env -e LOG_LEVEL=debug app, what is LOG_LEVEL inside the container?',
+      options: [
+        'warn',
+        'info',
+        'debug',
+      ],
+      correctIndex: 2,
+      explanation:
+        'Explicit -e flags on docker run have the highest precedence, overriding both --env-file and image-level Dockerfile ENV defaults.',
+    },
+    {
+      question: 'Why is passing a private NPM token via Dockerfile ARG NPM_TOKEN=... a security risk?',
+      options: [
+        'ARG variables are only visible on Windows.',
+        'ARG values are stored in the image layer history metadata and remain readable via docker history even after the build completes.',
+        'ARG automatically uploads the value to Docker Hub.',
+      ],
+      correctIndex: 1,
+      explanation:
+        'Every RUN command records the build environment/command in image history. Use BuildKit secret mounts (RUN --mount=type=secret) instead.',
+    },
+  ]}
+/>

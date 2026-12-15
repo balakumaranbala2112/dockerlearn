@@ -1,0 +1,188 @@
+export const sections = [
+  { id: 'learning-objectives', label: 'Learning Objectives' },
+  { id: 'daemon-subsystems', label: 'Inside the Docker Engine Subsystems' },
+  { id: 'engine-flow', label: 'Interactive Engine Pipeline' },
+  { id: 'shim-and-oci', label: 'OCI Bundles & the Role of the Shim' },
+  { id: 'engine-comparison', label: 'Responsibility Split Across Engine Layers' },
+  { id: 'production-config', label: 'Daemon Configuration & Live Restore' },
+  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'knowledge-check', label: 'Knowledge Check' },
+];
+
+<LearningObjectives
+  objectives={[
+    'Identify the internal subsystems inside Docker Engine: REST API server, BuildKit, libnetwork, storage drivers, and `containerd` integration.',
+    'Understand what an OCI runtime bundle (`config.json` + `rootfs/`) contains before `runc` executes.',
+    'Configure `daemon.json` safely for production features like `live-restore` and log rotation.',
+  ]}
+/>
+
+<ConceptExplanation
+  id="daemon-subsystems"
+  title="What Lives Inside `dockerd`?"
+  kind="implementation"
+>
+  <p>
+    People often say "Docker Engine" to refer to the entire local container runtime. Technically,
+    Docker Engine consists of the <code>docker</code> CLI, the <code>dockerd</code> daemon,{' '}
+    <code>containerd</code>, and <code>runc</code> working together.
+  </p>
+  <p>
+    Inside <code>dockerd</code> itself, several specialized subsystems collaborate so you never have
+    to stitch networking, storage, and build tooling together manually:
+  </p>
+  <ul>
+    <li>
+      <strong>Engine API Server:</strong> Exposes versioned REST endpoints (for example{' '}
+      <code>/v1.45/containers/json</code>) over a Unix socket or TLS-secured TCP socket.
+    </li>
+    <li>
+      <strong>BuildKit Engine:</strong> Concurrent, DAG-based image builder embedded inside{' '}
+      <code>dockerd</code> (default since Docker Engine 23.0).
+    </li>
+    <li>
+      <strong>libnetwork:</strong> Creates Linux bridges, <code>veth</code> pairs, VXLAN overlays, and
+      embedded DNS (<code>127.0.0.11</code>) for container service discovery.
+    </li>
+    <li>
+      <strong>Volume &amp; Storage Managers:</strong> Manage named host volumes and coordinate
+      image/container rootfs snapshots via <code>overlay2</code> or <code>containerd</code>{' '}
+      snapshotters.
+    </li>
+  </ul>
+</ConceptExplanation>
+
+<div id="engine-flow" className="scroll-mt-20">
+  <InteractiveDiagram
+    title="Docker Engine Internal Handoff"
+    filename="docker-engine-internals.diagram"
+    nodes={[
+      {
+        id: 'api',
+        label: 'Engine REST Router (dockerd)',
+        sublabel: 'HTTP/1.1 over Unix Socket',
+        role: 'Validates request schemas, enforces authorization plugins, and dispatches container, network, or build jobs.',
+        details: 'Exposes endpoints like POST /build, POST /containers/create, and GET /events.',
+      },
+      {
+        id: 'subsystems',
+        label: 'Subsystems: BuildKit · libnetwork · Volumes',
+        sublabel: 'Host Resource Allocation',
+        role: 'Allocates persistent volumes, assigns virtual Ethernet interfaces and IPs, and prepares mount specifications.',
+        details: 'Networking is wired into the container network namespace via CNM hooks during startup.',
+      },
+      {
+        id: 'containerd',
+        label: 'containerd (gRPC + Content Store)',
+        sublabel: '/run/containerd/containerd.sock',
+        role: 'Maintains the content-addressable blob store, unpacks image layers into snapshots, and emits the OCI spec.',
+        details: 'Kubernetes kubelet can also talk directly to containerd via CRI, bypassing dockerd entirely.',
+      },
+      {
+        id: 'shim',
+        label: 'containerd-shim-runc-v2 + OCI Bundle',
+        sublabel: 'config.json + rootfs/',
+        role: 'Launches runc with the OCI bundle, becomes the container’s parent subreaper, and streams logs back through FIFOs.',
+        details: 'A separate shim instance runs per container (or per Kubernetes pod sandbox) to isolate crash domains.',
+      },
+    ]}
+  />
+</div>
+
+<ConceptExplanation
+  id="shim-and-oci"
+  title="OCI Bundles & Why `containerd-shim` Exists"
+  kind="implementation"
+>
+  <p>
+    Before a container starts, <code>containerd</code> materializes an{' '}
+    <strong>OCI Runtime Bundle</strong> on disk: a directory containing a mounted{' '}
+    <code>rootfs/</code> tree and a declarative <code>config.json</code> file specifying namespaces,
+    cgroup limits, capabilities, seccomp rules, environment variables, and the target entrypoint.
+  </p>
+  <p>
+    <code>containerd-shim-runc-v2</code> invokes <code>runc create</code> and <code>runc start</code>{' '}
+    against that bundle. Once the application runs, the shim stays behind to solve three tricky UNIX
+    problems: keeping stdin/stdout/stderr pipes open if <code>containerd</code> restarts, reaping
+    orphaned zombie processes, and reporting the container’s final exit code.
+  </p>
+</ConceptExplanation>
+
+<div id="engine-comparison" className="scroll-mt-20">
+  <ComparisonTable
+    caption="How Docker Engine Splits Responsibilities"
+    headers={['Capability', 'Managed By', 'Protocol / Standard']}
+    highlightColumn={1}
+    rows={[
+      ['CLI UX & context switching', 'docker CLI', 'REST over HTTP / Unix socket'],
+      ['Image builds, bridge networks, volumes', 'dockerd', 'BuildKit, libnetwork (CNM)'],
+      ['Image pull/push & snapshot management', 'containerd', 'OCI Distribution & Image Spec'],
+      ['Container stdio & zombie reaping', 'containerd-shim-runc-v2', 'ttrpc / Linux subreaper'],
+      ['Namespace, cgroup & rootfs creation', 'runc', 'OCI Runtime Spec (config.json)'],
+    ]}
+  />
+</div>
+
+<div id="production-config" className="scroll-mt-20">
+  <CodeBlock
+    language="json"
+    filename="/etc/docker/daemon.json"
+    code={`{
+  "live-restore": true,
+  "log-driver": "json-file",
+  "log-opts": {
+    "max-size": "50m",
+    "max-file": "3"
+  },
+  "storage-driver": "overlay2"
+}`}
+  />
+</div>
+
+<WarningCallout title="Enable `live-restore` and Log Rotation on Production Hosts">
+  By default, restarting <code>dockerd</code> (for an engine patch or daemon config reload) stops
+  running containers unless <code>"live-restore": true</code> is set in{' '}
+  <code>/etc/docker/daemon.json</code>. Always pair it with bounded <code>log-opts</code> so
+  chatty stdout logs cannot fill the host disk.
+</WarningCallout>
+
+<TerminalBlock
+  title="Verify Engine Runtime & Storage Driver"
+  command="docker info --format '{{.ServerVersion}} | {{.Driver}} | {{.DefaultRuntime}}'"
+  output={`27.3.1 | overlay2 | runc`}
+/>
+
+<KeyTakeaways
+  items={[
+    'Docker Engine is a layered pipeline: `dockerd` owns developer UX, networking, volumes, and BuildKit; `containerd` owns image blobs and task lifecycles.',
+    'An OCI runtime bundle pairs a mounted `rootfs/` directory with a `config.json` specification consumed by `runc`.',
+    'Setting `"live-restore": true` in `/etc/docker/daemon.json` allows `dockerd` upgrades without killing running containers.',
+  ]}
+/>
+
+<KnowledgeCheck
+  questions={[
+    {
+      question: 'What two artifacts form an OCI Runtime Bundle handed to `runc`?',
+      options: [
+        'A `config.json` runtime specification and a `rootfs/` directory tree.',
+        'A `Dockerfile` and a `.dockerignore` file.',
+        'A Docker Compose YAML file and an SSH private key.',
+      ],
+      correctIndex: 0,
+      explanation:
+        'The OCI Runtime Specification defines a bundle directory containing `config.json` (namespaces, cgroups, process args) and the container root filesystem (`rootfs/`).',
+    },
+    {
+      question: 'Why does `containerd-shim-runc-v2` remain running alongside each container?',
+      options: [
+        'To keep stdio pipes open, reap zombie processes, and report exit status even if `containerd` or `dockerd` restarts.',
+        'To compile application code inside the container.',
+        'To replace the Linux kernel scheduler.',
+      ],
+      correctIndex: 0,
+      explanation:
+        'The shim decouples container lifetime and stdio streams from the higher-level `containerd` and `dockerd` daemons.',
+    },
+  ]}
+/>

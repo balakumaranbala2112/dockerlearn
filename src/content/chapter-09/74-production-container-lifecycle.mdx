@@ -1,0 +1,277 @@
+export const sections = [
+  { id: 'learning-objectives', label: 'Learning Objectives' },
+  { id: 'graceful-shutdown-mechanics', label: 'How Docker Stops a Production Container' },
+  { id: 'shutdown-sequence-diagram', label: 'Interactive Graceful Shutdown Sequence' },
+  { id: 'signal-handling-and-init', label: 'PID 1 Signal Traps, Exec Form & tini' },
+  { id: 'zero-downtime-and-rollbacks', label: 'Zero-Downtime Updates, Rollbacks & Image Pruning' },
+  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'knowledge-check', label: 'Knowledge Check' },
+];
+
+<LearningObjectives
+  objectives={[
+    'Trace the exact sequence Docker executes during docker stop and container upgrades: SIGTERM, stop_grace_period, and SIGKILL.',
+    'Explain why Linux PID 1 ignores default SIGTERM handlers unless explicitly trapped—and why shell-form CMD breaks graceful shutdown.',
+    'Implement graceful HTTP server draining and tini/--init zombie reaping in Node.js and Go containers.',
+    'Execute safe zero-downtime service updates, fast rollbacks to prior SHA tags, and safe image garbage collection.',
+  ]}
+/>
+
+<ConceptExplanation
+  id="graceful-shutdown-mechanics"
+  title="How Docker Stops a Production Container"
+  kind="mental-model"
+>
+  <p>
+    Every deployment, autoscaling event, or host reboot stops old containers. If your container
+    ignores shutdown signals, every deploy drops active HTTP requests mid-flight, corrupts
+    in-progress queue jobs, and hangs for 10 full seconds before Docker forcefully kills the
+    process.
+  </p>
+  <p>
+    When you run <code>docker stop</code> or <code>docker compose up -d</code> to replace a
+    container, the daemon sends <code>SIGTERM</code> (or custom <code>STOPSIGNAL</code>) to{' '}
+    <strong>PID 1</strong> inside the container’s PID namespace, waits for the grace period (10
+    seconds by default), and then sends an uncatchable <code>SIGKILL</code> (exit code{' '}
+    <code>137</code>) if the process has not exited.
+  </p>
+</ConceptExplanation>
+
+<div id="shutdown-sequence-diagram" className="scroll-mt-20">
+  <InteractiveDiagram
+    title="Production Container Shutdown & Draining Sequence"
+    filename="lifecycle.flow"
+    nodes={[
+      {
+        id: 'sigterm-sent',
+        label: '1. Docker Sends SIGTERM to PID 1',
+        sublabel: 'stop_grace_period timer starts (default 10s)',
+        role: 'Docker asks PID 1 inside the container to terminate cleanly.',
+        details:
+          'Only PID 1 receives SIGTERM directly—child processes spawned by /bin/sh -c do NOT receive it unless PID 1 forwards signals.',
+      },
+      {
+        id: 'stop-accepting',
+        label: '2. Readiness Off & Stop New Connections',
+        sublabel: 'server.close() / healthcheck fails',
+        role: 'The application marks itself draining, stops accepting new TCP connections, and lets the proxy route new requests elsewhere.',
+        details:
+          'Existing keep-alive and in-flight HTTP requests continue executing normally.',
+      },
+      {
+        id: 'drain-resources',
+        label: '3. Drain Requests & Close DB Pools',
+        sublabel: 'Finish queries · Flush buffers · db.close()',
+        role: 'Once active requests finish, the app closes PostgreSQL/MongoDB/Redis sockets cleanly and exits with code 0.',
+        details:
+          'Clean exit avoids waiting out the entire stop_grace_period and prevents half-written transactions.',
+      },
+      {
+        id: 'sigkill-fallback',
+        label: '4. SIGKILL Fallback (Exit Code 137)',
+        sublabel: 'Only if process exceeds stop_grace_period',
+        role: 'If PID 1 hangs past stop_grace_period (e.g., 30s), the kernel kills all processes in the container’s PID namespace immediately.',
+        details:
+          'Seeing exit code 137 on routine deploys signals either an OOM kill or a broken SIGTERM handler.',
+      },
+    ]}
+  />
+</div>
+
+<ConceptExplanation
+  id="signal-handling-and-init"
+  title="PID 1 Signal Traps, Exec Form & tini"
+  kind="implementation"
+>
+  <p>
+    Two Linux kernel rules catch almost every Docker engineer off guard:
+  </p>
+  <ul>
+    <li>
+      <strong>Rule 1 — Never use shell-form CMD/ENTRYPOINT:</strong> Writing{' '}
+      <code>CMD node dist/server.js</code> wraps your app inside{' '}
+      <code>/bin/sh -c &quot;node dist/server.js&quot;</code>. Because <code>/bin/sh</code> does
+      not forward <code>SIGTERM</code> to child processes, your Node server never hears the shutdown
+      signal and always dies by <code>SIGKILL</code> 10 seconds later! Always use{' '}
+      <strong>exec JSON array form</strong>: <code>CMD [&quot;node&quot;, &quot;dist/server.js&quot;]</code>.
+    </li>
+    <li>
+      <strong>Rule 2 — PID 1 signal semantics &amp; zombie reaping:</strong> The Linux kernel treats
+      PID 1 specially—signals without an explicit handler (including <code>SIGTERM</code> in some
+      runtimes) are ignored! Using <code>tini</code> (via <code>init: true</code> in Compose or
+      <code>ENTRYPOINT [&quot;/sbin/tini&quot;, &quot;--&quot;]</code>) acts as a tiny PID 1 init
+      that forwards signals reliably to your app and reaps zombie child processes.
+    </li>
+  </ul>
+</ConceptExplanation>
+
+<ComparisonTable
+  caption="How Dockerfile CMD Forms Affect Graceful Shutdown"
+  headers={['Dockerfile Instruction', 'Actual PID 1 Process', 'Receives SIGTERM?', 'Shutdown Behavior']}
+  highlightColumn={3}
+  rows={[
+    ['CMD node server.js (shell form)', '/bin/sh -c "node server.js"', 'Sh receives it; Node does NOT', 'Hangs 10s then SIGKILL (137), drops active requests'],
+    ['CMD ["node", "server.js"] (exec form)', 'node server.js', 'Yes (if app registers process.on("SIGTERM"))', 'Drains cleanly if app traps SIGTERM; no zombie reaping'],
+    ['init: true + CMD ["node", "server.js"]', 'tini (PID 1) → node (PID 2)', 'Yes (forwarded by tini)', 'Fast graceful draining + automatic zombie process reaping'],
+  ]}
+/>
+
+<CodeBlock
+  language="javascript"
+  filename="src/server.js"
+  code={`import http from 'node:http';
+import express from 'express';
+
+const app = express();
+let isShuttingDown = false;
+
+app.get('/healthz', (req, res) => {
+  if (isShuttingDown) return res.status(503).json({ status: 'draining' });
+  res.json({ status: 'ok' });
+});
+
+const server = http.createServer(app);
+server.listen(3000);
+
+function shutdown(signal) {
+  console.log(JSON.stringify({ level: 'info', msg: \`Received \${signal}, draining...\` }));
+  isShuttingDown = true;
+
+  // Stop accepting new TCP connections; wait for in-flight requests to complete
+  server.close(async (err) => {
+    if (err) process.exit(1);
+    // Close database connections cleanly here (e.g., await db.end())
+    process.exit(0);
+  });
+
+  // Safety timeout slightly shorter than Compose stop_grace_period (30s)
+  setTimeout(() => {
+    console.error(JSON.stringify({ level: 'error', msg: 'Forced exit after drain timeout' }));
+    process.exit(1);
+  }, 25000).unref();
+}
+
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));`}
+/>
+
+<CodeBlock
+  language="yaml"
+  filename="compose.lifecycle.yaml"
+  code={`services:
+  api:
+    image: ghcr.io/acme/api:\${APP_VERSION}
+    init: true
+    stop_grace_period: 30s
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 3`}
+/>
+
+<ConceptExplanation
+  id="zero-downtime-and-rollbacks"
+  title="Zero-Downtime Updates, Rollbacks & Image Pruning"
+  kind="production"
+>
+  <p>
+    Standard <code>docker compose up -d</code> stops the old container before starting the new one—a
+    brief downtime window of 2–10 seconds. For zero-downtime updates on single-host Docker setups,
+    use an upstream-aware reverse proxy (such as Caddy, Traefik, or Nginx with upstream health
+    checks) paired with a brief two-instance overlap or blue/green rollout script, or let a
+    rolling orchestrator (ECS / Swarm / Kubernetes) verify the new container’s{' '}
+    <code>HEALTHCHECK</code> before draining the old one.
+  </p>
+</ConceptExplanation>
+
+<StepByStep
+  title="Safe Release, Rollback, and Disk Cleanup Routine"
+  steps={[
+    {
+      title: '1. Record previous release SHA before upgrading',
+      description:
+        'Keep the current working APP_VERSION recorded in .env or deployment history so rolling back never requires guesswork.',
+      code: 'export PREV_VERSION=$(grep APP_VERSION .env | cut -d= -f2)',
+    },
+    {
+      title: '2. Roll forward with --wait',
+      description:
+        'Pull the new immutable tag and verify its healthcheck passes before marking the deploy complete.',
+      code: 'APP_VERSION=sha-9f4c21a docker compose -f compose.prod.yaml up -d --no-deps --wait api',
+    },
+    {
+      title: '3. Instant rollback on regression',
+      description:
+        'Because the previous image layers remain cached on the host (or in ECR/GHCR), reverting to PREV_VERSION takes seconds.',
+      code: 'APP_VERSION=$PREV_VERSION docker compose -f compose.prod.yaml up -d --no-deps --wait api',
+    },
+    {
+      title: '4. Prune old images safely with a time filter',
+      description:
+        'Never run bare docker system prune -af right after a deploy—it can delete your rollback image if stopped! Filter by age (e.g., older than 7 days) and never pass --volumes in automated cron jobs.',
+      code: 'docker image prune -af --filter "until=168h"',
+    },
+  ]}
+/>
+
+<TerminalBlock
+  title="Check container exit codes and safely prune stale images older than 7 days"
+  command={`docker inspect --format='ExitCode={{.State.ExitCode}} OOMKilled={{.State.OOMKilled}}' prod-api-1
+docker image prune -af --filter "until=168h"`}
+  output={`ExitCode=0 OOMKilled=false
+Deleted Images:
+deleted: sha256:41f8e2...
+Total reclaimed space: 1.84GB`}
+/>
+
+<WarningCallout title="Never Run docker system prune --volumes in Production Cron Jobs">
+  Adding <code>--volumes</code> to a scheduled cleanup command deletes any named volume not
+  currently attached to a running container. If your database container happened to be stopped for
+  maintenance when the cron job fired, <code>--volumes</code> would permanently wipe your
+  database!
+</WarningCallout>
+
+<InfoCallout title="Interpreting Common Container Exit Codes">
+  <code>Exit 0</code> indicates a clean graceful shutdown. <code>Exit 137</code> (128 + 9) means
+  <code>SIGKILL</code>—either your app exceeded <code>stop_grace_period</code> or hit its cgroup
+  memory limit (verify via <code>OOMKilled=true</code> in <code>docker inspect</code>).{' '}
+  <code>Exit 143</code> (128 + 15) means the process terminated via default <code>SIGTERM</code>.
+</InfoCallout>
+
+<KeyTakeaways
+  items={[
+    'Always use exec-form CMD/ENTRYPOINT (["node", "server.js"]) and init: true (tini) so SIGTERM reaches your application reliably and zombie processes are reaped.',
+    'Handle SIGTERM in application code to stop accepting new connections, finish in-flight requests, close database pools, and exit 0 within stop_grace_period.',
+    'Deploy immutable SHA tags with --wait so regressions can be rolled back in seconds to the previous tag.',
+    'Automate disk cleanup with docker image prune -af --filter "until=168h"—never run --volumes in automated prune jobs.',
+  ]}
+/>
+
+<KnowledgeCheck
+  questions={[
+    {
+      question: 'Why does CMD node server.js (shell form) often cause deployments to hang for 10 seconds and end with Exit Code 137?',
+      options: [
+        'Shell form runs /bin/sh -c "node server.js", and /bin/sh does not forward SIGTERM to node—forcing Docker to send SIGKILL after stop_grace_period.',
+        'Node.js cannot execute in shell mode.',
+        'Docker refuses to allocate RAM to shell-form containers.',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Using exec JSON array form CMD ["node", "server.js"] (ideally with init: true) ensures SIGTERM is delivered directly to the process.',
+    },
+    {
+      question: 'Which cleanup command safely removes unused images older than 7 days without risking database volumes?',
+      options: [
+        'docker system prune -af --volumes',
+        'docker image prune -af --filter "until=168h"',
+        'docker rm -f $(docker ps -aq)',
+      ],
+      correctIndex: 1,
+      explanation:
+        'Filtering image pruning by age preserves recent rollback images and leaves all named volumes untouched.',
+    },
+  ]}
+/>

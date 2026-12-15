@@ -1,0 +1,202 @@
+export const sections = [
+  { id: 'learning-objectives', label: 'Learning Objectives' },
+  { id: 'default-project-network', label: 'Automatic Project Bridge Network & Service DNS' },
+  { id: 'multi-tier-isolation', label: 'Multi-Tier Network Segmentation (internal: true)' },
+  { id: 'container-ports-vs-host-ports', label: 'Container-to-Container Ports vs Published Host Ports' },
+  { id: 'network-aliases-and-external', label: 'Custom Aliases & Connecting External Networks' },
+  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'knowledge-check', label: 'Knowledge Check' },
+];
+
+<LearningObjectives
+  objectives={[
+    'Explain how Compose automatically creates a DNS-enabled bridge network per project.',
+    'Segment frontend, API, and database tiers using explicit custom networks and internal: true.',
+    'Avoid common port-confusion bugs when services communicate over Compose DNS.',
+  ]}
+/>
+
+<ConceptExplanation
+  id="default-project-network"
+  title="Automatic Project Bridge Network & Service DNS"
+  kind="implementation"
+>
+  <p>
+    Every time you run <code>docker compose up</code> without custom <code>networks:</code>{' '}
+    definitions, Compose creates a single user-defined bridge network named{' '}
+    <code>&lt;project&gt;_default</code> and attaches every service container to it.
+  </p>
+  <p>
+    Because this is a <strong>user-defined bridge network</strong> (not Docker&apos;s legacy{' '}
+    <code>docker0</code>), Docker&apos;s embedded DNS server at <code>127.0.0.11</code> resolves
+    every Compose <strong>service name</strong> (such as <code>db</code>, <code>redis</code>, or{' '}
+    <code>api</code>) directly to that container&apos;s bridge IP address—no hardcoded IPs needed,
+    and no obsolete <code>links:</code> flag required.
+  </p>
+</ConceptExplanation>
+
+<div id="multi-tier-isolation" className="scroll-mt-20">
+  <ConceptExplanation
+    title="Multi-Tier Network Segmentation (internal: true)"
+    kind="production"
+  >
+    <p>
+      Putting every container on one flat <code>default</code> network works in local development,
+      but in production your database and Redis cache should <strong>never</strong> be reachable by
+      the public-facing reverse proxy or have outbound internet access if compromised.
+    </p>
+    <p>
+      You can enforce true L3/L4 tier isolation in Compose by declaring two separate networks: an{' '}
+      <code>edge</code> network shared by <code>proxy</code> and <code>api</code>, and a{' '}
+      <code>backend</code> network marked <code>internal: true</code> shared only by <code>api</code>{' '}
+      and <code>db</code>.
+    </p>
+  </ConceptExplanation>
+
+  <CodeBlock
+    language="yaml"
+    filename="compose.yaml"
+    code={`services:
+  proxy:
+    image: nginx:alpine
+    ports:
+      - "80:80"
+      - "443:443"
+    networks:
+      - edge
+
+  api:
+    image: my-api:latest
+    # No host ports published! Only reachable through proxy on edge network
+    networks:
+      - edge
+      - backend
+
+  db:
+    image: postgres:16-alpine
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - backend
+
+networks:
+  edge:
+    driver: bridge
+  backend:
+    driver: bridge
+    internal: true   # Blocks external internet egress & host-bridge routing
+
+volumes:
+  pgdata:`}
+  />
+</div>
+
+<div id="container-ports-vs-host-ports" className="scroll-mt-20">
+  <InteractiveDiagram
+    title="Internal Service Ports vs Published Host Ports"
+    filename="compose.yaml -> 127.0.0.11 DNS"
+    nodes={[
+      {
+        id: 'browser',
+        label: 'External Client / Browser',
+        sublabel: 'http://localhost:8080',
+        role: 'Connects to the published host port declared in ports: ("8080:80") on the Docker host.',
+        details: 'Cannot directly reach services that do not publish ports:, protecting internal APIs and databases.',
+      },
+      {
+        id: 'proxy',
+        label: 'Service: proxy (edge network)',
+        sublabel: 'Listens :80 -> proxies http://api:3000',
+        role: 'Receives host-published traffic on port 80 and resolves "api" via 127.0.0.11 across the edge bridge network.',
+        details: 'Notice proxy talks to api:3000 (the container listening port), NOT any host-mapped port.',
+      },
+      {
+        id: 'api',
+        label: 'Service: api (edge + backend)',
+        sublabel: 'Multi-homed across 2 networks',
+        role: 'Bridges edge and backend networks; connects to postgres://db:5432 over the internal backend network.',
+        details: 'Multi-homed containers have two eth interfaces (eth0, eth1) and two distinct bridge IPs.',
+      },
+      {
+        id: 'db',
+        label: 'Service: db (backend only)',
+        sublabel: 'internal: true · Listens :5432',
+        role: 'Completely isolated from proxy and external internet; reachable only by api on the backend network.',
+        details: 'Even if proxy is compromised, it has no network route or DNS entry to reach db.',
+      },
+    ]}
+    footerNote="Click Step to trace how multi-network segmentation enforces least-privilege network paths."
+  />
+</div>
+
+<WarningCallout title="Always Use Container Ports (Not Host Ports) Between Compose Services">
+  Suppose your Postgres service declares <code>ports: [&quot;5433:5432&quot;]</code> so you can
+  connect from TablePlus/pgAdmin on your laptop without colliding with local Postgres. Inside{' '}
+  <code>compose.yaml</code>, your <code>api</code> container must still connect to{' '}
+  <code>db:5432</code>—<strong>not</strong> <code>db:5433</code> and <strong>not</strong>{' '}
+  <code>localhost:5433</code>! Inside a container, <code>localhost</code> means the container
+  itself, and container-to-container traffic uses the container&apos;s internal listening port.
+</WarningCallout>
+
+<div id="network-aliases-and-external" className="scroll-mt-20">
+  <CodeBlock
+    language="yaml"
+    filename="external-network-example.yaml"
+    code={`# Connecting a new Compose stack to a network managed by another stack
+services:
+  metrics-exporter:
+    image: prom/postgres-exporter
+    networks:
+      - shared_observability
+
+networks:
+  shared_observability:
+    external: true
+    name: monitoring_default`}
+  />
+</div>
+
+<TerminalBlock
+  title="Verifying Service DNS Resolution Inside a Running Compose Stack"
+  command="docker compose exec api getent hosts db && docker compose network ls"
+  output={`172.19.0.3      db
+NETWORK ID     NAME           DRIVER    SCOPE
+a1b2c3d4e5f6   app_edge       bridge    local
+f6e5d4c3b2a1   app_backend    bridge    local`}
+/>
+
+<KeyTakeaways
+  items={[
+    'Compose creates a user-defined <project>_default bridge network automatically where services resolve each other by service name.',
+    'Segment multi-tier stacks with separate networks and mark database networks internal: true to block external egress.',
+    'Containers talk to each other over their internal container ports, regardless of what host ports are published.',
+    'Use external: true under top-level networks: to join a pre-existing Docker network created outside the current Compose file.',
+  ]}
+/>
+
+<KnowledgeCheck
+  questions={[
+    {
+      question: 'Your `db` service maps `ports: ["5435:5432"]` for host debugging. What connection string should the `api` service use on the shared Compose network?',
+      options: [
+        '`postgres://user:pass@db:5432/appdb` (service name + container internal port).',
+        '`postgres://user:pass@localhost:5435/appdb`.',
+        '`postgres://user:pass@db:5435/appdb`.',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Container-to-container traffic over the Compose bridge network bypasses host port publishing and targets the service DNS name (`db`) on its internal listening port (`5432`).',
+    },
+    {
+      question: 'What does setting `internal: true` on a Compose network accomplish?',
+      options: [
+        'It isolates the network from external internet routing so attached containers cannot make outbound internet connections.',
+        'It forces every container on the network to share localhost.',
+        'It encrypts all packets with WireGuard automatically.',
+      ],
+      correctIndex: 0,
+      explanation:
+        'An internal Docker bridge network has no default gateway route to the host internet interface, restricting traffic strictly to containers attached to that network.',
+    },
+  ]}
+/>

@@ -1,0 +1,248 @@
+export const sections = [
+  { id: 'learning-objectives', label: 'Learning Objectives' },
+  { id: 'root-is-not-monolithic', label: 'Breaking Up Root Omnipotence' },
+  { id: 'capability-lifecycle', label: 'How Linux Capabilities Work' },
+  { id: 'default-vs-minimal-caps', label: 'Default Docker Capabilities vs Least Privilege' },
+  { id: 'hardening-capabilities', label: 'Dropping Capabilities & Blocking Escalation' },
+  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'knowledge-check', label: 'Knowledge Check' },
+];
+
+<LearningObjectives
+  objectives={[
+    'Explain how Linux capabilities divide traditional root privileges into over 40 discrete kernel checks.',
+    'Identify which capabilities Docker grants by default and why several (like CAP_NET_RAW) are unnecessary for typical web apps.',
+    'Apply --cap-drop=ALL, selective --cap-add, and --security-opt=no-new-privileges:true in Docker CLI and Compose.',
+    'Recognize why CAP_SYS_ADMIN and CAP_NET_ADMIN dangerously expand the container attack surface.',
+  ]}
+/>
+
+<ConceptExplanation
+  id="root-is-not-monolithic"
+  title="Breaking Up Root Omnipotence"
+  kind="mental-model"
+>
+  <p>
+    Early UNIX systems treated privilege as a binary switch: either a process had <code>UID 0</code>{' '}
+    and could do everything (load kernel modules, reboot the machine, sniff raw packets, change file
+    ownership), or it was an unprivileged user.
+  </p>
+  <p>
+    Since Linux 2.2, the kernel splits superuser power into over 40 distinct{' '}
+    <strong>Linux Capabilities</strong> (such as <code>CAP_NET_BIND_SERVICE</code> to bind ports
+    below 1024, or <code>CAP_KILL</code> to signal arbitrary processes). Even if a container runs as
+    UID 0 during initialization, stripping capabilities prevents it from performing privileged kernel
+    actions it never needs.
+  </p>
+</ConceptExplanation>
+
+<div id="capability-lifecycle" className="scroll-mt-20">
+  <InteractiveDiagram
+    title="Linux Capability Enforcement in Containers"
+    filename="capabilities.flow"
+    nodes={[
+      {
+        id: 'default-set',
+        label: '1. Default Docker Bounding Set',
+        sublabel: '14 capabilities retained by default',
+        role: 'Docker drops ~27 high-risk capabilities (like CAP_SYS_MODULE and CAP_SYS_TIME) by default, leaving 14 common ones.',
+        details:
+          'Even those 14 include CAP_NET_RAW (raw sockets/packet spoofing) and CAP_DAC_OVERRIDE (bypassing file read/write checks), which most APIs never need.',
+      },
+      {
+        id: 'cap-drop-all',
+        label: '2. --cap-drop=ALL',
+        sublabel: 'Zero-trust capability baseline',
+        role: 'Clears the effective, permitted, and bounding capability sets for the container process tree.',
+        details:
+          'Once dropped from the bounding set, not even a root process inside the container can re-acquire those capabilities.',
+      },
+      {
+        id: 'cap-add-minimal',
+        label: '3. Selective --cap-add',
+        sublabel: 'Grant only the exact capability needed',
+        role: 'Restores a single narrow capability—such as NET_BIND_SERVICE for Nginx on port 80—without restoring the rest.',
+        details:
+          'Modern Linux kernels (>= 4.11) can even bind low ports as non-root if sysctl net.ipv4.ip_unprivileged_port_start=0 is set.',
+      },
+      {
+        id: 'no-new-privs',
+        label: '4. no-new-privileges:true',
+        sublabel: 'prctl(PR_SET_NO_NEW_PRIVS, 1)',
+        role: 'Blocks execve from gaining privileges via setuid/setgid binaries (like su or sudo) or file capabilities.',
+        details:
+          'Essential even for non-root containers so attackers cannot abuse an overlooked setuid binary inside a base image.',
+      },
+    ]}
+  />
+</div>
+
+<ConceptExplanation
+  id="default-vs-minimal-caps"
+  title="Default Docker Capabilities vs Least Privilege"
+  kind="implementation"
+>
+  <p>
+    Docker’s default container runtime grants 14 capabilities so legacy base images and package
+    managers work out of the box. For an application container serving HTTP traffic or running a
+    worker queue, almost all 14 are unnecessary attack surface.
+  </p>
+</ConceptExplanation>
+
+<ComponentDetails
+  title="Important Linux Capabilities in Docker"
+  items={[
+    {
+      name: 'CAP_NET_BIND_SERVICE',
+      mechanism: 'Default: Granted · Safe to add only for proxies',
+      role: 'Allows binding TCP/UDP ports below 1024 (80, 443). Required by reverse proxies running inside containers unless listening on unprivileged ports (8080/8443).',
+    },
+    {
+      name: 'CAP_NET_RAW',
+      mechanism: 'Default: Granted · Should be dropped',
+      role: 'Permits creating raw and packet sockets (used by ping or packet sniffers). Attackers use it for ARP spoofing or lateral network probing inside Docker bridge networks.',
+    },
+    {
+      name: 'CAP_CHOWN / CAP_FOWNER / CAP_DAC_OVERRIDE',
+      mechanism: 'Default: Granted · Drop for app tiers',
+      role: 'Allows root processes to bypass filesystem permission checks and change file ownership. Only needed during entrypoint setup if volumes must be chowned.',
+    },
+    {
+      name: 'CAP_SYS_PTRACE',
+      mechanism: 'Default: Dropped · High Risk',
+      role: 'Allows inspecting memory of other processes via ptrace. Grants credential extraction if combined with shared PID namespaces.',
+    },
+    {
+      name: 'CAP_SYS_ADMIN',
+      mechanism: 'Default: Dropped · Critical Risk',
+      role: 'A catch-all capability governing mount, namespace manipulation, and BPF operations. Granting CAP_SYS_ADMIN is nearly equivalent to running --privileged.',
+    },
+  ]}
+/>
+
+<TerminalBlock
+  title="Compare capabilities inside a default container vs --cap-drop=ALL"
+  command={`docker run --rm alpine grep CapEff /proc/1/status
+docker run --rm --cap-drop=ALL alpine grep CapEff /proc/1/status`}
+  output={`CapEff: 00000000a80425fb
+CapEff: 0000000000000000`}
+/>
+
+<ConceptExplanation
+  id="hardening-capabilities"
+  title="Dropping Capabilities & Blocking Escalation"
+  kind="production"
+>
+  <p>
+    In production, start every service with <code>cap_drop: [ALL]</code> and{' '}
+    <code>no-new-privileges:true</code>. If a container genuinely needs a capability (for instance,
+    Nginx binding port 80 inside the container before dropping worker privileges), add back only
+    that specific capability with <code>cap_add</code>.
+  </p>
+</ConceptExplanation>
+
+<CodeBlock
+  language="yaml"
+  filename="compose.yaml"
+  code={`services:
+  proxy:
+    image: nginx:1.27-alpine
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+      - CHOWN
+      - SETUID
+      - SETGID
+    security_opt:
+      - no-new-privileges:true
+
+  api:
+    image: ghcr.io/acme/api:2.1.0
+    user: "10001:10001"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true`}
+/>
+
+<ComparisonTable
+  caption="Capability Profiles Across Common Container Roles"
+  headers={['Container Role', 'Recommended cap_drop', 'Recommended cap_add', 'Non-Root Compatible?']}
+  highlightColumn={2}
+  rows={[
+    [
+      'Stateless API / Worker (Node, Go, Python)',
+      'ALL',
+      'None',
+      'Yes (bind port 3000/8080)',
+    ],
+    [
+      'Nginx Unprivileged Reverse Proxy',
+      'ALL',
+      'None (if listening on 8080/8443)',
+      'Yes (nginxinc/nginx-unprivileged)',
+    ],
+    [
+      'Standard Nginx on Ports 80/443',
+      'ALL',
+      'NET_BIND_SERVICE, CHOWN, SETUID, SETGID',
+      'Master starts root, workers drop to nginx',
+    ],
+    [
+      'Database (Postgres / MongoDB)',
+      'ALL',
+      'CHOWN, DAC_OVERRIDE, SETUID, SETGID (or run directly as postgres UID)',
+      'Yes when volume ownership matches DB UID',
+    ],
+  ]}
+/>
+
+<WarningCallout title="Never Grant CAP_SYS_ADMIN to Work Around Volume or FUSE Errors">
+  If a container asks for <code>--cap-add=SYS_ADMIN</code> (for example, to run Chrome sandboxing
+  or mount filesystems inside the container), stop and look for a safer alternative. Chrome can
+  run with its user-namespace or seccomp setup without <code>SYS_ADMIN</code>, and mounts
+  should be declared by the host/Compose rather than executed inside the container.
+</WarningCallout>
+
+<InfoCallout title="Tip: Decode CapEff Hex Masks with capsh">
+  To inspect human-readable capability names from <code>/proc/1/status</code>, install{' '}
+  <code>libcap</code> temporarily in a debug container and run{' '}
+  <code>capsh --decode=00000000a80425fb</code>.
+</InfoCallout>
+
+<KeyTakeaways
+  items={[
+    'Linux capabilities break root privileges into granular permissions rather than an all-or-nothing UID 0 check.',
+    'Docker’s default profile retains 14 capabilities, including CAP_NET_RAW, which most web applications do not need.',
+    'Best practice is --cap-drop=ALL paired with --security-opt=no-new-privileges:true, adding back only explicitly verified capabilities.',
+    'CAP_SYS_ADMIN allows mounting and namespace manipulation and should be treated as nearly equivalent to host root.',
+  ]}
+/>
+
+<KnowledgeCheck
+  questions={[
+    {
+      question: 'What does --cap-drop=ALL followed by --cap-add=NET_BIND_SERVICE accomplish?',
+      options: [
+        'It gives the container full root privileges on the host network.',
+        'It strips all Linux capabilities except the permission to bind ports below 1024.',
+        'It disables the Docker seccomp profile.',
+      ],
+      correctIndex: 1,
+      explanation:
+        'Docker processes cap_drop=ALL first, then restores only the specific capability listed in cap_add.',
+    },
+    {
+      question: 'Why should you add --security-opt=no-new-privileges:true even on non-root containers?',
+      options: [
+        'It prevents processes from gaining extra privileges via setuid/setgid binaries or file capabilities during execve.',
+        'It encrypts environment variables in docker inspect.',
+        'It prevents the container from making outbound HTTP requests.',
+      ],
+      correctIndex: 0,
+      explanation:
+        'no-new-privileges sets PR_SET_NO_NEW_PRIVS in the kernel, blocking setuid escalation paths inside the container.',
+    },
+  ]}
+/>

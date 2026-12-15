@@ -1,0 +1,203 @@
+export const sections = [
+  { id: 'learning-objectives', label: 'Learning Objectives' },
+  { id: 'lifecycle-states', label: 'Container Lifecycle State Machine' },
+  { id: 'pid1-special-rules', label: 'Why PID 1 Inside a Container Is Special' },
+  { id: 'graceful-shutdown', label: 'docker stop: SIGTERM to SIGKILL' },
+  { id: 'shell-vs-exec-form', label: 'Shell Form vs Exec Form Signal Trap' },
+  { id: 'exit-codes', label: 'Decoding Container Exit Codes' },
+  { id: 'zombie-reaping', label: 'Zombie Reaping and --init' },
+  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'knowledge-check', label: 'Knowledge Check' },
+];
+
+<LearningObjectives
+  objectives={[
+    'Track every state in a container lifecycle from created and running through paused, exited, and removed.',
+    'Explain why PID 1 receives special signal-handling and zombie-reaping rules from the Linux kernel.',
+    'Diagnose slow shutdowns (10-second hangs) caused by shell-form CMD/ENTRYPOINT and interpret common exit codes (0, 1, 137, 143).',
+  ]}
+/>
+
+<div id="lifecycle-states" className="scroll-mt-20">
+  <InteractiveDiagram
+    title="Docker Container Lifecycle States"
+    filename="container-lifecycle.state"
+    nodes={[
+      {
+        id: 'created',
+        label: 'created',
+        sublabel: 'docker create',
+        role: 'Writable OverlayFS layer and container config exist on disk, but no process has been started yet.',
+        details: 'Transitions to running when `docker start` is executed.',
+      },
+      {
+        id: 'running',
+        label: 'running',
+        sublabel: 'docker run / docker start',
+        role: 'PID 1 is active inside the container namespaces. The container lives exactly as long as PID 1 stays alive.',
+        details: 'If PID 1 exits (or backgrounds itself as a daemon), the container immediately terminates.',
+      },
+      {
+        id: 'paused',
+        label: 'paused',
+        sublabel: 'docker pause / docker unpause',
+        role: 'The kernel cgroup freezer suspends all threads in the container without terminating them or releasing memory.',
+        details: 'Processes receive no CPU time until unpaused; network connections may time out if paused for long.',
+      },
+      {
+        id: 'exited',
+        label: 'exited',
+        sublabel: 'docker stop / kill / process exit',
+        role: 'PID 1 has terminated with an exit code (0–255). Namespaces are torn down, but the writable filesystem layer and logs remain inspectable.',
+        details: 'Can be restarted with `docker start` or permanently deleted with `docker rm`.',
+      },
+    ]}
+  />
+</div>
+
+<ConceptExplanation
+  id="pid1-special-rules"
+  title="Why PID 1 Inside a Container Is Special"
+  kind="implementation"
+>
+  <p>
+    Because every container gets its own PID namespace, the main command specified by{' '}
+    <code>ENTRYPOINT</code> / <code>CMD</code> runs as <strong>PID 1</strong>. On a standard Linux
+    server, PID 1 is <code>systemd</code> or <code>init</code>, which performs two critical duties:
+    registering explicit signal handlers and reaping orphaned child processes.
+  </p>
+  <p>
+    The Linux kernel protects PID 1 from accidental termination: any signal without an explicit
+    user-space handler is <strong>ignored by PID 1</strong> (even <code>SIGTERM</code> and{' '}
+    <code>SIGINT</code>), whereas normal processes (PID &gt; 1) terminate immediately on an
+    unhandled <code>SIGTERM</code>. Many runtimes like raw <code>node</code>, <code>python</code>,
+    or <code>/bin/sh</code> do not register a <code>SIGTERM</code> handler by default when running
+    as PID 1.
+  </p>
+</ConceptExplanation>
+
+<div id="graceful-shutdown" className="scroll-mt-20">
+  <StepByStep
+    title="What Happens During docker stop"
+    steps={[
+      {
+        title: '1. Docker Sends SIGTERM to PID 1',
+        description:
+          'When you run `docker stop my-app`, dockerd sends SIGTERM (signal 15, or the custom STOPSIGNAL defined in the Dockerfile) to PID 1 inside the container.',
+        code: 'docker stop --time=15 my-app',
+      },
+      {
+        title: '2. Grace Period Countdown (Default 10s)',
+        description:
+          'The application is expected to stop accepting new requests, drain in-flight HTTP calls, flush buffers, close database pools, and exit cleanly with code 0.',
+      },
+      {
+        title: '3. Forced SIGKILL If PID 1 Ignores SIGTERM',
+        description:
+          'If PID 1 is still alive after the timeout expires, Docker sends SIGKILL (signal 9). The kernel cannot ignore SIGKILL and kills all processes in the cgroup immediately, producing exit code 137.',
+      },
+    ]}
+  />
+</div>
+
+<div id="shell-vs-exec-form" className="scroll-mt-20">
+  <WarningCallout title="The Shell-Form Signal Swallowing Trap">
+    Writing <code>CMD node server.js</code> (shell form) wraps your command in{' '}
+    <code>/bin/sh -c &quot;node server.js&quot;</code>. That makes <code>/bin/sh</code> PID 1 and{' '}
+    <code>node</code> PID 7. Because <code>/bin/sh</code> does not forward <code>SIGTERM</code>{' '}
+    to child processes, every <code>docker stop</code> hangs for the full 10-second timeout and
+    hard-kills your app with <code>SIGKILL</code>! Always use JSON exec form:{' '}
+    <code>CMD [&quot;node&quot;, &quot;server.js&quot;]</code>.
+  </WarningCallout>
+</div>
+
+<CodeBlock
+  language="dockerfile"
+  filename="Dockerfile"
+  code={`# BAD: /bin/sh becomes PID 1 and swallows SIGTERM
+# CMD node server.js
+
+# GOOD: node becomes PID 1 directly (or use exec in a wrapper script)
+FROM node:22-alpine
+WORKDIR /app
+COPY . .
+CMD ["node", "server.js"]`}
+/>
+
+<div id="exit-codes" className="scroll-mt-20">
+  <ComparisonTable
+    caption="Common Container Exit Codes and Root Causes"
+    headers={['Exit Code', 'Signal / Meaning', 'Typical Root Cause']}
+    rows={[
+      ['0', 'Clean Success', 'Process completed its work or handled SIGTERM gracefully and exited.'],
+      ['1', 'Application Error', 'Unhandled exception, syntax error, or missing config inside app code.'],
+      ['126', 'Command Not Executable', 'Entrypoint binary lacks execute (+x) permission or incompatible format.'],
+      ['127', 'Command Not Found', 'Typo in CMD/ENTRYPOINT or binary missing from $PATH inside image.'],
+      ['137', '128 + 9 (SIGKILL)', 'Timed out during docker stop, killed via docker kill, or terminated by Linux OOM killer.'],
+      ['139', '128 + 11 (SIGSEGV)', 'Segmentation fault (invalid memory access in native C/C++/Go/Rust binary).'],
+      ['143', '128 + 15 (SIGTERM)', 'Process received SIGTERM and terminated via default/signal handler (common in Java/Node).'],
+    ]}
+  />
+</div>
+
+<ConceptExplanation
+  id="zombie-reaping"
+  title="Zombie Processes and Using --init (tini)"
+  kind="production"
+>
+  <p>
+    When a child process exits before its parent calls <code>wait()</code>, it becomes a{' '}
+    <strong>zombie</strong> (<code>Z</code> state in <code>ps</code>) holding a slot in the kernel
+    process table. If an intermediate parent exits, those orphans get reparented to PID 1. If your
+    application (for example, a script spawning workers) does not call <code>waitpid()</code> on
+    reparented children, zombie entries accumulate until the PID limit is exhausted.
+  </p>
+  <p>
+    Passing <code>--init</code> to <code>docker run</code> injects <strong>tini</strong> (a tiny
+    15 KB static C init binary) as PID 1. <code>tini</code> both reaps all zombie processes and
+    faithfully forwards signals to your application running as PID 2.
+  </p>
+</ConceptExplanation>
+
+<TerminalBlock
+  title="Checking Exit Code and Running with --init"
+  command="docker run -d --init --name worker alpine sleep 30 && docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' worker"
+  output={`9f3c21b8a41e...
+running 0`}
+/>
+
+<KeyTakeaways
+  items={[
+    'A container lives only as long as its PID 1 process remains running in the foreground.',
+    'The Linux kernel shields PID 1 from unhandled SIGTERM/SIGINT, making exec-form CMD/ENTRYPOINT and explicit signal handlers vital for zero-downtime deploys.',
+    'docker stop sends SIGTERM, waits 10 seconds by default, and then sends uncatchable SIGKILL (exit code 137).',
+    'Use docker run --init (tini) when your workload spawns subprocesses that might otherwise leave unreaped zombies.',
+  ]}
+/>
+
+<KnowledgeCheck
+  questions={[
+    {
+      question: 'Why does a container sometimes hang for 10 seconds during docker stop and then exit with code 137?',
+      options: [
+        'PID 1 ignored or swallowed SIGTERM (often due to shell-form CMD /bin/sh -c), forcing Docker to send SIGKILL after the grace period.',
+        'The OverlayFS filesystem takes 10 seconds to flush cache.',
+        'Docker always waits 10 seconds after exit code 0.',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Exit code 137 equals 128 + 9 (SIGKILL). When PID 1 does not exit on SIGTERM within 10 seconds, Docker forcibly terminates it with SIGKILL.',
+    },
+    {
+      question: 'What problem does passing --init to docker run solve?',
+      options: [
+        'It allocates extra GPU memory to the container.',
+        'It runs tini as PID 1 to reap orphaned zombie child processes and forward signals cleanly.',
+        'It restarts the container automatically if it crashes.',
+      ],
+      correctIndex: 1,
+      explanation:
+        'tini acts as a minimal init process at PID 1, handling zombie reaping and signal forwarding for applications that are not designed to be PID 1.',
+    },
+  ]}
+/>

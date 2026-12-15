@@ -1,0 +1,141 @@
+export const sections = [
+  { id: 'learning-objectives', label: 'Learning Objectives' },
+  { id: 'how-host-network-works', label: 'No NET Namespace, No veth, No NAT' },
+  { id: 'tradeoffs-collisions', label: 'Performance Gains vs Isolation Tradeoffs' },
+  { id: 'linux-vs-desktop', label: 'Linux vs Docker Desktop Behavior' },
+  { id: 'when-to-use', label: 'When Host Networking Actually Makes Sense' },
+  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'knowledge-check', label: 'Knowledge Check' },
+];
+
+<LearningObjectives
+  objectives={[
+    'Explain how --network host removes the container NET namespace so processes bind directly to host interfaces.',
+    'Analyze the pros (zero NAT/veth overhead) and cons (port collisions, reduced isolation) of host networking.',
+    'Identify the critical difference between --network host on native Linux versus Docker Desktop on macOS/Windows.',
+  ]}
+/>
+
+<ConceptExplanation
+  id="how-host-network-works"
+  title="Sharing the Host Network Stack Directly"
+  kind="implementation"
+>
+  <p>
+    When you launch a container with <code>--network host</code>, Docker skips creating a private{' '}
+    <code>NET</code> namespace, skips creating a <code>veth</code> pair, and skips inserting{' '}
+    <code>iptables</code> DNAT rules. The container still keeps its own <code>PID</code>,{' '}
+    <code>MNT</code>, and <code>UTS</code> namespaces (or optionally shares host UTS), but its{' '}
+    network stack <strong>is</strong> the host&apos;s network stack.
+  </p>
+  <p>
+    If Nginx inside a <code>--network host</code> container listens on port 80, it binds directly
+    to port 80 on the Linux host&apos;s physical NICs and <code>127.0.0.1</code>. Any{' '}
+    <code>-p</code> port mapping flags passed alongside <code>--network host</code> are ignored
+    with a warning because there is no NAT boundary to map across.
+  </p>
+</ConceptExplanation>
+
+<div id="tradeoffs-collisions" className="scroll-mt-20">
+  <ComparisonTable
+    caption="Host Network (--network host) vs Bridge Network"
+    headers={['Attribute', 'Bridge Network (with -p)', 'Host Network (--network host)']}
+    rows={[
+      ['Network Isolation', 'Private NET namespace, IP, and routing table', 'None — sees every host NIC, socket, and 127.0.0.1'],
+      ['Packet Overhead', 'Extra veth hop + bridge + iptables conntrack/NAT', 'Zero overhead — direct kernel socket binding'],
+      ['Port Collisions', 'Multiple containers can each listen on :80 (-p 8081:80, 8082:80)', 'Only ONE process/container can bind host port :80'],
+      ['Container DNS (127.0.0.11)', 'Automatic name resolution on custom bridges', 'Uses host /etc/resolv.conf; cannot resolve other bridge container names'],
+    ]}
+  />
+</div>
+
+<TerminalBlock
+  title="Comparing Interfaces Inside a Host-Networked Container"
+  command="docker run --rm --network host alpine ip -brief addr"
+  output={`lo               UNKNOWN        127.0.0.1/8 ::1/128
+ens5             UP             10.0.1.42/24
+docker0          UP             172.17.0.1/16`}
+/>
+
+<ConceptExplanation
+  id="linux-vs-desktop"
+  title="Platform Caveat: Linux vs macOS and Windows"
+  kind="platform"
+>
+  <p>
+    On <strong>Linux</strong>, <code>--network host</code> attaches directly to your physical or
+    cloud VM host interfaces. Binding to port 8080 immediately exposes port 8080 on your Linux
+    machine.
+  </p>
+  <p>
+    On <strong>Docker Desktop (macOS and Windows)</strong>, &ldquo;the host&rdquo; from Docker
+    Engine&apos;s perspective is the <em>hidden Linux VM</em>, not your Mac or Windows desktop!
+    Historically, <code>--network host</code> bound ports inside that VM rather than on{' '}
+    <code>localhost</code> of your laptop. While newer Docker Desktop versions offer an opt-in
+    &ldquo;host networking&rdquo; bridge feature in Settings, portable local development stacks
+    should rely on standard bridge networking + <code>-p</code> port mappings instead.
+  </p>
+</ConceptExplanation>
+
+<div id="when-to-use" className="scroll-mt-20">
+  <InfoCallout title="Legitimate Use Cases for --network host">
+    Reserve host networking for cases where NAT or network namespaces are genuinely unsuitable:
+    <ul>
+      <li>
+        <strong>High-throughput proxies / ingress controllers</strong> handling tens of thousands of
+        connections per second where <code>conntrack</code> table exhaustion or NAT latency matters.
+      </li>
+      <li>
+        <strong>Node-level monitoring agents</strong> (Prometheus <code>node_exporter</code>,
+        network packet sniffers, mDNS/DHCP/UPnP multicast tools) that need raw access to host NICs
+        or <code>localhost</code> services.
+      </li>
+      <li>
+        <strong>Large dynamic port ranges</strong> (e.g., WebRTC media servers or FTP passive mode)
+        where publishing 10,000 individual <code>-p</code> ports bloats iptables rules.
+      </li>
+    </ul>
+  </InfoCallout>
+</div>
+
+<WarningCallout title="Host Mode Weakens Security Boundaries">
+  Inside a <code>--network host</code> container, a compromised process can sniff host traffic (if
+  permitted capabilities exist) and connect directly to sensitive services bound only to{' '}
+  <code>127.0.0.1</code> on the host, such as local admin APIs or cloud metadata endpoints.
+</WarningCallout>
+
+<KeyTakeaways
+  items={[
+    '--network host shares the host Linux NET namespace directly, eliminating veth pairs and iptables NAT overhead.',
+    'Because no NAT occurs, -p flags are ignored and two containers cannot bind the same host port.',
+    'On macOS/Windows Docker Desktop, the Engine’s host is the Linux VM—prefer standard bridge + -p for cross-platform dev workflows.',
+    'Use host networking selectively for high-PPS ingress proxies, multicast/discovery services, or host telemetry agents.',
+  ]}
+/>
+
+<KnowledgeCheck
+  questions={[
+    {
+      question: 'What happens if you run two Nginx containers simultaneously with --network host (both configured to listen on port 80)?',
+      options: [
+        'Docker assigns them different private IPs automatically.',
+        'The second container fails to start with "Address already in use" because both share the single host port space.',
+        'Docker automatically maps the second container to port 81.',
+      ],
+      correctIndex: 1,
+      explanation:
+        'Both containers share the host network namespace and port table, so only one process can bind 0.0.0.0:80 at a time.',
+    },
+    {
+      question: 'Why do -p 8080:80 flags have no effect when combined with --network host?',
+      options: [
+        'Because the container already uses the host network stack directly with no NAT boundary to map across.',
+        'Because --network host only supports UDP traffic.',
+        'Because port 8080 is reserved by Docker.',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Port publishing creates DNAT rules between the host and a private bridge IP; in host mode, there is no private bridge IP or NET namespace.',
+    },
+  ]}
+/>

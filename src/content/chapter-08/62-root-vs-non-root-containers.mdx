@@ -1,0 +1,260 @@
+export const sections = [
+  { id: 'learning-objectives', label: 'Learning Objectives' },
+  { id: 'uid-zero-myth', label: 'Why Container UID 0 Is Dangerous' },
+  { id: 'uid-mapping-flow', label: 'Interactive UID Mapping Flow' },
+  { id: 'dockerfile-non-root', label: 'Creating Non-Root Dockerfiles' },
+  { id: 'userns-and-rootless', label: 'User Namespaces and Rootless Docker' },
+  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'knowledge-check', label: 'Knowledge Check' },
+];
+
+<LearningObjectives
+  objectives={[
+    'Explain why UID 0 inside a container corresponds to host UID 0 by default.',
+    'Configure dedicated non-root users and file ownership safely inside multi-stage Dockerfiles.',
+    'Compare Dockerfile USER directives with Linux user namespace remapping (userns-remap) and Rootless Docker.',
+    'Diagnose and resolve bind-mount file permission mismatches when running non-root containers.',
+  ]}
+/>
+
+<ConceptExplanation
+  id="uid-zero-myth"
+  title="Why Container UID 0 Is Dangerous"
+  kind="mental-model"
+>
+  <p>
+    By default, if a Dockerfile does not specify a <code>USER</code> instruction, the container’s
+    entrypoint process runs as <code>root</code> (<code>UID 0</code>). Developers often assume that
+    because the container has its own filesystem and PID namespace, “container root” is harmless.
+  </p>
+  <p>
+    In reality, unless <strong>user namespaces</strong> are enabled, the Linux kernel evaluates
+    numeric user IDs globally. <code>UID 0</code> inside the container is the{' '}
+    <strong>exact same UID 0</strong> on the host kernel. If an attacker exploits your app and
+    escapes a namespace or accesses a misconfigured host bind mount (such as{' '}
+    <code>-v /etc:/host-etc</code>), the host kernel sees a process owned by <code>UID 0</code>{' '}
+    and grants full read/write permissions to root-owned host files.
+  </p>
+</ConceptExplanation>
+
+<TerminalBlock
+  title="Verify that container UID 0 appears as host root in the host process table"
+  command={`docker run -d --name root-demo alpine sleep 300
+ps -eo pid,uid,user,cmd | grep "sleep 300"`}
+  output={`41892     0 root     sleep 300`}
+/>
+
+<div id="uid-mapping-flow" className="scroll-mt-20">
+  <InteractiveDiagram
+    title="How Container UIDs Map to Host Kernel Permissions"
+    filename="uid-mapping.flow"
+    nodes={[
+      {
+        id: 'default-root',
+        label: '1. Default Container (No USER)',
+        sublabel: 'Container UID 0 → Host UID 0',
+        role: 'Without USER or userns-remap, the container process runs with kernel UID 0.',
+        details:
+          'Although capabilities and seccomp limit syscalls, any writable host bind mount or kernel escape gives the process host root file ownership.',
+      },
+      {
+        id: 'dockerfile-user',
+        label: '2. Dockerfile USER Directive',
+        sublabel: 'Container UID 10001 → Host UID 10001',
+        role: 'Setting USER 10001:10001 makes the process unprivileged both inside the container and on the host.',
+        details:
+          'Even if the process touches a mounted directory, the host kernel enforces standard UID 10001 discretionary access control (DAC).',
+      },
+      {
+        id: 'userns-remap',
+        label: '3. User Namespace Remapping',
+        sublabel: 'Container UID 0 → Host UID 100000',
+        role: 'The kernel translates UID 0 inside the user namespace to an unprivileged subordinate UID (e.g., 100000) outside it.',
+        details:
+          'Useful when legacy third-party images require UID 0 internally for package scripts, while staying unprivileged on the host.',
+      },
+      {
+        id: 'rootless-daemon',
+        label: '4. Rootless Docker Daemon',
+        sublabel: 'dockerd + containerd inside user namespace',
+        role: 'Runs the entire Docker daemon without host root privileges using slirp4netns/pasta and fuse-overlayfs.',
+        details:
+          'Even a vulnerability in dockerd itself cannot write to root-owned host paths.',
+      },
+    ]}
+  />
+</div>
+
+<ConceptExplanation
+  id="dockerfile-non-root"
+  title="Creating Non-Root Dockerfiles"
+  kind="production"
+>
+  <p>
+    The simplest, highest-impact hardening step you control is creating an explicit application
+    user in your <code>Dockerfile</code>, transferring ownership of only the required application
+    directories, and switching to that user before <code>CMD</code> or <code>ENTRYPOINT</code>.
+  </p>
+  <p>
+    Choose a high numeric UID (such as <code>10001</code>) rather than relying on ambiguous usernames
+    when running in Kubernetes or strict orchestrators: numeric <code>USER 10001:10001</code> lets
+    runtime policies (like <code>runAsNonRoot: true</code>) verify non-root intent without parsing
+    <code>/etc/passwd</code>.
+  </p>
+</ConceptExplanation>
+
+<CodeBlock
+  language="dockerfile"
+  filename="Dockerfile"
+  code={`FROM node:20-alpine AS build
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci --omit=dev
+COPY src ./src
+
+FROM node:20-alpine AS runtime
+WORKDIR /app
+
+# Create a dedicated system group and user with no login shell
+RUN addgroup -g 10001 -S appgroup \\
+  && adduser -u 10001 -S appuser -G appgroup
+
+# Copy application files owned by the non-root user
+COPY --from=build --chown=10001:10001 /app /app
+
+# Switch away from UID 0 before runtime
+USER 10001:10001
+EXPOSE 3000
+CMD ["node", "src/server.js"]`}
+/>
+
+<StepByStep
+  title="Migrating an Existing Root Container to Non-Root"
+  steps={[
+    {
+      title: 'Move privileged installation steps above USER',
+      description:
+        'Run apk/apt package installs and global tooling setup while still root, then drop privileges cleanly right before copying app code and defining CMD.',
+      code: 'RUN apk add --no-cache dumb-init\nUSER 10001:10001',
+    },
+    {
+      title: 'Fix port bindings below 1024',
+      description:
+        'Non-root users cannot bind privileged ports like 80 or 443 without CAP_NET_BIND_SERVICE. Listen on 3000 or 8080 inside the container and let the reverse proxy or Docker port mapping expose 80/443.',
+      code: 'EXPOSE 8080',
+    },
+    {
+      title: 'Ensure writable scratch directories and volumes match UID 10001',
+      description:
+        'Named volumes inherit ownership from the image directory on first mount, whereas host bind mounts reflect host directory permissions. Pre-create writable app directories with chown or mount tmpfs.',
+      code: 'RUN mkdir -p /app/tmp && chown 10001:10001 /app/tmp',
+    },
+  ]}
+/>
+
+<ConceptExplanation
+  id="userns-and-rootless"
+  title="User Namespaces and Rootless Docker"
+  kind="platform"
+>
+  <p>
+    Beyond image-level <code>USER</code> directives, Linux provides two daemon-level defenses:
+  </p>
+  <ul>
+    <li>
+      <strong>User Namespace Remapping (<code>userns-remap</code>):</strong> Configured in{' '}
+      <code>/etc/docker/daemon.json</code>, Docker maps container <code>UID 0–65535</code> to
+      unprivileged host ranges like <code>100000–165535</code> via <code>/etc/subuid</code> and{' '}
+      <code>/etc/subgid</code>.
+    </li>
+    <li>
+      <strong>Rootless Docker:</strong> Runs <code>dockerd</code> itself as an ordinary Linux user
+      rather than a systemd root service. Note that on macOS/Windows Docker Desktop, the engine runs
+      inside a VM where host filesystem translation handles desktop permissions differently from
+      native Linux <code>subuid</code> mappings.
+    </li>
+  </ul>
+</ConceptExplanation>
+
+<ComparisonTable
+  caption="Comparing Non-Root Strategies"
+  headers={['Strategy', 'Who Protects It', 'Bind-Mount Friction', 'Best Use Case']}
+  highlightColumn={0}
+  rows={[
+    [
+      'Dockerfile USER 10001',
+      'Image author',
+      'Low (align host folder UID or use named volumes)',
+      'Every custom application image in production',
+    ],
+    [
+      'docker run --user',
+      'Runtime operator',
+      'Low (can pass host $(id -u):$(id -g) in dev)',
+      'Enforcing non-root on third-party images or dev bind mounts',
+    ],
+    [
+      'userns-remap (daemon)',
+      'Host Docker administrator',
+      'High (host paths must grant access to remapped UID 100000+)',
+      'Multi-tenant Linux build hosts running untrusted containers',
+    ],
+    [
+      'Rootless Docker',
+      'Host Docker administrator',
+      'Medium (mapped to invoking host user)',
+      'Shared developer servers and high-security Linux nodes',
+    ],
+  ]}
+/>
+
+<WarningCallout title="Avoid Running chmod 777 to Silence Permission Errors">
+  When switching to a non-root <code>USER</code> causes <code>EACCES: permission denied</code> on
+  a bind mount, developers sometimes run <code>chmod -R 777</code>. World-writable permissions
+  allow any process on the host or inside the container to tamper with application binaries.
+  Instead, assign precise ownership with <code>COPY --chown=10001:10001</code> or pass{' '}
+  <code>--user "$(id -u):$(id -g)"</code> during local development.
+</WarningCallout>
+
+<InfoCallout title="Check Official Images Before Assuming Non-Root">
+  Many popular base images (<code>nginx</code>, <code>postgres</code>, <code>redis</code>,{' '}
+  <code>node</code>) still start as <code>root</code> by default—either to bind port 80 or to
+  <code>chown</code> data volumes in an entrypoint script before dropping privileges via{' '}
+  <code>gosu</code>. Always inspect <code>docker image inspect --format='{'{{.Config.User}}'}'</code>.
+</InfoCallout>
+
+<KeyTakeaways
+  items={[
+    'Without user namespaces, UID 0 inside a container is identical to UID 0 on the host Linux kernel.',
+    'Always declare a dedicated non-root numeric USER (such as 10001:10001) in production Dockerfiles and set file ownership with COPY --chown.',
+    'Run containers on high ports (e.g., 3000 or 8080) so non-root processes do not need privileged port binding.',
+    'Combine image-level USER directives with userns-remap or Rootless Docker on multi-tenant Linux hosts for stronger daemon-level isolation.',
+  ]}
+/>
+
+<KnowledgeCheck
+  questions={[
+    {
+      question: 'On a default Linux Docker installation, what UID does the host kernel see when a container runs without a USER instruction?',
+      options: [
+        'UID 1000 (first standard desktop user).',
+        'UID 0 (root), identical to host root.',
+        'UID 65534 (nobody).',
+      ],
+      correctIndex: 1,
+      explanation:
+        'Because user namespaces are disabled by default in Docker Engine, numeric UIDs are shared directly with the host kernel.',
+    },
+    {
+      question: 'Why is numeric USER 10001:10001 preferred over USER appuser in production Dockerfiles?',
+      options: [
+        'Numeric UIDs run faster on Linux overlayfs.',
+        'Orchestrators and policy engines can verify non-root execution statically without inspecting /etc/passwd inside the image.',
+        'Text usernames are ignored by Docker Compose.',
+      ],
+      correctIndex: 1,
+      explanation:
+        'Kubernetes and admission controllers check numeric UIDs when enforcing runAsNonRoot policies.',
+    },
+  ]}
+/>

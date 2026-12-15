@@ -1,0 +1,140 @@
+export const sections = [
+  { id: 'learning-objectives', label: 'Learning Objectives' },
+  { id: 'what-none-creates', label: 'Inside a --network none Sandbox' },
+  { id: 'verifying-airgap', label: 'Inspecting Interfaces and Routes' },
+  { id: 'security-use-cases', label: 'When Air-Gapped Containers Shine' },
+  { id: 'none-vs-internal', label: '--network none vs --internal Bridge' },
+  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'knowledge-check', label: 'Knowledge Check' },
+];
+
+<LearningObjectives
+  objectives={[
+    'Describe the network configuration inside a container started with --network none.',
+    'Verify that only the loopback (lo) interface exists and zero external packets can enter or leave.',
+    'Choose cleanly between --network none (complete air-gap) and an --internal bridge (peer-only communication).',
+  ]}
+/>
+
+<ConceptExplanation
+  id="what-none-creates"
+  title="Loopback Only: Total Network Isolation"
+  kind="implementation"
+>
+  <p>
+    Passing <code>--network none</code> attaches the container to Docker&apos;s built-in{' '}
+    <code>null</code> network driver. Docker still creates a dedicated Linux <code>NET</code>{' '}
+    namespace for the container, but it <strong>does not create any <code>veth</code> pair</strong>,
+    does not attach to any bridge, and configures no external IP address or default gateway.
+  </p>
+  <p>
+    Inside the container, the only interface present is <code>lo</code> (<code>127.0.0.1/8</code>).
+    Processes inside can still talk to each other over localhost sockets (useful for IPC or local
+    worker threads), yet the container is completely unreachable from the host network, other
+    containers, and the internet—and cannot initiate any outbound network connection or DNS lookup.
+  </p>
+</ConceptExplanation>
+
+<div id="verifying-airgap" className="scroll-mt-20">
+  <TerminalBlock
+    title="Verifying Zero External Connectivity in --network none"
+    command="docker run --rm --network none alpine sh -c 'ip -brief addr && ping -c 1 1.1.1.1 || true'"
+    output={`lo               UNKNOWN        127.0.0.1/8 ::1/128
+PING 1.1.1.1 (1.1.1.1): 56 data bytes
+ping: sendto: Network is unreachable`}
+  />
+</div>
+
+<div id="security-use-cases" className="scroll-mt-20">
+  <ComponentDetails
+    title="Practical Use Cases for Air-Gapped Containers"
+    items={[
+      {
+        name: 'Untrusted File Parsing & Media Transcoding',
+        mechanism: 'FFmpeg · ImageMagick · PDF parsers via bind mount',
+        role: 'If a malicious PDF or video triggers a remote code execution vulnerability, the attacker still has zero outbound network access to exfiltrate data or open a reverse shell.',
+      },
+      {
+        name: 'Offline Cryptographic Signing & Key Generation',
+        mechanism: 'HSM / GPG / Certificate Authority tasks',
+        role: 'Performs deterministic cryptographic work against mounted input/output volumes with kernel-enforced network silence.',
+      },
+      {
+        name: 'Batch Data Processing & ML Inference',
+        mechanism: 'Input volume -> Transform -> Output volume',
+        role: 'Guarantees a batch job cannot accidentally phone home, download external weights at runtime, or leak customer records.',
+      },
+    ]}
+  />
+</div>
+
+<CodeBlock
+  language="bash"
+  filename="sandboxed-convert.sh"
+  code={`#!/usr/bin/env bash
+# Safely convert untrusted uploaded PDFs without any network access
+docker run --rm \\
+  --network none \\
+  --read-only \\
+  --cap-drop ALL \\
+  --memory 512m \\
+  --cpus 1.0 \\
+  -v "$(pwd)/in:/input:ro" \\
+  -v "$(pwd)/out:/output:rw" \\
+  pdf-sanitizer:1.4 /input/upload.pdf /output/clean.pdf`}
+/>
+
+<div id="none-vs-internal" className="scroll-mt-20">
+  <ComparisonTable
+    caption="Choosing Between --network none and --internal User-Defined Bridge"
+    headers={['Feature', '--network none', 'User-Defined Bridge (--internal)']}
+    rows={[
+      ['Interfaces Inside Container', 'lo (127.0.0.1) only', 'lo + eth0 attached to private bridge'],
+      ['Outbound Internet Access', 'Blocked (no route)', 'Blocked (no external gateway / NAT)'],
+      ['Talk to Peer Containers?', 'No — completely isolated', 'Yes — can reach peer containers on the same internal bridge via DNS'],
+      ['Best For', 'Single-container offline jobs & untrusted file parsing', 'Backend database or worker pools that need peer traffic without internet'],
+    ]}
+  />
+</div>
+
+<InfoCallout title="Loopback Still Works">
+  Even with <code>--network none</code>, <code>127.0.0.1</code> and <code>::1</code> work
+  normally inside the container because every Linux <code>NET</code> namespace automatically
+  includes a private loopback device. Only off-container networking is disabled.
+</InfoCallout>
+
+<KeyTakeaways
+  items={[
+    '--network none creates an isolated NET namespace containing only the loopback (lo) interface.',
+    'No veth pair, IP route, or DNS connectivity exists—blocking both inbound requests and outbound exfiltration.',
+    'Combine --network none with --read-only and --cap-drop ALL for strong sandboxing of untrusted file parsers.',
+    'If your offline service still needs to reach a local database container, use a user-defined bridge with --internal instead.',
+  ]}
+/>
+
+<KnowledgeCheck
+  questions={[
+    {
+      question: 'Which network interface exists inside a container started with --network none?',
+      options: [
+        'eth0 attached to docker0',
+        'Only the loopback interface lo (127.0.0.1)',
+        'Zero interfaces—even 127.0.0.1 fails',
+      ],
+      correctIndex: 1,
+      explanation:
+        'Every Linux network namespace includes a loopback (lo) interface, while --network none omits all veth and external bridge interfaces.',
+    },
+    {
+      question: 'Why might you add --network none when running an image that converts untrusted user-uploaded documents?',
+      options: [
+        'It speeds up CPU decoding by 50%.',
+        'Even if a parser exploit occurs inside the container, the process cannot make outbound network connections to exfiltrate host-mounted data or download payloads.',
+        'It automatically encrypts the output file.',
+      ],
+      correctIndex: 1,
+      explanation:
+        'Air-gapping the container eliminates network-based exfiltration and reverse shells at the kernel level.',
+    },
+  ]}
+/>

@@ -1,0 +1,135 @@
+export const sections = [
+  { id: 'learning-objectives', label: 'Learning Objectives' },
+  { id: 'docker0-bridge', label: 'What Is the Default docker0 Bridge?' },
+  { id: 'packet-flow-outbound', label: 'Tracing Outbound Internet Traffic (MASQUERADE)' },
+  { id: 'default-bridge-limits', label: 'Why Default bridge Is Discouraged in Production' },
+  { id: 'legacy-link-warning', label: 'Deprecated --link vs Modern Bridges' },
+  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'knowledge-check', label: 'Knowledge Check' },
+];
+
+<LearningObjectives
+  objectives={[
+    'Describe how the default docker0 Linux bridge assigns private IPs (typically 172.17.0.0/16) and switches L2 traffic.',
+    'Trace outbound container-to-internet packet flow using IP forwarding and iptables NAT MASQUERADE.',
+    'Explain why the default bridge lacks automatic container DNS resolution and isolates poorly compared to user-defined bridges.',
+  ]}
+/>
+
+<ConceptExplanation
+  id="docker0-bridge"
+  title="How the Default docker0 Bridge Works"
+  kind="implementation"
+>
+  <p>
+    When the Docker daemon starts on Linux, it creates a virtual Ethernet bridge interface named{' '}
+    <code>docker0</code> and assigns it a private RFC 1918 subnet—typically{' '}
+    <code>172.17.0.1/16</code> (unless overridden in <code>daemon.json</code>). Any container
+    launched without an explicit <code>--network</code> flag is attached to this default{' '}
+    <code>bridge</code> network.
+  </p>
+  <p>
+    Docker&apos;s IPAM (IP Address Management) driver picks the next free address in the subnet
+    (such as <code>172.17.0.2</code>, <code>172.17.0.3</code>), sets <code>172.17.0.1</code> as the
+    container&apos;s default gateway, and plugs the container&apos;s host-side <code>veth</code>{' '}
+    interface into <code>docker0</code>. Containers on <code>docker0</code> can reach each other by
+    raw IP address at Layer 2—unless inter-container communication (<code>icc=false</code>) is
+    explicitly disabled.
+  </p>
+</ConceptExplanation>
+
+<div id="packet-flow-outbound" className="scroll-mt-20">
+  <StepByStep
+    title="Packet Flow: Container Reaching the Public Internet"
+    steps={[
+      {
+        title: '1. Container Sends Packet to External IP',
+        description:
+          'Inside the container (172.17.0.2), a curl request to 1.1.1.1 misses the local subnet and routes to default gateway 172.17.0.1 via eth0.',
+      },
+      {
+        title: '2. Frame Crosses veth Into docker0 Bridge',
+        description:
+          'The packet travels through the veth pair onto docker0 in the host NET namespace, which delivers it to the Linux kernel IP router.',
+      },
+      {
+        title: '3. Kernel IP Forwarding + iptables MASQUERADE (SNAT)',
+        description:
+          'With net.ipv4.ip_forward=1 enabled, the kernel forwards the packet toward the host physical NIC (eth0/ens5). In POSTROUTING, Docker’s MASQUERADE rule rewrites source IP 172.17.0.2 to the host’s real IP so internet routers know where to reply.',
+        code: 'iptables -t nat -A POSTROUTING -s 172.17.0.0/16 ! -o docker0 -j MASQUERADE',
+      },
+      {
+        title: '4. Return Packet Connection Tracking (conntrack)',
+        description:
+          'When the reply returns to the host NIC, Linux conntrack reverses the NAT translation back to 172.17.0.2 and forwards it across docker0 into the container.',
+      },
+    ]}
+  />
+</div>
+
+<TerminalBlock
+  title="Observing docker0 Interface and Container Gateway on Linux"
+  command="docker run -d --name c1 alpine sleep 300 && docker exec c1 ip addr show eth0 && docker exec c1 ip route"
+  output={`14: eth0@if15: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP
+    inet 172.17.0.2/16 brd 172.17.255.255 scope global eth0
+default via 172.17.0.1 dev eth0
+172.17.0.0/16 dev eth0 scope link src 172.17.0.2`}
+/>
+
+<div id="default-bridge-limits" className="scroll-mt-20">
+  <ComparisonTable
+    caption="Default bridge (docker0) Limitations"
+    headers={['Limitation', 'Behavior on Default bridge', 'Operational Impact']}
+    rows={[
+      ['No Automatic DNS', 'Containers cannot resolve each other by name; only by IP.', 'IPs shift on container recreate, breaking hardcoded connections.'],
+      ['Shared Flat Subnet', 'Every unrelated container without --network lands on docker0.', 'Zero lateral isolation between Dev App A and Dev App B.'],
+      ['Static Network Config', 'Cannot update bridge DNS or live-detach cleanly in multi-tier topologies.', 'Harder to organize frontend/backend segmentation.'],
+    ]}
+  />
+</div>
+
+<div id="legacy-link-warning" className="scroll-mt-20">
+  <WarningCallout title="Do Not Use the Legacy --link Flag">
+    Before user-defined bridge networks existed, Docker offered <code>--link db:db</code> to inject
+    static entries into <code>/etc/hosts</code> and environment variables on the default bridge.
+    <code>--link</code> is deprecated and brittle: if the target container restarts and receives a
+    new IP, <code>/etc/hosts</code> goes stale and connections fail. Always use a{' '}
+    <strong>user-defined bridge network</strong> instead.
+  </WarningCallout>
+</div>
+
+<KeyTakeaways
+  items={[
+    'docker0 is Docker’s default Linux bridge, assigning containers IPs in 172.17.0.0/16 by default.',
+    'Outbound container traffic reaches the internet via kernel IP forwarding and iptables POSTROUTING MASQUERADE (SNAT).',
+    'The default bridge lacks automatic container-name DNS resolution and places unrelated containers on one shared network.',
+    'Treat the default bridge as a quick single-container scratchpad; create user-defined bridges for real multi-container apps.',
+  ]}
+/>
+
+<KnowledgeCheck
+  questions={[
+    {
+      question: 'How does a container with private IP 172.17.0.2 successfully receive replies from an external server on the internet?',
+      options: [
+        'Internet routers have static routes pointing to 172.17.0.2.',
+        'The host kernel performs Source NAT (MASQUERADE) in iptables POSTROUTING, rewriting the source IP to the host IP and using conntrack for replies.',
+        'The container borrows the host’s MAC address directly on the physical LAN.',
+      ],
+      correctIndex: 1,
+      explanation:
+        'Private 172.17.0.0/16 addresses are non-routable on the internet; Docker configures iptables MASQUERADE so outbound packets appear to originate from the host.',
+    },
+    {
+      question: 'What happens if container A tries to ping container B by container name when both are on the default bridge (docker0)?',
+      options: [
+        'It resolves automatically via Docker DNS.',
+        'Name resolution fails because Docker’s embedded DNS service discovery is disabled on the default bridge.',
+        'Docker falls back to broadcasting ARP for the hostname.',
+      ],
+      correctIndex: 1,
+      explanation:
+        'Automatic container-name DNS resolution is only active on user-defined networks, not on the legacy default bridge.',
+    },
+  ]}
+/>

@@ -1,0 +1,253 @@
+export const sections = [
+  { id: 'learning-objectives', label: 'Learning Objectives' },
+  { id: 'why-reverse-proxy', label: 'Why Containers Need a Reverse Proxy in Production' },
+  { id: 'proxy-routing-diagram', label: 'Interactive Reverse Proxy Traffic Flow' },
+  { id: 'nginx-vs-caddy', label: 'Nginx vs Caddy vs Traefik' },
+  { id: 'tls-and-headers', label: 'TLS Termination, Headers, and Docker DNS Pitfalls' },
+  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'knowledge-check', label: 'Knowledge Check' },
+];
+
+<LearningObjectives
+  objectives={[
+    'Explain why terminating TLS, enforcing rate limits, and routing traffic belong in a dedicated reverse proxy rather than inside Node.js or Python.',
+    'Configure Nginx and Caddy to serve static frontend assets and proxy /api and WebSocket traffic to internal Docker services.',
+    'Preserve real client IP and protocol metadata using X-Forwarded-* headers and app trust-proxy settings.',
+    'Prevent stale DNS IP caching in Nginx when upstream Docker containers recreate and receive new bridge IPs.',
+  ]}
+/>
+
+<ConceptExplanation
+  id="why-reverse-proxy"
+  title="Why Containers Need a Reverse Proxy in Production"
+  kind="mental-model"
+>
+  <p>
+    Exposing a Node.js, Python, or Go API directly on port 443 forces every application container
+    to handle TLS certificates, HTTP/2 multiplexing, slow-client buffering, static asset gzip/Brotli
+    compression, and multi-service routing on one IP address.
+  </p>
+  <p>
+    Putting a <strong>reverse proxy</strong> (such as Nginx, Caddy, or Traefik) at the front of
+    your Docker network gives you a single hardened ingress gatekeeper. The proxy binds ports 80
+    and 443 on the host, terminates HTTPS, serves cached static files at C-speed, and forwards
+    clean HTTP requests over the private Docker bridge network to backend containers that never
+    bind a public host port.
+  </p>
+</ConceptExplanation>
+
+<div id="proxy-routing-diagram" className="scroll-mt-20">
+  <InteractiveDiagram
+    title="Reverse Proxy Request Routing on a Docker Host"
+    filename="reverse-proxy.flow"
+    nodes={[
+      {
+        id: 'https-edge',
+        label: '1. Public HTTPS Edge (:80 / :443)',
+        sublabel: 'TLS 1.3 Termination + HTTP→HTTPS Redirect',
+        role: 'Clients connect over HTTPS to the reverse proxy—the only container with published host ports.',
+        details:
+          'Port 80 immediately issues a 301 redirect to https:// and answers ACME HTTP-01 challenges for certificate renewal.',
+      },
+      {
+        id: 'path-router',
+        label: '2. Host & Path Multiplexing',
+        sublabel: 'app.acme.com/ vs app.acme.com/api/*',
+        role: 'Routes static SPA files from /usr/share/nginx/html while forwarding /api/* or /ws/* to internal Docker upstreams.',
+        details:
+          'Multiple domains or microservices can share a single EC2 host IP without port conflicts.',
+      },
+      {
+        id: 'hardening-edge',
+        label: '3. Edge Protection & Compression',
+        sublabel: 'Rate Limiting · Max Body Size · Gzip',
+        role: 'Drops abusive bursts, rejects oversized payloads (client_max_body_size), and sets HSTS/CSP headers before requests hit app workers.',
+        details:
+          'Protects single-threaded runtimes like Node.js from slowloris connections.',
+      },
+      {
+        id: 'upstream-pool',
+        label: '4. Internal Docker Upstreams',
+        sublabel: 'http://api:3000 (Docker Embedded DNS 127.0.0.11)',
+        role: 'Backend containers stay hidden on a private Docker bridge network and receive X-Forwarded-For / X-Forwarded-Proto headers.',
+        details:
+          'Enabling Docker’s embedded resolver prevents stale IP errors when the API container restarts.',
+      },
+    ]}
+  />
+</div>
+
+<ConceptExplanation
+  id="nginx-vs-caddy"
+  title="Nginx vs Caddy vs Traefik"
+  kind="production"
+>
+  <p>
+    All three major Docker reverse proxies excel at routing traffic, but they differ in TLS
+    automation and configuration style:
+  </p>
+</ConceptExplanation>
+
+<ComparisonTable
+  caption="Production Reverse Proxies for Docker"
+  headers={['Feature', 'Nginx (+ Certbot)', 'Caddy', 'Traefik']}
+  highlightColumn={1}
+  rows={[
+    ['Automatic Let’s Encrypt TLS', 'Requires companion Certbot container or external cert', 'Built-in zero-config automatic HTTPS', 'Built-in automatic HTTPS'],
+    ['Config Style', 'Explicit nginx.conf files', 'Ultra-concise Caddyfile', 'Docker labels or YAML providers'],
+    ['Requires docker.sock?', 'No (static service DNS names)', 'No (static service DNS names)', 'Usually yes (unless using file provider or socket proxy)'],
+    ['Performance & Footprint', 'Battle-tested, ultra-low memory (~15 MB)', 'Fast Go binary (~40 MB), HTTP/3 out of the box', 'Fast Go binary, great for dynamic swarm/compose labels'],
+  ]}
+/>
+
+<CodeBlock
+  language="nginx"
+  filename="nginx/default.conf"
+  code={`# Rate limit zone: 10 requests/sec per client IP
+limit_req_zone $binary_remote_addr zone=api_limit:10m rate=10r/s;
+
+server {
+    listen 80;
+    server_name app.example.com;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl http2;
+    server_name app.example.com;
+
+    ssl_certificate     /etc/letsencrypt/live/app.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/app.example.com/privkey.pem;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+
+    # Docker embedded DNS resolver so recreated containers resolve cleanly
+    resolver 127.0.0.11 valid=10s ipv6=off;
+    set $api_upstream http://api:3000;
+
+    gzip on;
+    gzip_types text/plain text/css application/json application/javascript;
+
+    # Static React frontend
+    location / {
+        root /usr/share/nginx/html;
+        try_files $uri $uri/ /index.html;
+    }
+
+    # Proxied backend API + WebSocket support
+    location /api/ {
+        limit_req zone=api_limit burst=20 nodelay;
+        proxy_pass $api_upstream;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+    }
+}`}
+/>
+
+<CodeBlock
+  language="text"
+  filename="Caddyfile"
+  code={`app.example.com {
+    encode zstd gzip
+
+    handle /api/* {
+        reverse_proxy api:3000
+    }
+
+    handle {
+        root * /srv/dist
+        try_files {path} /index.html
+        file_server
+    }
+}`}
+/>
+
+<ConceptExplanation
+  id="tls-and-headers"
+  title="TLS Termination, Headers, and Docker DNS Pitfalls"
+  kind="implementation"
+>
+  <p>
+    Two subtle production bugs trip up teams configuring Nginx in front of Docker containers:
+  </p>
+  <p>
+    First, <strong>DNS caching on startup</strong>: Nginx resolves upstream hostnames (like{' '}
+    <code>proxy_pass http://api:3000</code>) only once at boot if written as a static string. When
+    you deploy a new version of <code>api</code>, the recreated container receives a new bridge IP
+    and Nginx keeps sending traffic to the dead IP (returning <code>502 Bad Gateway</code>)! Storing
+    the upstream in a variable (<code>set $api_upstream http://api:3000;</code>) together with{' '}
+    <code>resolver 127.0.0.11 valid=10s;</code> forces Nginx to re-query Docker’s embedded DNS
+    every 10 seconds.
+  </p>
+  <p>
+    Second, <strong>client IP visibility</strong>: your Express or Fastify container sees the TCP
+    source IP of the Nginx container (e.g., <code>172.19.0.2</code>), not the user’s real IP. Always
+    enable <code>app.set(&apos;trust proxy&apos;, 1)</code> in Express (or equivalent) so rate
+    limiters and audit logs read <code>X-Forwarded-For</code> and <code>X-Forwarded-Proto</code>{' '}
+    accurately.
+  </p>
+</ConceptExplanation>
+
+<TerminalBlock
+  title="Validate Nginx syntax and verify TLS + proxy headers"
+  command={`docker compose exec proxy nginx -t
+curl -sI https://app.example.com/api/health`}
+  output={`nginx: the configuration file /etc/nginx/nginx.conf syntax is ok
+nginx: configuration file /etc/nginx/nginx.conf test is successful
+HTTP/2 200
+content-type: application/json; charset=utf-8
+strict-transport-security: max-age=31536000`}
+/>
+
+<WarningCallout title="Avoid Blindly Trusting X-Forwarded-For When Ports Are Public">
+  If your backend API port (e.g., <code>3000</code>) is accidentally published on the host and
+  reachable directly from the internet, attackers can spoof <code>X-Forwarded-For</code> headers to
+  bypass IP rate limits. Keep backend ports unpublished so only the trusted reverse proxy can reach
+  the API container.
+</WarningCallout>
+
+<InfoCallout title="Caddy Simplifies HTTPS for Single-Host Compose">
+  If you want automatic Let’s Encrypt TLS certificates without managing Certbot cron containers or
+  shared cert volumes, <strong>Caddy</strong> provisions and renews certificates automatically as
+  soon as your domain’s DNS A record points to the server.
+</InfoCallout>
+
+<KeyTakeaways
+  items={[
+    'A reverse proxy terminates TLS, enforces rate limits, serves static assets, and routes traffic over internal Docker networks so app/DB ports stay private.',
+    'In Nginx, use resolver 127.0.0.11 valid=10s with a variable upstream (set $api_upstream ...) to avoid 502 errors after container recreations.',
+    'Pass X-Forwarded-For and X-Forwarded-Proto from the proxy and configure trust proxy in your backend framework.',
+    'Caddy provides built-in automatic HTTPS and avoids mounting docker.sock, making it ideal for clean single-host Compose deployments.',
+  ]}
+/>
+
+<KnowledgeCheck
+  questions={[
+    {
+      question: 'Why can Nginx return 502 Bad Gateway right after you recreate the upstream api container?',
+      options: [
+        'Nginx deletes its configuration file on container restart.',
+        'Nginx caches the static proxy_pass hostname IP at startup; when the api container gets a new bridge IP, Nginx keeps hitting the old IP unless configured with resolver 127.0.0.11 and a variable.',
+        'Docker blocks port 3000 for 5 minutes after every deploy.',
+      ],
+      correctIndex: 1,
+      explanation:
+        'Using Docker’s embedded DNS server 127.0.0.11 with a variable proxy_pass target forces periodic DNS re-resolution.',
+    },
+    {
+      question: 'Why does Express see 172.x.x.x as req.ip behind an Nginx container?',
+      options: [
+        'Because Nginx establishes the TCP connection to Express over the Docker bridge network; Express needs trust proxy enabled to read X-Forwarded-For.',
+        'Because IPv6 is disabled on the internet.',
+        'Because MongoDB rewrites HTTP headers.',
+      ],
+      correctIndex: 0,
+      explanation:
+        'At the TCP layer, Nginx is the direct peer connecting to the API container, so the real client IP lives in X-Forwarded-For.',
+    },
+  ]}
+/>

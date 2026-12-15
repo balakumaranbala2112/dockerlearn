@@ -1,0 +1,159 @@
+export const sections = [
+  { id: 'learning-objectives', label: 'Learning Objectives' },
+  { id: 'internal-vs-published-ports', label: 'Internal Container Ports vs Host Published Ports' },
+  { id: 'api-to-db-path', label: 'Tracing API Container to DB Container' },
+  { id: 'multi-network-segmentation', label: 'Multi-Network Tier Segmentation' },
+  { id: 'reaching-host-services', label: 'Reaching Host Services (host.docker.internal)' },
+  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'knowledge-check', label: 'Knowledge Check' },
+];
+
+<LearningObjectives
+  objectives={[
+    'Trace the full L2/L3 packet path when an API container connects to a database container on a shared bridge.',
+    'Explain why container-to-container traffic uses internal container ports rather than host-mapped -p ports.',
+    'Design multi-tier isolation by attaching an API container to both frontend-net and backend-net.',
+  ]}
+/>
+
+<ConceptExplanation
+  id="internal-vs-published-ports"
+  title="Container-to-Container Traffic Never Uses Host -p Ports"
+  kind="mental-model"
+>
+  <p>
+    A frequent beginner mistake is exposing Postgres on <code>-p 54320:5432</code> and telling
+    the API container to connect to <code>db:54320</code>. That fails! Port <code>54320</code> only
+    exists on the <strong>host</strong> via DNAT.
+  </p>
+  <p>
+    When two containers share a user-defined bridge network, packets travel directly across the
+    Linux bridge from container A&apos;s IP to container B&apos;s IP—never touching host published
+    ports or <code>localhost</code>. Therefore, the API container must connect to the database&apos;s{' '}
+    <strong>internal listening port</strong> (<code>db:5432</code>), even if the database is not
+    published with <code>-p</code> at all!
+  </p>
+</ConceptExplanation>
+
+<div id="api-to-db-path" className="scroll-mt-20">
+  <InteractiveDiagram
+    title="Packet Path: API Container -> Database Container"
+    filename="container-to-container.diagram"
+    nodes={[
+      {
+        id: 'dns-lookup',
+        label: '1. DNS Query to 127.0.0.11',
+        sublabel: 'db -> 172.20.0.3',
+        role: 'API app parses postgres://db:5432 and resolves hostname `db` via Docker’s embedded resolver.',
+      },
+      {
+        id: 'api-eth0',
+        label: '2. API Container eth0 (172.20.0.2)',
+        sublabel: 'Same /16 subnet -> direct L2 ARP',
+        role: 'Because 172.20.0.3 is on the same 172.20.0.0/16 subnet, the API kernel sends frames straight out eth0 without routing through a default gateway.',
+      },
+      {
+        id: 'bridge-switch',
+        label: '3. Host Bridge (br-app-net)',
+        sublabel: 'L2 MAC forwarding between veth pairs',
+        role: 'The Linux kernel bridge switches Ethernet frames from API’s host-side veth directly to DB’s host-side veth.',
+      },
+      {
+        id: 'db-eth0',
+        label: '4. DB Container eth0 (172.20.0.3:5432)',
+        sublabel: 'PostgreSQL accepts TCP connection',
+        role: 'PostgreSQL receives the packet on its internal port 5432—zero host -p port publishing required.',
+      },
+    ]}
+  />
+</div>
+
+<div id="multi-network-segmentation" className="scroll-mt-20">
+  <StepByStep
+    title="Securing Three-Tier Apps with Multi-Network Attachment"
+    steps={[
+      {
+        title: '1. Create Separate Frontend and Backend Networks',
+        description:
+          'Put the reverse proxy and API on public-net, and put the API and Database on an --internal private-net.',
+        code: `docker network create public-net
+docker network create --internal private-net`,
+      },
+      {
+        title: '2. Place Nginx on public-net Only, and Postgres on private-net Only',
+        description:
+          'Even if Nginx is compromised, Docker’s bridge isolation prevents it from opening any TCP socket to Postgres.',
+        code: `docker run -d --name proxy --network public-net -p 80:80 nginx:1.27-alpine
+docker run -d --name db --network private-net -e POSTGRES_PASSWORD=secret postgres:16-alpine`,
+      },
+      {
+        title: '3. Bridge Both Networks Inside the API Container',
+        description:
+          'Attach api to public-net at launch, then connect it to private-net. The API receives two interfaces (eth0 + eth1) and acts as the sole controlled hop.',
+        code: `docker run -d --name api --network public-net my-api
+docker network connect private-net api`,
+      },
+    ]}
+  />
+</div>
+
+<ConceptExplanation
+  id="reaching-host-services"
+  title="What If a Container Needs to Reach a Service Running Directly on the Host?"
+  kind="platform"
+>
+  <p>
+    During local development, you might run an API in Docker while running a local Postgres or
+    mock server directly on your laptop outside Docker. Docker Desktop (macOS and Windows) provides
+    the special DNS name <code>host.docker.internal</code> so containers can reach host-bound
+    services cleanly.
+  </p>
+  <p>
+    On native Linux, <code>host.docker.internal</code> is not added automatically unless you pass{' '}
+    <code>--add-host=host.docker.internal:host-gateway</code> to <code>docker run</code> (or
+    configure <code>extra_hosts</code> in Compose). Note that the host service must listen on the
+    bridge gateway or <code>0.0.0.0</code> rather than strictly <code>127.0.0.1</code> on Linux.
+  </p>
+</ConceptExplanation>
+
+<TerminalBlock
+  title="Using host-gateway on Linux to Reach a Host Service"
+  command="docker run --rm --add-host=host.docker.internal:host-gateway alpine getent hosts host.docker.internal"
+  output={`172.17.0.1      host.docker.internal`}
+/>
+
+<KeyTakeaways
+  items={[
+    'Containers on the same user-defined bridge communicate directly over internal ports (e.g., db:5432), bypassing host -p mappings.',
+    'Omit -p on internal databases and caches so only containers on their bridge can connect.',
+    'Attach gateway/API containers to multiple networks to isolate proxies from backend databases.',
+    'Use host.docker.internal (with --add-host=host.docker.internal:host-gateway on Linux) when a container must talk to a non-containerized host service.',
+  ]}
+/>
+
+<KnowledgeCheck
+  questions={[
+    {
+      question: 'Your Postgres container runs with -p 127.0.0.1:5433:5432 on app-net. What port should your API container (also on app-net) connect to at hostname postgres?',
+      options: [
+        '5433, because that is the published host port.',
+        '5432, because container-to-container traffic over app-net hits Postgres directly on its internal listening port.',
+        'Either 5432 or 5433 works over app-net.',
+      ],
+      correctIndex: 1,
+      explanation:
+        'Published port 5433 exists only on the host loopback via DNAT. Over the shared bridge network, containers communicate directly using the internal container port (5432).',
+    },
+    {
+      question: 'In a three-tier setup (proxy -> api -> db), how do you prevent a compromised proxy container from connecting directly to the db container?',
+      options: [
+        'Put proxy on public-net, db on an --internal private-net, and attach only the api container to both networks.',
+        'Put all three on the default docker0 bridge.',
+        'Use --network host on all three containers.',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Separating networks ensures proxy and db have no shared Layer-2 bridge or routing path; only api sits in both networks.',
+    },
+  ]}
+/>
