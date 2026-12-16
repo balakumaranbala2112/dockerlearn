@@ -24,7 +24,7 @@ export const chapter05Specs: FlowDiagramDefinition[] = [
     summary: 'Compares standard isolated bridge networking with `--network host` sharing the host network namespace directly.',
     nodes: [
       { id: 'br-c', lane: 'left', label: 'Bridge Container', sublabel: 'Own NET NS + veth + DNAT', category: 'network', description: 'Requires `-p` port mapping; isolated from host ports.' },
-      { id: 'host-c', lane: 'right', label: 'Host-Mode Container', sublabel: '--network host (Linux)', category: 'os', description: 'Shares host eth0 and localhost directly—no NAT overhead, but port conflicts apply.', cliCommand: 'docker run --network host nginx' },
+      { id: 'host-c', lane: 'right', label: 'Host-Mode Container', sublabel: '--network host (Linux)', category: 'os', description: 'Shares host eth0 and localhost directly with no NAT overhead, but port conflicts apply.', cliCommand: 'docker run --network host nginx' },
     ],
     edges: [],
   }),

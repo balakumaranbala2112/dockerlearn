@@ -148,7 +148,7 @@ export function SearchDialog({ open, onOpenChange }: SearchDialogProps) {
           id: lesson.id,
           kind: 'lesson' as const,
           title: lesson.title,
-          subtitle: `Ch ${lesson.chapterNumber} · ${lesson.chapterTitle} — ${lesson.summary}`,
+          subtitle: `Ch ${lesson.chapterNumber} · ${lesson.chapterTitle}: ${lesson.summary}`,
           to: getLessonUrl(lesson.chapterSlug, lesson.slug),
           score: 0,
           lessonMeta: {
@@ -183,14 +183,20 @@ export function SearchDialog({ open, onOpenChange }: SearchDialogProps) {
     for (const cmd of DOCKER_COMMANDS) {
       let score = 0;
       if (cmd.command.toLowerCase().includes(q)) score += 70;
-      if (cmd.example.toLowerCase().includes(q) || cmd.explanation.toLowerCase().includes(q)) score += 35;
+      if (
+        cmd.example.toLowerCase().includes(q) ||
+        cmd.explanation.toLowerCase().includes(q) ||
+        cmd.flags.some((f) => f.flag.toLowerCase().includes(q) || f.explanation.toLowerCase().includes(q))
+      ) {
+        score += 35;
+      }
       if (score > 0) {
         scored.push({
-          id: `cmd-${cmd.command}`,
+          id: `cmd-${cmd.id}`,
           kind: 'command',
           title: cmd.command,
           subtitle: `${cmd.category} · ${cmd.explanation}`,
-          to: '/commands',
+          to: `/commands?id=${encodeURIComponent(cmd.id)}`,
           score,
         });
       }
@@ -232,7 +238,7 @@ export function SearchDialog({ open, onOpenChange }: SearchDialogProps) {
           id: lesson.id,
           kind: 'lesson',
           title: lesson.title,
-          subtitle: `Ch ${lesson.chapterNumber} · ${lesson.chapterTitle} — ${snippet ?? lesson.summary}`,
+          subtitle: `Ch ${lesson.chapterNumber} · ${lesson.chapterTitle}: ${snippet ?? lesson.summary}`,
           to: getLessonUrl(lesson.chapterSlug, lesson.slug),
           score,
           lessonMeta: {
@@ -282,10 +288,10 @@ export function SearchDialog({ open, onOpenChange }: SearchDialogProps) {
         <Dialog.Content
           onKeyDown={handleKeyDown}
           aria-describedby={undefined}
-          className="fixed left-1/2 top-[11%] z-50 w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-xl"
+          className="fixed left-1/2 top-[11%] z-50 w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 overflow-hidden rounded-2xl bg-popover text-popover-foreground shadow-2xl"
         >
           <Dialog.Title className="sr-only">Search DockerLearn</Dialog.Title>
-          <div className="flex items-center border-b border-border px-3.5">
+          <div className="flex items-center bg-surface/65 px-3.5">
             <Search className="mr-2.5 h-4 w-4 shrink-0 text-muted-foreground" />
             <input
               autoFocus
@@ -298,7 +304,7 @@ export function SearchDialog({ open, onOpenChange }: SearchDialogProps) {
               <button
                 type="button"
                 aria-label="Close search"
-                className="rounded p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer"
+                className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -381,7 +387,7 @@ export function SearchDialog({ open, onOpenChange }: SearchDialogProps) {
             )}
           </div>
 
-          <div className="flex items-center justify-between border-t border-border bg-surface px-3.5 py-2.5 text-xs text-muted-foreground">
+          <div className="flex items-center justify-between bg-surface px-3.5 py-2.5 text-xs text-muted-foreground">
             <div className="flex items-center gap-3">
               <span>
                 <kbd className="rounded border border-border bg-background px-1.5 py-0.5 font-mono text-xs">

@@ -12,7 +12,7 @@ export const sections = [
 <StoryHook id="the-problem" title="Everything Went Dark: Uncapped Container Logs Filled the Server Disk">
   <p>
     An API starts logging verbose request traces into <code>/var/log/api.log</code> inside the
-    container—or writes endlessly to <code>stdout</code> while Docker&apos;s default{' '}
+    container, or writes endlessly to <code>stdout</code> while Docker&apos;s default{' '}
     <code>json-file</code> driver runs with no size limit. Weeks later, the host root partition hits
     100%, PostgreSQL refuses writes, and even <code>ssh</code> struggles to create temp files.
   </p>
@@ -25,7 +25,7 @@ export const sections = [
 
 <AnalogyCard
   id="analogy"
-  title="Stream Telemetry Out—Never Hoard Paper Inside the Car"
+  title="Stream Telemetry Out; Never Hoard Paper Inside the Car"
   metaphor="stdout = live radio stream · Docker Engine = recording tape with auto-overwrite"
 >
   <p>
@@ -35,7 +35,7 @@ export const sections = [
   </p>
   <p>
     Sending JSON logs to <code>stdout</code> broadcasts cleanly out the window so Docker&apos;s host
-    driver rotates old recordings automatically—and Prometheus tracks engine temperature over weeks.
+    driver rotates old recordings automatically, and Prometheus tracks engine temperature over weeks.
   </p>
 </AnalogyCard>
 
@@ -148,7 +148,7 @@ scrape_configs:
     If you use a remote log driver such as <code>fluentd</code> or <code>awslogs</code> and the
     collector goes offline, Docker&apos;s default <code>mode=blocking</code> will{' '}
     <strong>freeze your app</strong> once the stdout pipe fills! Configure{' '}
-    <code>mode: non-blocking</code> and <code>max-buffer-size: 4m</code>—or log locally to{' '}
+    <code>mode: non-blocking</code> and <code>max-buffer-size: 4m</code>, or log locally to{' '}
     <code>json-file</code> and let an independent agent ship files asynchronously.
   </p>
 </WarningCallout>
@@ -159,9 +159,56 @@ scrape_configs:
     <code>container_spec_memory_limit_bytes</code> so leaks surface hours before the{' '}
     <GlossaryTerm term="oom-killer">OOM Killer</GlossaryTerm> kills your process. Note also that
     on macOS/Windows Docker Desktop, cAdvisor reads stats from the Desktop Linux VM rather than
-    your laptop OS—always benchmark monitoring thresholds on real Linux staging servers.
+    your laptop OS, so always benchmark monitoring thresholds on real Linux staging servers.
   </p>
 </GoDeeper>
+
+
+<StackExamples
+  title="Configuring Bounded Log Rotation Across Workloads"
+  node={{
+    filename: 'compose.yaml (Node JSON Log Limits)',
+    language: 'yaml',
+    note: 'Prevents verbose Node console logs from filling root EBS disks on EC2.',
+    code: `services:
+  api:
+    image: myorg/node-api:1.0
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"`,
+  }}
+  python={{
+    filename: 'compose.yaml (Python Log Limits)',
+    language: 'yaml',
+    note: 'Pair bounded json-file rotation with PYTHONUNBUFFERED=1.',
+    code: `services:
+  api:
+    image: myorg/py-api:1.0
+    environment:
+      PYTHONUNBUFFERED: "1"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"`,
+  }}
+  go={{
+    filename: 'compose.yaml (Go Non-Blocking Logs)',
+    language: 'yaml',
+    note: 'mode: non-blocking protects high-throughput Go handlers if log readers stall.',
+    code: `services:
+  api:
+    image: myorg/go-api:1.0
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+        mode: non-blocking`,
+  }}
+/>
 
 <RecapCard
   items={[

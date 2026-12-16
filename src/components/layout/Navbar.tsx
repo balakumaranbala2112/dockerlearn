@@ -1,140 +1,352 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Menu, Search, X, CheckCircle2, Flame, Sparkles } from 'lucide-react';
-import { PRIMARY_NAV_LINKS } from '@/data/navigation/navLinks';
-import { TOTAL_LESSONS } from '@/data/curriculum/chapters';
-import { useLearningStore, type PreferredStack } from '@/stores/useLearningStore';
+import { ChevronDown, Menu, Search, Star, X } from 'lucide-react';
+import { CHAPTERS, TOTAL_LESSONS, getLessonUrl } from '@/data/curriculum/chapters';
+import { useLearningStore } from '@/stores/useLearningStore';
 import { ThemeToggle } from './ThemeToggle';
 import { SearchDialog } from '@/components/navigation/SearchDialog';
 import { useKeyboardShortcut } from '@/hooks/useKeyboardShortcut';
+import { SITE_CONFIG, getGitHubRepoUrl, isGitHubConfigured } from '@/config/site';
 import { cn } from '@/lib/utils';
+
+const STAR_CACHE_KEY = 'dockerlearn-github-stars-v1';
+const STAR_CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
+
+function formatStarCount(count: number): string {
+  if (count >= 1000) {
+    return `${(count / 1000).toFixed(count >= 10000 ? 0 : 1)}k`;
+  }
+  return String(count);
+}
 
 export function Navbar() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [chaptersOpen, setChaptersOpen] = useState(false);
+  const [progressOpen, setProgressOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const [starCount, setStarCount] = useState<number | null>(null);
+
   const location = useLocation();
-  const completedCount = useLearningStore((s) => s.completedLessonIds.length);
-  const xp = useLearningStore((s) => s.xp);
-  const streakDays = useLearningStore((s) => s.streakDays);
-  const preferredStack = useLearningStore((s) => s.preferredStack);
-  const setPreferredStack = useLearningStore((s) => s.setPreferredStack);
+  const chaptersRef = useRef<HTMLDivElement>(null);
+  const progressRef = useRef<HTMLDivElement>(null);
+
+  const completedLessonIds = useLearningStore((s) => s.completedLessonIds);
+  const completedCount = completedLessonIds.length;
   const percent = Math.round((completedCount / TOTAL_LESSONS) * 100);
 
   useKeyboardShortcut('k', () => setSearchOpen((prev) => !prev));
 
+  // Track scroll for borderless background tone shift
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 12);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  // Close menus on route transition
+  useEffect(() => {
+    setChaptersOpen(false);
+    setProgressOpen(false);
+    setMobileMenuOpen(false);
+  }, [location.pathname]);
+
+  // Close popovers on outside click or Escape
+  useEffect(() => {
+    const onPointerDown = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (chaptersRef.current && !chaptersRef.current.contains(target)) {
+        setChaptersOpen(false);
+      }
+      if (progressRef.current && !progressRef.current.contains(target)) {
+        setProgressOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setChaptersOpen(false);
+        setProgressOpen(false);
+        setMobileMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, []);
+
+  // Fetch GitHub star count with 1-hour cache; degrade gracefully when placeholder or offline
+  useEffect(() => {
+    if (!isGitHubConfigured()) {
+      setStarCount(null);
+      return;
+    }
+
+    const cacheKey = `${STAR_CACHE_KEY}:${SITE_CONFIG.githubOwner}/${SITE_CONFIG.githubRepo}`;
+    try {
+      const raw = window.localStorage.getItem(cacheKey);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { count: number; ts: number };
+        if (typeof parsed.count === 'number' && Date.now() - parsed.ts < STAR_CACHE_TTL_MS) {
+          setStarCount(parsed.count);
+          return;
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+
+    const controller = new AbortController();
+    fetch(
+      `https://api.github.com/repos/${encodeURIComponent(SITE_CONFIG.githubOwner)}/${encodeURIComponent(SITE_CONFIG.githubRepo)}`,
+      { signal: controller.signal }
+    )
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data && typeof data.stargazers_count === 'number') {
+          setStarCount(data.stargazers_count);
+          try {
+            window.localStorage.setItem(
+              cacheKey,
+              JSON.stringify({ count: data.stargazers_count, ts: Date.now() })
+            );
+          } catch {
+            // ignore storage errors
+          }
+        }
+      })
+      .catch(() => {
+        // Degrade gracefully when offline or rate-limited
+      });
+
+    return () => controller.abort();
+  }, []);
+
+  const repoUrl = getGitHubRepoUrl();
+  const githubConfigured = isGitHubConfigured();
+
   return (
     <>
-      <header className="sticky top-0 z-40 h-14 w-full border-b border-border bg-background/95 backdrop-blur-sm print:hidden">
-        <div className="mx-auto flex h-full max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6">
-          <div className="flex items-center gap-6">
+      <header
+        className={cn(
+          'sticky top-0 z-40 h-14 w-full transition-colors duration-200 print:hidden',
+          scrolled
+            ? 'bg-surface/92 backdrop-blur-md shadow-[0_1px_16px_-6px_rgba(28,25,23,0.08)] dark:shadow-[0_1px_16px_-6px_rgba(0,0,0,0.4)]'
+            : 'bg-background/85 backdrop-blur-xs'
+        )}
+      >
+        <div className="mx-auto flex h-full max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+          {/* Left: Shipping Crate Logo + Chapters Menu */}
+          <div className="flex items-center gap-5">
             <Link
               to="/"
-              className="flex items-center gap-2.5 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md"
+              className="flex items-center gap-2.5 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md py-1"
             >
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-brand/30 bg-brand-subtle text-brand shadow-2xs">
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="h-4 w-4"
-                  aria-hidden="true"
-                >
-                  <rect x="3" y="10" width="5" height="4" rx="0.5" />
-                  <rect x="9.5" y="10" width="5" height="4" rx="0.5" />
-                  <rect x="16" y="10" width="5" height="4" rx="0.5" />
-                  <rect x="9.5" y="4.5" width="5" height="4" rx="0.5" />
-                  <path d="M2 16.5c1.5 2 4 3 10 3s8.5-1 10-3" />
-                </svg>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="font-display text-base font-bold tracking-tight">
-                  DockerLearn
-                </span>
-                <span className="hidden rounded-md border border-border bg-surface px-2 py-0.5 font-mono text-xs font-medium text-muted-foreground xl:inline-block">
-                  9 Ch · 74 Topics
-                </span>
-              </div>
+              <svg
+                viewBox="0 0 28 24"
+                fill="none"
+                aria-hidden="true"
+                className="h-6 w-7 shrink-0 text-brand"
+              >
+                <rect x="2" y="13" width="11" height="8" rx="1.5" fill="currentColor" opacity="0.22" stroke="currentColor" strokeWidth="1.6" />
+                <rect x="15" y="13" width="11" height="8" rx="1.5" fill="currentColor" opacity="0.22" stroke="currentColor" strokeWidth="1.6" />
+                <rect x="8.5" y="3" width="11" height="8" rx="1.5" fill="currentColor" opacity="0.88" stroke="currentColor" strokeWidth="1.6" />
+              </svg>
+              <span className="font-display text-lg font-bold tracking-tight">
+                {SITE_CONFIG.name}
+              </span>
             </Link>
 
-            <nav aria-label="Primary" className="hidden items-center gap-1 lg:flex">
-              {PRIMARY_NAV_LINKS.map((item) => {
-                const isActive = item.matchPrefix
-                  ? location.pathname.startsWith(item.matchPrefix)
-                  : location.pathname === item.to;
-                return (
-                  <Link
-                    key={item.to}
-                    to={item.to}
-                    className={cn(
-                      'rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
-                      isActive
-                        ? 'bg-accent text-foreground font-semibold'
-                        : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'
-                    )}
-                  >
-                    {item.label}
-                  </Link>
-                );
-              })}
-            </nav>
+            <div ref={chaptersRef} className="relative hidden lg:block">
+              <button
+                type="button"
+                aria-expanded={chaptersOpen}
+                aria-haspopup="true"
+                onClick={() => setChaptersOpen((prev) => !prev)}
+                className={cn(
+                  'inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium transition-colors cursor-pointer',
+                  chaptersOpen || location.pathname.startsWith('/docs')
+                    ? 'bg-surface text-foreground'
+                    : 'text-muted-foreground hover:bg-surface/80 hover:text-foreground'
+                )}
+              >
+                <span>Chapters</span>
+                <ChevronDown
+                  className={cn('h-3.5 w-3.5 transition-transform', chaptersOpen && 'rotate-180')}
+                />
+              </button>
+
+              {chaptersOpen && (
+                <div
+                  role="menu"
+                  aria-label="Curriculum chapters"
+                  className="absolute left-0 top-full mt-2 w-[32rem] rounded-2xl bg-popover p-4 shadow-xl ring-1 ring-foreground/8"
+                >
+                  <div className="mb-3 flex items-center justify-between px-2">
+                    <span className="font-mono text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      9 Chapters · {TOTAL_LESSONS} Visual Lessons
+                    </span>
+                    <Link
+                      to="/architecture"
+                      className="text-xs font-semibold text-brand hover:underline"
+                    >
+                      Architecture Lab
+                    </Link>
+                  </div>
+                  <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
+                    {CHAPTERS.map((ch) => (
+                      <Link
+                        key={ch.id}
+                        to={getLessonUrl(ch.slug, ch.lessons[0].slug)}
+                        className="flex items-start gap-2.5 rounded-xl px-2.5 py-2 transition-colors hover:bg-surface"
+                      >
+                        <span
+                          className="mt-1.5 h-2 w-2 shrink-0 rounded-full"
+                          style={{ backgroundColor: `var(--ch-${ch.number})` }}
+                        />
+                        <div className="min-w-0">
+                          <div className="font-mono text-xs text-muted-foreground">
+                            Chapter {ch.number}
+                          </div>
+                          <div className="truncate text-sm font-medium text-foreground">
+                            {ch.title}
+                          </div>
+                        </div>
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <div className="hidden items-center gap-1.5 rounded-md border border-border bg-surface px-2 py-1 text-xs md:flex">
-              <span className="text-muted-foreground hidden xl:inline">My Stack:</span>
-              <select
-                aria-label="Select preferred stack"
-                value={preferredStack}
-                onChange={(e) => setPreferredStack(e.target.value as PreferredStack)}
-                className="bg-transparent font-mono text-xs font-semibold text-foreground focus:outline-none cursor-pointer"
-              >
-                <option value="node" className="bg-background text-foreground">Node.js</option>
-                <option value="python" className="bg-background text-foreground">Python</option>
-                <option value="go" className="bg-background text-foreground">Go</option>
-              </select>
-            </div>
-
+          {/* Right: Search Pill, Tools, Commands, GitHub Star, Theme, Progress */}
+          <div className="flex items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
               aria-label="Search documentation"
-              className="flex h-11 sm:h-9 items-center gap-2 rounded-md border border-border bg-surface px-3 text-xs text-muted-foreground transition-colors hover:border-foreground/25 hover:text-foreground cursor-pointer sm:w-44 lg:w-48 justify-between whitespace-nowrap"
+              className="flex min-h-[44px] sm:min-h-[36px] items-center justify-between gap-2.5 rounded-full bg-surface px-3.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer sm:w-44 lg:w-52"
             >
               <span className="flex items-center gap-2 min-w-0">
                 <Search className="h-3.5 w-3.5 shrink-0" />
-                <span className="hidden sm:inline truncate">Search docs...</span>
+                <span className="hidden sm:inline truncate">Search...</span>
               </span>
-              <kbd className="hidden rounded border border-border bg-background px-1.5 py-0.5 font-mono text-xs font-medium text-muted-foreground sm:inline-block">
+              <kbd className="hidden rounded bg-background/80 px-1.5 py-0.5 font-mono text-xs font-medium text-muted-foreground sm:inline-block">
                 ⌘K
               </kbd>
             </button>
 
-            <Link
-              to="/progress"
-              title="View learning progress, XP & streak"
-              className="hidden items-center gap-2 rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-accent sm:flex"
+            <nav aria-label="Secondary" className="hidden items-center gap-1 lg:flex">
+              <Link
+                to="/tools"
+                className={cn(
+                  'rounded-lg px-3 py-1.5 text-sm font-medium transition-colors',
+                  location.pathname.startsWith('/tools')
+                    ? 'bg-surface text-foreground font-semibold'
+                    : 'text-muted-foreground hover:bg-surface/80 hover:text-foreground'
+                )}
+              >
+                Playground
+              </Link>
+              <Link
+                to="/commands"
+                className={cn(
+                  'rounded-lg px-3 py-1.5 text-sm font-medium transition-colors',
+                  location.pathname.startsWith('/commands')
+                    ? 'bg-surface text-foreground font-semibold'
+                    : 'text-muted-foreground hover:bg-surface/80 hover:text-foreground'
+                )}
+              >
+                Commands
+              </Link>
+              <Link
+                to="/projects"
+                className={cn(
+                  'rounded-lg px-3 py-1.5 text-sm font-medium transition-colors',
+                  location.pathname.startsWith('/projects')
+                    ? 'bg-surface text-foreground font-semibold'
+                    : 'text-muted-foreground hover:bg-surface/80 hover:text-foreground'
+                )}
+              >
+                Projects
+              </Link>
+            </nav>
+
+            {/* GitHub Star Button */}
+            <a
+              href={githubConfigured ? repoUrl : '#github-config'}
+              target={githubConfigured ? '_blank' : undefined}
+              rel={githubConfigured ? 'noreferrer' : undefined}
+              title={
+                githubConfigured
+                  ? `Star ${SITE_CONFIG.githubOwner}/${SITE_CONFIG.githubRepo} on GitHub`
+                  : 'Configure <OWNER>/<REPO> in src/config/site.ts'
+              }
+              className="hidden h-9 items-center gap-1.5 rounded-full bg-surface px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent md:inline-flex"
             >
-              {streakDays > 0 ? (
-                <span className="inline-flex items-center gap-1 text-warning font-mono">
-                  <Flame className="h-3.5 w-3.5" />
-                  {streakDays}d
-                </span>
-              ) : (
-                <CheckCircle2 className="h-3.5 w-3.5 text-brand" />
-              )}
-              {xp > 0 && (
-                <span className="hidden items-center gap-1 text-brand font-mono md:inline-flex">
-                  <Sparkles className="h-3 w-3" />
-                  {xp} XP
+              <Star className="h-3.5 w-3.5 text-brand" />
+              <span>Star</span>
+              {starCount !== null && (
+                <span className="rounded-full bg-background/80 px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
+                  {formatStarCount(starCount)}
                 </span>
               )}
-              <span className="font-mono text-muted-foreground">
-                {completedCount}/{TOTAL_LESSONS} ({percent}%)
-              </span>
-            </Link>
+            </a>
+
+            {/* Progress Menu */}
+            <div ref={progressRef} className="relative hidden sm:block">
+              <button
+                type="button"
+                aria-expanded={progressOpen}
+                aria-haspopup="true"
+                onClick={() => setProgressOpen((prev) => !prev)}
+                className={cn(
+                  'inline-flex h-9 items-center gap-2 rounded-full bg-surface px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent cursor-pointer',
+                  location.pathname.startsWith('/progress') && 'ring-1 ring-brand/40'
+                )}
+              >
+                <span className="h-2 w-2 rounded-full bg-brand" />
+                <span className="font-mono">{percent}%</span>
+              </button>
+
+              {progressOpen && (
+                <div
+                  role="menu"
+                  aria-label="Learning progress"
+                  className="absolute right-0 top-full mt-2 w-72 rounded-2xl bg-popover p-4 shadow-xl ring-1 ring-foreground/8"
+                >
+                  <div className="space-y-3">
+                    <div className="flex items-baseline justify-between">
+                      <span className="font-display text-sm font-bold text-foreground">
+                        My progress
+                      </span>
+                      <span className="font-mono text-xs text-muted-foreground">
+                        {completedCount} / {TOTAL_LESSONS} lessons
+                      </span>
+                    </div>
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-surface">
+                      <div
+                        className="h-full rounded-full bg-brand transition-all duration-300"
+                        style={{ width: `${percent}%` }}
+                      />
+                    </div>
+                    <p className="text-xs leading-relaxed text-muted-foreground">
+                      All chapters are open without an account. Progress is saved in this browser.
+                    </p>
+                    <Link
+                      to="/progress"
+                      className="flex h-9 w-full items-center justify-center rounded-lg bg-brand text-xs font-semibold text-brand-foreground transition-opacity hover:opacity-90"
+                    >
+                      Open My progress
+                    </Link>
+                  </div>
+                </div>
+              )}
+            </div>
 
             <ThemeToggle />
 
@@ -142,54 +354,95 @@ export function Navbar() {
               type="button"
               onClick={() => setMobileMenuOpen((prev) => !prev)}
               aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
-              className="flex h-11 w-11 items-center justify-center rounded-md border border-border text-muted-foreground hover:bg-accent hover:text-foreground lg:hidden cursor-pointer"
+              aria-expanded={mobileMenuOpen}
+              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-foreground hover:bg-surface lg:hidden cursor-pointer"
             >
-              {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+              {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </button>
           </div>
         </div>
 
+        {/* Clean Mobile Drawer (44px tap targets, borderless warm surface) */}
         {mobileMenuOpen && (
-          <div className="border-b border-border bg-background px-4 py-3 shadow-md lg:hidden">
+          <div className="max-h-[calc(100vh-3.5rem)] overflow-y-auto bg-surface px-4 py-5 shadow-lg lg:hidden">
             <nav aria-label="Mobile Primary" className="flex flex-col space-y-1">
-              {PRIMARY_NAV_LINKS.map((item) => {
-                const isActive = item.matchPrefix
-                  ? location.pathname.startsWith(item.matchPrefix)
-                  : location.pathname === item.to;
-                return (
-                  <Link
-                    key={item.to}
-                    to={item.to}
-                    onClick={() => setMobileMenuOpen(false)}
-                    className={cn(
-                      'rounded-md px-3 py-2 text-sm font-medium transition-colors',
-                      isActive
-                        ? 'bg-accent text-foreground font-semibold'
-                        : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'
-                    )}
-                  >
-                    {item.label}
-                  </Link>
-                );
-              })}
+              <Link
+                to="/docs"
+                className="flex min-h-[44px] items-center justify-between rounded-xl px-3.5 text-sm font-medium text-foreground hover:bg-accent"
+              >
+                <span>Documentation (9 Chapters)</span>
+                <span className="font-mono text-xs text-muted-foreground">{TOTAL_LESSONS} lessons</span>
+              </Link>
+              <Link
+                to="/tools"
+                className="flex min-h-[44px] items-center rounded-xl px-3.5 text-sm font-medium text-foreground hover:bg-accent"
+              >
+                Playground &amp; Visualizers
+              </Link>
+              <Link
+                to="/commands"
+                className="flex min-h-[44px] items-center rounded-xl px-3.5 text-sm font-medium text-foreground hover:bg-accent"
+              >
+                Command Reference
+              </Link>
+              <Link
+                to="/projects"
+                className="flex min-h-[44px] items-center rounded-xl px-3.5 text-sm font-medium text-foreground hover:bg-accent"
+              >
+                Practical Projects
+              </Link>
+              <Link
+                to="/architecture"
+                className="flex min-h-[44px] items-center rounded-xl px-3.5 text-sm font-medium text-foreground hover:bg-accent"
+              >
+                Visual Architecture Lab
+              </Link>
+              <Link
+                to="/progress"
+                className="flex min-h-[44px] items-center justify-between rounded-xl px-3.5 text-sm font-medium text-foreground hover:bg-accent"
+              >
+                <span>My progress</span>
+                <span className="font-mono text-xs text-brand">
+                  {completedCount}/{TOTAL_LESSONS} ({percent}%)
+                </span>
+              </Link>
+              <a
+                href={githubConfigured ? repoUrl : '#github-config'}
+                target={githubConfigured ? '_blank' : undefined}
+                rel={githubConfigured ? 'noreferrer' : undefined}
+                className="flex min-h-[44px] items-center justify-between rounded-xl px-3.5 text-sm font-medium text-foreground hover:bg-accent"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Star className="h-4 w-4 text-brand" />
+                  <span>Star on GitHub</span>
+                </span>
+                {starCount !== null && (
+                  <span className="font-mono text-xs text-muted-foreground">
+                    {formatStarCount(starCount)}
+                  </span>
+                )}
+              </a>
             </nav>
-            <div className="mt-3 flex items-center justify-between border-t border-border pt-3 text-xs">
-              <span className="font-medium text-muted-foreground">My Stack</span>
-              <div className="flex gap-1">
-                {(['node', 'python', 'go'] as const).map((st) => (
-                  <button
-                    key={st}
-                    type="button"
-                    onClick={() => setPreferredStack(st)}
-                    className={cn(
-                      'rounded px-2.5 py-1 font-mono text-xs capitalize cursor-pointer',
-                      preferredStack === st
-                        ? 'bg-brand text-brand-foreground font-semibold'
-                        : 'border border-border bg-surface text-muted-foreground'
-                    )}
+
+            <div className="mt-5 space-y-1.5 rounded-2xl bg-background/70 p-3">
+              <div className="px-2 font-mono text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Jump to Chapter
+              </div>
+              <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
+                {CHAPTERS.map((ch) => (
+                  <Link
+                    key={ch.id}
+                    to={getLessonUrl(ch.slug, ch.lessons[0].slug)}
+                    className="flex min-h-[44px] items-center gap-2.5 rounded-lg px-2.5 text-sm text-foreground hover:bg-surface"
                   >
-                    {st === 'node' ? 'Node.js' : st === 'python' ? 'Python' : 'Go'}
-                  </button>
+                    <span
+                      className="h-2 w-2 shrink-0 rounded-full"
+                      style={{ backgroundColor: `var(--ch-${ch.number})` }}
+                    />
+                    <span className="truncate">
+                      {ch.number}. {ch.title}
+                    </span>
+                  </Link>
                 ))}
               </div>
             </div>

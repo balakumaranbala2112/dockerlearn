@@ -21,7 +21,7 @@ export const sections = [
   <p>
     With <code>--restart always</code>, even if you deliberately lock the door and turn the sign to{' '}
     <em>Closed</em> (<code>docker stop</code>), the watchman unlocks the shop again after any power
-    reboot! With <code>--restart unless-stopped</code>, crashes and reboots recover automatically—yet
+    reboot! With <code>--restart unless-stopped</code>, crashes and reboots recover automatically, yet
     your manual <code>docker stop</code> stays respected.
   </p>
 </AnalogyCard>
@@ -35,7 +35,7 @@ export const sections = [
       ['no (default)', 'No', 'No', 'Stays stopped'],
       ['on-failure[:max]', 'No', 'Yes (up to max tries)', 'Only restarts if it had not stopped cleanly'],
       ['always', 'Yes', 'Yes (forever)', 'Starts back up anyway!'],
-      ['unless-stopped', 'Yes', 'Yes (forever)', 'Stays stopped — honors your docker stop'],
+      ['unless-stopped', 'Yes', 'Yes (forever)', 'Stays stopped (honors your docker stop)'],
     ]}
   />
 </div>
@@ -73,7 +73,7 @@ export const sections = [
 <WarningCallout title="Restart Policies Only Watch If PID 1 Exits">
   Docker only triggers a restart when your main process exits. If an app deadlocks and hangs while
   staying alive returning HTTP 500 errors, <code>--restart unless-stopped</code> alone will{' '}
-  <strong>not</strong> restart it—pair services with a <code>HEALTHCHECK</code> or orchestrator
+  <strong>not</strong> restart it: pair services with a <code>HEALTHCHECK</code> or orchestrator
   liveness probe in production.
 </WarningCallout>
 
@@ -106,6 +106,30 @@ Policy=unless-stopped Restarts=2`}
     dies.
   </p>
 </GoDeeper>
+
+
+<StackExamples
+  title="Restart Policies & Startup Health Resilience"
+  node={{
+    filename: 'Auto-Recovering Node API',
+    language: 'bash',
+    note: 'unless-stopped restarts crashed Node containers automatically across host reboots.',
+    code: `docker run -d --name api --restart unless-stopped -p 3000:3000 myorg/node-api:1.0`,
+  }}
+  python={{
+    filename: 'Bounded Failure Restarts for Python Job',
+    language: 'bash',
+    note: 'on-failure:5 prevents infinite crash loops when config or credentials are broken.',
+    code: `docker run -d --name worker --restart on-failure:5 myorg/py-worker:1.0`,
+  }}
+  go={{
+    filename: 'Always-On Go Gateway',
+    language: 'bash',
+    note: 'Monitor RestartCount with docker inspect when troubleshooting crash loops.',
+    code: `docker run -d --name gateway --restart unless-stopped -p 8080:8080 myorg/go-gateway:1.0
+docker inspect --format='{{.RestartCount}}' gateway`,
+  }}
+/>
 
 <RecapCard
   items={[

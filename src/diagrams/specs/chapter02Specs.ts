@@ -63,7 +63,7 @@ export const chapter02Specs: FlowDiagramDefinition[] = [
     layout: 'split-compare',
     summary: 'Shows how one immutable image blueprint powers multiple independent running containers.',
     nodes: [
-      { id: 'img', lane: 'left', label: 'nginx:alpine Image', sublabel: 'Immutable Read-Only Layers', category: 'registry', description: 'Static blueprint stored once on disk—never modified by running containers.' },
+      { id: 'img', lane: 'left', label: 'nginx:alpine Image', sublabel: 'Immutable Read-Only Layers', category: 'registry', description: 'Static blueprint stored once on disk and never modified by running containers.' },
       { id: 'img-cfg', lane: 'left', label: 'Default Config (CMD, EXPOSE)', category: 'daemon', description: 'Template settings inherited at container creation.' },
       { id: 'c1', lane: 'right', label: 'Container web-1', sublabel: 'Own PID 1 + RW Upperdir', category: 'app', description: 'Isolated process with its own writable layer and IP.', cliCommand: 'docker run -d --name web-1 nginx:alpine' },
       { id: 'c2', lane: 'right', label: 'Container web-2', sublabel: 'Own PID 1 + RW Upperdir', category: 'app', description: 'Shares the exact same base image layers safely.', cliCommand: 'docker run -d --name web-2 nginx:alpine' },

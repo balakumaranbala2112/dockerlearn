@@ -12,7 +12,7 @@ export const sections = [
 
 <StoryHook id="the-problem" title="Story: Replacing a Database Container Without Losing a Single Record">
   <p>
-    How do you upgrade MongoDB—or tweak its environment settings—without risking customer data? You
+    How do you upgrade MongoDB (or tweak its environment settings) without risking customer data? You
     keep your database software (the disposable container) completely separate from its data folder
     (two named <GlossaryTerm term="volume">volumes</GlossaryTerm>).
   </p>
@@ -116,7 +116,7 @@ export const sections = [
 <div id="upgrade-safety" className="scroll-mt-20">
   <WarningCallout title="Always Use docker stop (Not rm -f or -v) on Databases">
     Shut down MongoDB cleanly with <code>docker stop</code> so WiredTiger flushes dirty pages to
-    disk cleanly. Never run <code>docker rm -v</code> on stateful databases—keep volume deletion
+    disk cleanly. Never run <code>docker rm -v</code> on stateful databases; keep volume deletion
     explicit via <code>docker volume rm</code>.
   </WarningCallout>
 </div>
@@ -133,6 +133,49 @@ export const sections = [
     current major version cleanly and test backups first!
   </p>
 </GoDeeper>
+
+
+<StackExamples
+  title="Connecting Your App Stack to Persistent MongoDB"
+  node={{
+    filename: 'compose.yaml (Node + MongoDB)',
+    language: 'yaml',
+    note: 'Wait for mongod readiness and store /data/db in a named volume.',
+    code: `services:
+  api:
+    build: .
+    environment:
+      MONGO_URI: mongodb://appuser:secret@mongo:27017/shop?authSource=admin
+  mongo:
+    image: mongo:7
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: appuser
+      MONGO_INITDB_ROOT_PASSWORD: secret
+    volumes:
+      - mongo_data:/data/db
+volumes:
+  mongo_data:`,
+  }}
+  python={{
+    filename: 'db.py (PyMongo Client)',
+    language: 'python',
+    note: 'Target the mongo Compose service hostname instead of localhost.',
+    code: `import os
+from pymongo import MongoClient
+
+client = MongoClient(os.getenv("MONGO_URI", "mongodb://appuser:secret@mongo:27017/shop?authSource=admin"))`,
+  }}
+  go={{
+    filename: 'mongo.go (Go Mongo Driver)',
+    language: 'go',
+    note: 'Use mongo:27017 so Docker DNS routes cleanly across restarts.',
+    code: `uri := os.Getenv("MONGO_URI")
+if uri == "" {
+    uri = "mongodb://appuser:secret@mongo:27017/shop?authSource=admin"
+}
+client, err := mongo.Connect(ctx, options.Client().ApplyURI(uri))`,
+  }}
+/>
 
 <RecapCard
   items={[

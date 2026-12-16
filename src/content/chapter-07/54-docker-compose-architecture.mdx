@@ -1,6 +1,6 @@
 export const sections = [
   { id: 'analogy', label: 'Analogy: The Orchestra Conductor' },
-  { id: 'compose-v2-architecture', label: 'No Separate Daemon—Just a Smart CLI' },
+  { id: 'compose-v2-architecture', label: 'No Separate Daemon: Just a Smart CLI' },
   { id: 'compose-architecture-diagram', label: 'Compose Architecture Diagram' },
   { id: 'compose-blocks', label: 'Four Parts Inside Compose V2' },
   { id: 'project-namespace', label: 'How Compose Tracks Ownership' },
@@ -98,7 +98,7 @@ export const sections = [
   <p>
     Each time you run <code>docker compose up</code>, Compose hashes the resolved config for each
     service and compares it against <code>com.docker.compose.config-hash</code> on existing
-    containers—recreating only what changed. Unlike Kubernetes, Compose stops watching once the CLI
+    containers, recreating only what changed. Unlike Kubernetes, Compose stops watching once the CLI
     command finishes; crash restarts on a single host are handled locally by <code>dockerd</code>{' '}
     using each service&apos;s <code>restart:</code> policy.
   </p>
@@ -114,9 +114,33 @@ export const sections = [
   />
 </GoDeeper>
 
+
+<StackExamples
+  title="Inspecting Compose API Orchestration"
+  node={{
+    filename: 'Preview Merged Compose Spec (Node)',
+    language: 'bash',
+    note: 'docker compose config renders interpolated env vars and defaults before starting anything.',
+    code: `docker compose config
+docker compose up -d --build`,
+  }}
+  python={{
+    filename: 'Tail Service Logs From Compose CLI',
+    language: 'bash',
+    note: 'Compose V2 multiplexes stdout across api and worker services.',
+    code: `docker compose logs -f api worker`,
+  }}
+  go={{
+    filename: 'Rebuild & Replace Single Service',
+    language: 'bash',
+    note: 'Recreats only the modified Go API container while leaving db running.',
+    code: `docker compose up -d --no-deps --build api`,
+  }}
+/>
+
 <RecapCard
   items={[
-    'Docker Compose V2 is a client-side CLI plugin—there is no separate Compose server daemon.',
+    'Docker Compose V2 is a client-side CLI plugin; there is no separate Compose server daemon.',
     'Compose isolates stacks using project names (from folder name or -p) and attaches com.docker.compose.* labels.',
     'Config-hash labels enable smart diff updates; multi-node HA clusters require Kubernetes or Swarm.',
   ]}
@@ -127,10 +151,10 @@ export const sections = [
     {
       question: 'Does Docker Compose run its own container daemon separately from `dockerd`?',
       options: [
-        'No—Compose V2 is a client-side CLI plugin that turns `compose.yaml` into normal Docker Engine API calls over the Docker socket.',
-        'Yes—it runs a separate hypervisor on port 2376.',
-        'Yes—Compose bypasses Docker Engine completely.',
-        'Yes—it launches a dedicated Kubernetes control plane inside `/var/run/compose.sock`.',
+        'No: Compose V2 is a client-side CLI plugin that turns `compose.yaml` into normal Docker Engine API calls over the Docker socket.',
+        'Yes: it runs a separate hypervisor on port 2376.',
+        'Yes: Compose bypasses Docker Engine completely.',
+        'Yes: it launches a dedicated Kubernetes control plane inside `/var/run/compose.sock`.',
       ],
       correctIndex: 0,
       explanation:

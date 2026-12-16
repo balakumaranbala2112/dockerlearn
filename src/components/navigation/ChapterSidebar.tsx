@@ -57,20 +57,20 @@ export function ChapterSidebar({ currentLessonId, onNavigate }: ChapterSidebarPr
 
   return (
     <div className="flex h-full flex-col">
-      <div className="space-y-2.5 border-b border-border p-3.5">
+      <div className="space-y-2.5 bg-surface/55 p-3.5">
         <div className="relative">
-          <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
+          <Search className="pointer-events-none absolute left-2.5 top-3 h-4 w-4 text-muted-foreground" />
           <input
             type="text"
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
             placeholder="Filter 74 topics..."
             aria-label="Filter curriculum topics"
-            className="h-9 w-full rounded-md border border-border bg-background pl-8 pr-3 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+            className="min-h-[40px] w-full rounded-xl bg-background pl-8 pr-3 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
           />
         </div>
 
-        <div className="grid grid-cols-3 gap-1 rounded-md border border-border bg-background p-0.5 text-xs">
+        <div className="grid grid-cols-3 gap-1 rounded-xl bg-background p-1 text-xs">
           {(['all', 'bookmarked', 'completed'] as const).map((tab) => (
             <button
               key={tab}

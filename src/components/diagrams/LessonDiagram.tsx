@@ -1,14 +1,9 @@
 import { Link } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
-import { FlowDiagramCanvas } from './engine/FlowDiagramCanvas';
 import { getDiagramById } from '@/diagrams/registry';
-import { ContainerVsVmDiagram } from '@/diagrams/chapter-01/ContainerVsVmDiagram';
-import { ImageLayersDiagram } from '@/diagrams/chapter-03/ImageLayersDiagram';
-import { PortMappingDiagram } from '@/diagrams/custom/PortMappingDiagram';
-import { BridgeDnsDiagram } from '@/diagrams/custom/BridgeDnsDiagram';
-import { StorageMountsDiagram } from '@/diagrams/custom/StorageMountsDiagram';
-import { ComposeStartupDiagram } from '@/diagrams/custom/ComposeStartupDiagram';
-import { MultiStageBuildDiagram } from '@/diagrams/custom/MultiStageBuildDiagram';
+import { IllustratedSpecCanvas } from '@/components/illustrations/IllustratedSpecCanvas';
+import { CUSTOM_ILLUSTRATION_COMPONENTS } from '@/components/illustrations/diagrams';
+import { Diagram3DOrSvgSwitch } from '@/components/three/Diagram3DOrSvgSwitch';
 
 interface LessonDiagramProps {
   diagramId: string;
@@ -19,55 +14,51 @@ interface LessonDiagramProps {
 
 export function LessonDiagram({
   diagramId,
-  compact = true,
-  height = 460,
   showLabLink = true,
 }: LessonDiagramProps) {
   const diagram = getDiagramById(diagramId);
 
   if (!diagram) {
     return (
-      <div className="my-6 rounded-lg border border-border bg-surface p-4 text-xs text-muted-foreground">
+      <div className="my-8 rounded-2xl bg-surface p-4 text-xs text-muted-foreground">
         Diagram &ldquo;{diagramId}&rdquo; not found in registry.
       </div>
     );
   }
 
+  const CustomComponent = CUSTOM_ILLUSTRATION_COMPONENTS[diagram.id];
+
   return (
-    <div className="my-7 space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <figure className="my-10 space-y-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div>
-          <h3 className="font-display text-base font-bold text-foreground">{diagram.title}</h3>
-          <p className="text-xs text-muted-foreground">{diagram.summary}</p>
+          <h3 className="font-display text-lg font-bold text-foreground">{diagram.title}</h3>
+          <p className="mt-0.5 text-sm text-muted-foreground">{diagram.summary}</p>
         </div>
         {showLabLink && (
           <Link
             to={`/architecture?diagram=${diagram.id}`}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline"
+            className="inline-flex min-h-[36px] items-center gap-1.5 text-xs font-semibold text-brand hover:underline"
           >
-            Open in Architecture Lab
+            <span>Open in Architecture Lab</span>
             <ArrowRight className="h-3.5 w-3.5" />
           </Link>
         )}
       </div>
 
-      {diagram.kind === 'flow' ? (
-        <FlowDiagramCanvas definition={diagram} compact={compact} height={height} />
-      ) : diagram.id === 'container-vs-vm' ? (
-        <ContainerVsVmDiagram />
-      ) : diagram.id === 'docker-image-layers' ? (
-        <ImageLayersDiagram />
-      ) : diagram.id === 'port-mapping' ? (
-        <PortMappingDiagram />
-      ) : diagram.id === 'bridge-dns' ? (
-        <BridgeDnsDiagram />
-      ) : diagram.id === 'storage-mounts' ? (
-        <StorageMountsDiagram />
-      ) : diagram.id === 'compose-startup' ? (
-        <ComposeStartupDiagram />
-      ) : diagram.id === 'multi-stage-build' ? (
-        <MultiStageBuildDiagram />
-      ) : null}
-    </div>
+      {/* Frameless horizontal illustration surface expanding slightly on wide screens for readability */}
+      <div className="sm:-mx-4 lg:-mx-8">
+        <Diagram3DOrSvgSwitch
+          diagramId={diagram.id}
+          svgFallback={
+            CustomComponent ? (
+              <CustomComponent />
+            ) : diagram.kind === 'flow' ? (
+              <IllustratedSpecCanvas definition={diagram} />
+            ) : null
+          }
+        />
+      </div>
+    </figure>
   );
 }

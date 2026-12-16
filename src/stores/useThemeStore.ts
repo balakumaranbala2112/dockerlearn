@@ -24,7 +24,7 @@ function getInitialTheme(): ThemeMode {
   try {
     const stored = window.localStorage.getItem('dockerlearn-theme');
     if (stored === 'light' || stored === 'dark') return stored;
-    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    return 'light';
   } catch {
     return 'light';
   }

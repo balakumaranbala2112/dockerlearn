@@ -29,7 +29,7 @@ export const sections = [
   <ul>
     <li>
       <strong>Named Volumes (<GlossaryTerm term="volume" />):</strong> Your default choice for
-      databases, caches, and user uploads—managed by Docker, portable, and fast.
+      databases, caches, and user uploads: they are managed by Docker, portable, and fast.
     </li>
     <li>
       <strong>Bind Mounts (<GlossaryTerm term="bind-mount" />):</strong> Your local dev tool for live
@@ -96,10 +96,61 @@ docker run -d \\
   <WarningCallout title="Use Named Volumes (Never Bind Mounts) for Databases on Mac & Windows">
     Pointing Postgres or MongoDB at a local folder like <code>./pgdata:/var/lib/postgresql/data</code>{' '}
     on macOS or Windows pushes every database write across the VM file-sharing bridge (VirtioFS /
-    9p)—making migrations 5x–20x slower and sometimes triggering SQLite/Postgres file-locking errors.
+    9p), making migrations 5x–20x slower and sometimes triggering SQLite/Postgres file-locking errors.
     Always use a <strong>named volume</strong> for database data, even locally!
   </WarningCallout>
 </div>
+
+
+<StackExamples
+  title="Choosing Named Volumes vs Bind Mounts in Compose"
+  node={{
+    filename: 'Node DB (Volume) + Dev Code (Bind)',
+    language: 'yaml',
+    note: 'Named volumes handle database I/O; bind mounts keep ./src editable.',
+    code: `services:
+  api:
+    build: .
+    volumes:
+      - ./src:/app/src
+  db:
+    image: mongo:7
+    volumes:
+      - mongo_data:/data/db
+volumes:
+  mongo_data:`,
+  }}
+  python={{
+    filename: 'Python DB (Volume) + App (Bind)',
+    language: 'yaml',
+    note: 'Keep Postgres inside a Docker-managed volume to avoid host 9p/VirtioFS slowdowns.',
+    code: `services:
+  api:
+    build: .
+    volumes:
+      - ./app:/app/app
+  db:
+    image: postgres:16-alpine
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+volumes:
+  pgdata:`,
+  }}
+  go={{
+    filename: 'Go Service + Persistent Volume',
+    language: 'yaml',
+    note: 'Separates immutable compiled app execution from durable database volumes.',
+    code: `services:
+  api:
+    build: .
+  db:
+    image: postgres:16-alpine
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+volumes:
+  pgdata:`,
+  }}
+/>
 
 <RecapCard
   items={[
@@ -117,7 +168,7 @@ docker run -d \\
         'A bind mount (./pgdata), because named volumes erase data when stopped.',
         'A named volume (pgdata), because it lives natively inside Docker Desktop’s Linux VM with fast I/O and reliable POSIX file locks.',
         'A tmpfs mount, because databases keep everything in RAM anyway.',
-        'Neither—store PostgreSQL tables inside the container’s OverlayFS upperdir.',
+        'Neither: store PostgreSQL tables inside the container’s OverlayFS upperdir.',
       ],
       correctIndex: 1,
       explanation:

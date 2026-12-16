@@ -30,7 +30,7 @@ export const sections = [
   </p>
   <p>
     A <GlossaryTerm term="container" /> is a <strong>freshly baked cookie</strong> stamped from
-    that cutter. You can stamp one, five, or fifty cookies from one cutter—and putting icing on
+    that cutter. You can stamp one, five, or fifty cookies from one cutter, and putting icing on
     cookie #1 never changes the metal cutter or affects cookie #2!
   </p>
 </AnalogyCard>
@@ -45,7 +45,7 @@ export const sections = [
   </p>
   <p>
     When you run <code>docker run</code>, Docker stacks one thin, private{' '}
-    <strong>writable layer</strong> right on top of the read-only image—like clipping a blank
+    <strong>writable layer</strong> right on top of the read-only image, like clipping a blank
     sticky note on top of a printed manual. Anything your app writes goes onto that sticky note,
     keeping the manual pristine and allowing many containers to share it simultaneously.
   </p>
@@ -71,8 +71,8 @@ cat: can't open '/tmp/note.txt': No such file or directory`}
     headers={['Question', 'Docker Image', 'Docker Container']}
     highlightColumn={2}
     rows={[
-      ['Can I edit its files?', 'No — read-only & immutable', 'Yes — private writable top layer'],
-      ['Is it running right now?', 'No — inactive package on disk (0 CPU / RAM)', 'Yes (or exited/paused) — real OS process'],
+      ['Can I edit its files?', 'No (read-only & immutable)', 'Yes (private writable top layer)'],
+      ['Is it running right now?', 'No (inactive package on disk, 0 CPU / RAM)', 'Yes or exited/paused (real OS process)'],
       ['How many can exist?', '1 image blueprint on disk', '0, 1, or hundreds of containers per image'],
       ['How do I create it?', '`docker build` or `docker pull`', '`docker run` or `docker create`'],
       ['How do I list it?', '`docker images`', '`docker ps` (or `docker ps -a`)'],
@@ -106,6 +106,39 @@ cat: can't open '/tmp/note.txt': No such file or directory`}
   loss. Use a <GlossaryTerm term="volume" /> whenever files must outlive the container.
 </WarningCallout>
 
+
+<StackExamples
+  title="Stamping Multiple Containers From One Language Image"
+  node={{
+    filename: 'Node API Instances',
+    language: 'bash',
+    note: 'Both Node containers share one read-only image while writing separate logs to their lids.',
+    code: `docker run -d --name api-1 -p 3001:3000 myorg/node-api:1.0
+docker run -d --name api-2 -p 3002:3000 myorg/node-api:1.0`,
+  }}
+  python={{
+    filename: 'Python Worker Instances',
+    language: 'bash',
+    note: 'Scale multiple isolated Python workers cleanly from one immutable image.',
+    code: `docker run -d --name worker-1 -e QUEUE=emails myorg/py-worker:1.0
+docker run -d --name worker-2 -e QUEUE=invoices myorg/py-worker:1.0`,
+  }}
+  go={{
+    filename: 'Go Microservice Instances',
+    language: 'bash',
+    note: 'Launch multiple Go containers in milliseconds sharing zero writable state.',
+    code: `docker run -d --name edge-1 -p 8081:8080 myorg/go-edge:1.0
+docker run -d --name edge-2 -p 8082:8080 myorg/go-edge:1.0`,
+  }}
+/>
+
+<PlaygroundCallout
+  title="Explore read-only image layers vs the writable container layer"
+  description="Touch, overwrite, and delete files inside a simulated running container to watch Copy-on-Write and whiteouts in real time."
+  to="/tools/visualizer?mode=run"
+  buttonLabel="Try it in Run Visualizer"
+/>
+
 <RecapCard
   items={[
     'An image is a read-only static template; a container is a live process running with a private writable layer.',
@@ -120,7 +153,7 @@ cat: can't open '/tmp/note.txt': No such file or directory`}
       question: 'If you run apk add curl inside a running Alpine container and then delete that container, what happens to your local alpine image?',
       options: [
         'Every other container using alpine immediately receives curl.',
-        'Nothing—the alpine image stays untouched because curl was written only to that container’s private writable layer.',
+        'Nothing: the alpine image stays untouched because curl was written only to that container’s private writable layer.',
         'Docker permanently saves curl into the alpine:latest tag.',
         'The local alpine image is deleted along with the container.',
       ],

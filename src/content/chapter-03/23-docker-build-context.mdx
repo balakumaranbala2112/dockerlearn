@@ -18,7 +18,7 @@ export const sections = [
   <p>
     What just happened? The little dot <code>.</code> at the end of <code>docker build .</code> does{' '}
     <em>not</em> mean &ldquo;here is my Dockerfile.&rdquo; It tells Docker to package up that{' '}
-    <strong>entire folder</strong> and ship it as the <GlossaryTerm term="build-context" />—including
+    <strong>entire folder</strong> and ship it as the <GlossaryTerm term="build-context" />, including
     Downloads, Photos, and every subdirectory!
   </p>
 </StoryHook>
@@ -68,7 +68,7 @@ export const sections = [
 <TryItBlock
   id="try-it"
   title="Use a Remote Git Repository as Your Build Context"
-  goal="You don’t even need a local folder—Docker can clone a Git repo branch directly as the build context."
+  goal="You don’t even need a local folder: Docker can clone a Git repo branch directly as the build context."
   command="docker build -t my-tool:main https://github.com/acme/cli-tool.git#main:docker"
   output={`[+] Building 12.4s (8/8) FINISHED
  => [internal] load git source https://github.com/acme/cli-tool.git#main:docker
@@ -83,17 +83,40 @@ export const sections = [
 >
   <p>
     Whereas the legacy Docker builder archived the entire workspace into one tarball upfront, modern{' '}
-    <GlossaryTerm term="buildkit" /> streams files incrementally over gRPC—fetching only the paths
+    <GlossaryTerm term="buildkit" /> streams files incrementally over gRPC, fetching only the paths
     actually referenced by <code>COPY</code>/<code>ADD</code> instructions (still respecting{' '}
     <code>.dockerignore</code> rules).
   </p>
   <p>
     BuildKit also lets you mount secondary directories or published images via named contexts, such
     as <code>docker build --build-context shared=../shared-assets .</code> followed by{' '}
-    <code>COPY --from=shared . /assets</code>—without pulling your whole monorepo into the main
+    <code>COPY --from=shared . /assets</code> without pulling your whole monorepo into the main
     context.
   </p>
 </GoDeeper>
+
+
+<StackExamples
+  title="Inspecting Build Context Transfers"
+  node={{
+    filename: 'Build From Clean Node Context',
+    language: 'bash',
+    note: 'Check BuildKit transfer size so node_modules never travels to the daemon.',
+    code: `docker build --no-cache -t node-api:dev -f Dockerfile .`,
+  }}
+  python={{
+    filename: 'Build From Clean Python Context',
+    language: 'bash',
+    note: 'Exclude local .venv and __pycache__ so the context upload is just kilobytes.',
+    code: `docker build -t py-api:dev -f Dockerfile .`,
+  }}
+  go={{
+    filename: 'Build From Remote Git Context',
+    language: 'bash',
+    note: 'BuildKit can stream a Go repository straight from a Git branch without a local clone.',
+    code: `docker build -t go-api:dev https://github.com/example/go-service.git#main`,
+  }}
+/>
 
 <RecapCard
   items={[

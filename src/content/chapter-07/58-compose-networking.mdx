@@ -20,7 +20,7 @@ export const sections = [
   </p>
   <p>
     Because it is a user-defined bridge, Docker&apos;s <GlossaryTerm term="docker-dns">embedded DNS</GlossaryTerm>{' '}
-    automatically resolves every Compose <strong>service name</strong>—so <code>api</code> simply
+    automatically resolves every Compose <strong>service name</strong>, so <code>api</code> simply
     connects to <code>db:5432</code> or <code>redis:6379</code> without ever worrying about IP
     addresses!
   </p>
@@ -32,8 +32,8 @@ export const sections = [
   >
     <p>
       For production stacks, you don&apos;t want a public web proxy able to talk straight to Postgres.
-      By declaring two networks—<code>edge</code> (proxy + API) and an <code>internal: true</code>{' '}
-      <code>backend</code> (API + DB)—only the API spans both tiers while Postgres stays hidden and
+      By declaring two networks: <code>edge</code> (proxy + API) and an <code>internal: true</code>{' '}
+      <code>backend</code> (API + DB). Only the API spans both tiers while Postgres stays hidden and
       air-gapped from the internet:
     </p>
   </ConceptExplanation>
@@ -84,7 +84,7 @@ volumes:
   <WarningCallout title="Always Use Internal Ports (Not Host ports:) Between Compose Services">
     If your <code>db</code> service maps <code>ports: [&quot;5433:5432&quot;]</code> so a GUI tool on
     your laptop can connect, your <code>api</code> service inside Compose must still connect to{' '}
-    <code>db:5432</code>—<strong>not</strong> <code>db:5433</code> and <strong>not</strong>{' '}
+    <code>db:5432</code>, <strong>not</strong> <code>db:5433</code> and <strong>not</strong>{' '}
     <code>localhost:5433</code>! Inside Compose, containers speak over the bridge directly to each
     other&apos;s internal listening ports.
   </WarningCallout>
@@ -126,6 +126,63 @@ networks:
     name: monitoring_default`}
   />
 </GoDeeper>
+
+
+<StackExamples
+  title="Frontend & Internal Backend Network Segmentation in Compose"
+  node={{
+    filename: 'compose.yaml (Edge + Internal DB Net)',
+    language: 'yaml',
+    note: 'Only Node API sits on both edge and internal backend networks; DB has no internet route.',
+    code: `services:
+  proxy:
+    image: nginx:1.27-alpine
+    networks: [edge]
+  api:
+    build: .
+    networks: [edge, backend]
+  db:
+    image: postgres:16-alpine
+    networks: [backend]
+networks:
+  edge:
+  backend:
+    internal: true`,
+  }}
+  python={{
+    filename: 'compose.yaml (FastAPI + Redis + DB)',
+    language: 'yaml',
+    note: 'Internal services resolve redis:6379 and db:5432 cleanly across backend.',
+    code: `services:
+  api:
+    build: .
+    networks: [edge, backend]
+  redis:
+    image: redis:7-alpine
+    networks: [backend]
+networks:
+  edge:
+  backend:
+    internal: true`,
+  }}
+  go={{
+    filename: 'compose.yaml (Go Gateway + Internal DB)',
+    language: 'yaml',
+    note: 'Never publish ports: on backend database containers.',
+    code: `services:
+  gateway:
+    build: .
+    ports: ["8080:8080"]
+    networks: [edge, backend]
+  db:
+    image: postgres:16-alpine
+    networks: [backend]
+networks:
+  edge:
+  backend:
+    internal: true`,
+  }}
+/>
 
 <RecapCard
   items={[

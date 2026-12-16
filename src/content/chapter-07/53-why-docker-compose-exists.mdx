@@ -13,12 +13,12 @@ export const sections = [
 <StoryHook id="the-problem" title="Story: Juggling Four Containers by Hand Quickly Breaks">
   <p>
     Running a single Nginx container with <code>docker run</code> feels great. Now try running a
-    modern web app—frontend, API, Redis cache, and Postgres—by hand: you must remember the exact
+    modern web app (frontend, API, Redis cache, and Postgres) by hand: you must remember the exact
     network name, volume flags, environment secrets, and startup order every single time!
   </p>
   <p>
     Worse, running your bash script twice fails with <em>name already in use</em>. There has to be
-    a cleaner way—and that is <GlossaryTerm term="compose" />.
+    a cleaner way, and that is <GlossaryTerm term="compose" />.
   </p>
 </StoryHook>
 
@@ -133,10 +133,61 @@ volumes:
   </p>
 </GoDeeper>
 
+
+<StackExamples
+  title="Replacing Manual Multi-Container Commands With compose.yaml"
+  node={{
+    filename: 'compose.yaml (Node + Redis)',
+    language: 'yaml',
+    note: 'One YAML file defines build, ports, network, and cache dependency cleanly.',
+    code: `services:
+  api:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      REDIS_URL: redis://redis:6379
+  redis:
+    image: redis:7-alpine`,
+  }}
+  python={{
+    filename: 'compose.yaml (FastAPI + Postgres)',
+    language: 'yaml',
+    note: 'Bring up API and database identically on every developer machine with docker compose up -d.',
+    code: `services:
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgres://postgres:dev@db:5432/app
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: dev`,
+  }}
+  go={{
+    filename: 'compose.yaml (Go + Postgres)',
+    language: 'yaml',
+    note: 'Re-running docker compose up -d reconciles only modified services idempotently.',
+    code: `services:
+  api:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      DSN: postgres://postgres:dev@db:5432/app?sslmode=disable
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: dev`,
+  }}
+/>
+
 <RecapCard
   items={[
     'Docker Compose replaces brittle multi-container bash scripts with one version-controlled compose.yaml blueprint.',
-    'Compose runs are idempotent—re-running docker compose up -d updates only services whose config changed.',
+    'Compose runs are idempotent: re-running docker compose up -d updates only services whose config changed.',
     'Use modern Compose V2 syntax (docker compose) and compose.yaml without an obsolete top-level version field.',
   ]}
 />

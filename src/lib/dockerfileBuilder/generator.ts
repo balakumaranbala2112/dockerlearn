@@ -594,7 +594,7 @@ ${cfg.nonRoot ? '    read_only: true\n    tmpfs:\n      - /tmp:noexec,nosuid,siz
     comparison: {
       goodSizeMb: goodBaseMb,
       badSizeMb,
-      cacheSummaryGood: 'Manifests copied before source code — code changes hit cache cleanly',
+      cacheSummaryGood: 'Manifests copied before source code so code changes hit cache cleanly',
       cacheSummaryBad: 'COPY . . first invalidates all dependencies on every single file edit',
       checks: [
         { label: 'Multi-stage build drops SDK & compilers', good: cfg.multiStage, bad: false },

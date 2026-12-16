@@ -17,7 +17,7 @@ export const sections = [
     filled the entire hard drive to 100%, and knocked every healthy container offline!
   </p>
   <p>
-    That outage happens all the time when teams don&apos;t know how Docker collects logs—or forget
+    That outage happens all the time when teams don&apos;t know how Docker collects logs, or forget
     to enable <GlossaryTerm term="log-rotation" />.
   </p>
 </StoryHook>
@@ -33,7 +33,7 @@ export const sections = [
   </p>
   <p>
     Instead, containerized apps simply print log lines to <strong>standard output</strong> (
-    <code>stdout</code>) and <strong>standard error</strong> (<code>stderr</code>)—exactly like
+    <code>stdout</code>) and <strong>standard error</strong> (<code>stderr</code>), exactly like
     <code>console.log()</code> or <code>print()</code>! Docker&apos;s{' '}
     <code>containerd-shim</code> listens to both streams automatically and forwards them to a
     logging driver so <code>docker logs</code> works identically for every language.
@@ -92,7 +92,7 @@ export const sections = [
 <GoDeeper
   id="under-the-hood"
   title="Under the Hood: Non-Blocking Log Buffers & Symlink Tricks for Legacy Apps"
-  summary="How slow remote log drivers can freeze your app—and how /dev/stdout helps legacy apps"
+  summary="How slow remote log drivers can freeze your app, and how /dev/stdout helps legacy apps"
 >
   <p>
     By default, Docker delivers logs in <strong>blocking mode</strong>: if a remote network log
@@ -107,6 +107,32 @@ export const sections = [
     into <code>docker logs</code> seamlessly.
   </p>
 </GoDeeper>
+
+
+<StackExamples
+  title="Writing Structured JSON Logs to stdout"
+  node={{
+    filename: 'logger.js (Stdout JSON)',
+    language: 'javascript',
+    note: 'Send JSON lines to process.stdout instead of rotating files inside the container.',
+    code: `console.log(JSON.stringify({ level: 'info', msg: 'order_paid', orderId: 42 }));`,
+  }}
+  python={{
+    filename: 'logging_setup.py (Unbuffered Stdout)',
+    language: 'python',
+    note: 'Use StreamHandler(sys.stdout) with PYTHONUNBUFFERED=1 so docker logs shows output instantly.',
+    code: `import logging, sys
+logging.basicConfig(stream=sys.stdout, level=logging.INFO, format='{"level":"%(levelname)s","msg":"%(message)s"}')
+logging.info("order_paid")`,
+  }}
+  go={{
+    filename: 'main.go (log/slog JSON to Stdout)',
+    language: 'go',
+    note: 'Go standard library log/slog writes fast structured JSON directly to os.Stdout.',
+    code: `logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+logger.Info("order_paid", "order_id", 42)`,
+  }}
+/>
 
 <RecapCard
   items={[

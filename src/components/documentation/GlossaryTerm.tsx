@@ -47,7 +47,7 @@ export function GlossaryTerm({ term, children }: GlossaryTermProps) {
         onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}
         aria-expanded={open}
-        className="inline items-baseline border-b-2 border-dotted border-brand/70 font-medium text-foreground hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-xs cursor-help"
+        className="inline items-baseline underline decoration-dotted decoration-brand/70 underline-offset-4 font-medium text-foreground hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-xs cursor-help"
       >
         {children ?? entry.label}
       </button>
@@ -57,7 +57,7 @@ export function GlossaryTerm({ term, children }: GlossaryTermProps) {
           role="tooltip"
           className="absolute bottom-full left-1/2 z-30 mb-2 w-72 max-w-[85vw] -translate-x-1/2 rounded-xl border border-border bg-popover p-3.5 text-left shadow-lg"
         >
-          <span className="flex items-center justify-between gap-2 border-b border-border pb-1.5">
+          <span className="flex items-center justify-between gap-2 pb-1.5">
             <span className="flex items-center gap-1.5 font-display text-xs font-bold text-brand">
               <BookOpen className="h-3.5 w-3.5" />
               {entry.label}

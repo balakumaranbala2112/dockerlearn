@@ -12,13 +12,13 @@ export const sections = [
 
 <StoryHook id="the-problem" title="Story: How Does docker run postgres Know Where to Look?">
   <p>
-    You spin up a brand-new laptop, install Docker, type <code>docker run postgres</code>—without
-    ever visiting a website to download an installer—and ten seconds later a real PostgreSQL
+    You spin up a brand-new laptop, install Docker, type <code>docker run postgres</code> (without
+    ever visiting a website to download an installer), and ten seconds later a real PostgreSQL
     database is running.
   </p>
   <p>
     Where did that software come from, and how did Docker decide which exact server on the internet
-    to trust? That magic comes from a <GlossaryTerm term="registry" />—starting with{' '}
+    to trust? That magic comes from a <GlossaryTerm term="registry" />, starting with{' '}
     <strong>Docker Hub</strong> by default.
   </p>
 </StoryHook>
@@ -53,9 +53,9 @@ export const sections = [
     rows={[
       ['Registry Server', 'ghcr.io / 123456.dkr.ecr.us-east-1.amazonaws.com', 'docker.io (Docker Hub)'],
       ['Account / Org', 'library / acmeorg', 'library (Official Docker Hub images)'],
-      ['Image Name', 'nginx / payments-api', 'Required — must always be written'],
+      ['Image Name', 'nginx / payments-api', 'Required (must always be written)'],
       ['Tag (Version)', ':1.27-alpine', ':latest'],
-      ['Pinned Digest', '@sha256:a40c03cb...', 'Optional — locks exact manifest bytes'],
+      ['Pinned Digest', '@sha256:a40c03cb...', 'Optional (locks exact manifest bytes)'],
     ]}
   />
 </div>
@@ -115,8 +115,8 @@ c34e812a9901: Layer already exists
     that layer’s SHA-256 digest.
   </p>
   <p>
-    If Docker Hub already hosts that exact blob—even under an official image like{' '}
-    <code>library/node</code>—the registry mounts it directly into your repository without any
+    If Docker Hub already hosts that exact blob (even under an official image like{' '}
+    like <code>library/node</code>), the registry mounts it directly into your repository without any
     network upload (<code>Mounted from library/node</code>), saving gigabytes of bandwidth on CI
     builds.
   </p>
@@ -127,6 +127,32 @@ c34e812a9901: Layer already exists
   often hit <code>429 Too Many Requests</code> errors unless you authenticate with{' '}
   <code>docker login</code> or configure a registry mirror.
 </WarningCallout>
+
+
+<StackExamples
+  title="Tagging and Pushing Stack Images to a Registry"
+  node={{
+    filename: 'Push Node Image',
+    language: 'bash',
+    note: 'Only your new application layers upload if the registry already hosts node:22-alpine blobs.',
+    code: `docker tag node-api:1.0 acme/node-api:1.4.0
+docker push acme/node-api:1.4.0`,
+  }}
+  python={{
+    filename: 'Push Python Image',
+    language: 'bash',
+    note: 'Shared python:3.12-slim layers mount instantaneously on Docker Hub or GHCR.',
+    code: `docker tag py-api:1.0 ghcr.io/acme/py-api:1.4.0
+docker push ghcr.io/acme/py-api:1.4.0`,
+  }}
+  go={{
+    filename: 'Push Go Image',
+    language: 'bash',
+    note: 'Tiny compiled Go layers transfer to registries in seconds.',
+    code: `docker tag go-api:1.0 acme/go-api:1.4.0
+docker push acme/go-api:1.4.0`,
+  }}
+/>
 
 <RecapCard
   items={[

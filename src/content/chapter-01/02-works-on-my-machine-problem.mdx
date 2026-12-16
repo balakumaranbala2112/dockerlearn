@@ -10,7 +10,7 @@ export const sections = [
 
 <StoryHook id="the-problem" title="The Classic Developer Phrase">
   <p>
-    Every developer has said it at least once: <em>&ldquo;Wait—it works fine on my machine!&rdquo;</em>
+    Every developer has said it at least once: <em>&ldquo;Wait, it works fine on my machine!&rdquo;</em>
   </p>
   <p>
     You test a feature on your MacBook or Windows laptop. All tests are green. You push your code,
@@ -85,8 +85,47 @@ export const sections = [
   output="linux / x64 / v22.14.0"
 >
   Notice how your laptop and production server can print completely different platforms, CPU
-  architectures, and versions—even from the exact same Git repository.
+  architectures, and versions, even from the exact same Git repository.
 </TryItBlock>
+
+
+<StackExamples
+  title="Locking the Runtime + OS Across Machines"
+  node={{
+    filename: 'Dockerfile (Node.js)',
+    language: 'dockerfile',
+    note: 'Locks the Node 22 runtime, Alpine OpenSSL version, and exact npm package tree.',
+    code: `FROM node:22-alpine
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci --omit=dev
+COPY src ./src
+CMD ["node", "src/server.js"]`,
+  }}
+  python={{
+    filename: 'Dockerfile (Python)',
+    language: 'dockerfile',
+    note: 'Locks Python 3.12 alongside compiled C system libraries in one reproducible image.',
+    code: `FROM python:3.12-slim
+WORKDIR /app
+COPY requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt
+COPY app ./app
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]`,
+  }}
+  go={{
+    filename: 'Dockerfile (Go)',
+    language: 'dockerfile',
+    note: 'Compiles a static Linux binary inside the exact Go 1.23 toolchain regardless of host OS.',
+    code: `FROM golang:1.23-alpine
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN CGO_ENABLED=0 GOOS=linux go build -o /server .
+CMD ["/server"]`,
+  }}
+/>
 
 <KnowledgeCheck
   questions={[
@@ -100,7 +139,7 @@ export const sections = [
       ],
       correctIndex: 3,
       explanation:
-        'Application lockfiles only describe language packages—not the surrounding operating system, compiled C libraries, or pre-installed tools.',
+        'Application lockfiles only describe language packages, not the surrounding operating system, compiled C libraries, or pre-installed tools.',
     },
     {
       type: 'multi-select',

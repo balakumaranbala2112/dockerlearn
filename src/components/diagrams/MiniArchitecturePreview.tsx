@@ -60,7 +60,7 @@ export function MiniArchitecturePreview() {
 
   return (
     <div className="rounded-xl border border-border bg-card shadow-sm overflow-hidden">
-      <div className="flex items-center justify-between border-b border-border bg-surface px-4 py-2.5">
+      <div className="flex items-center justify-between bg-surface px-4 py-2.5">
         <div className="flex items-center gap-2">
           <span className="h-2.5 w-2.5 rounded-full bg-brand" />
           <span className="font-mono text-xs font-medium text-foreground">
@@ -132,7 +132,7 @@ export function MiniArchitecturePreview() {
         </div>
       </div>
 
-      <div className="border-t border-border bg-surface/90 px-4 py-3.5">
+      <div className=" bg-surface/90 px-4 py-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="font-mono text-xs font-semibold text-brand">
             {selected.label}

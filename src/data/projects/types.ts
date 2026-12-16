@@ -1,0 +1,51 @@
+export type ProjectVisualKind =
+  | 'port-map'
+  | 'layer-cache'
+  | 'multi-stage'
+  | 'bridge-dns'
+  | 'tier-isolation'
+  | 'compose-stack'
+  | 'ec2-prod'
+  | 'file-tree';
+
+export interface ProjectStepVisual {
+  kind: ProjectVisualKind;
+  caption: string;
+  highlightLabel?: string;
+  treeLines?: string[];
+}
+
+export interface ProjectStepCheckpoint {
+  question: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string;
+}
+
+export interface ProjectStep {
+  id: string;
+  title: string;
+  goal: string;
+  language: 'bash' | 'dockerfile' | 'yaml' | 'nginx' | 'json' | 'text';
+  filename?: string;
+  commandOrCode: string;
+  whatThisDoes: string;
+  expectedOutput: string;
+  whatsHappeningInside: ProjectStepVisual;
+  commonError: {
+    symptom: string;
+    fix: string;
+  };
+  checkpoint: ProjectStepCheckpoint;
+}
+
+export interface GuidedProject {
+  id: string;
+  number: string;
+  title: string;
+  level: 'Beginner' | 'Intermediate' | 'Advanced';
+  summary: string;
+  estimatedMinutes: number;
+  relatedDoc: string;
+  steps: ProjectStep[];
+}

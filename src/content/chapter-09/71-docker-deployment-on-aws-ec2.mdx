@@ -14,7 +14,7 @@ export const sections = [
   <p>
     A classic early cloud deployment runs <code>git pull</code> and <code>docker compose build</code>{' '}
     directly on a modest 2 GB RAM AWS EC2 instance. Five seconds into <code>npm run build</code>,
-    TypeScript eats all spare memory—and the Linux kernel kills PostgreSQL to keep the server
+    TypeScript eats all spare memory, and the Linux kernel kills PostgreSQL to keep the server
     alive. Meanwhile, the host still holds git tokens and source code.
   </p>
   <p>
@@ -49,7 +49,7 @@ export const sections = [
       {
         name: 'AWS Security Group (VPC Firewall)',
         mechanism: 'TCP 80 & 443 open · Zero public 22 / 3000 / 5432',
-        role: 'Blocks unauthorized traffic outside the EC2 OS—crucial because Docker iptables NAT rules otherwise bypass local UFW firewall rules.',
+        role: 'Blocks unauthorized traffic outside the EC2 OS. This is crucial because Docker iptables NAT rules otherwise bypass local UFW firewall rules.',
       },
       {
         name: 'AWS IMDSv2 Hop Limit = 1',
@@ -76,10 +76,10 @@ export const sections = [
     headers={['Criteria', 'Build on Live EC2 Server', 'Build in CI + Pull From ECR / GHCR']}
     highlightColumn={2}
     rows={[
-      ['CPU & Memory Spikes', 'High—compilers can OOM live APIs/DBs', 'Minimal—only extracts compressed layers'],
+      ['CPU & Memory Spikes', 'High (compilers can OOM live APIs/DBs)', 'Minimal (only extracts compressed layers)'],
       ['Server Disk Usage', 'Build caches bloat root EBS disk', 'Lean runtime layers only'],
       ['Secrets on Server', 'Needs npm/GitHub build credentials', 'Needs read-only IAM pull role only'],
-      ['Rollback Speed', 'Slow—checkout old git commit and rebuild', 'Seconds—pull previous immutable SHA tag'],
+      ['Rollback Speed', 'Slow (checkout old git commit and rebuild)', 'Seconds (pull previous immutable SHA tag)'],
     ]}
   />
 </div>
@@ -157,7 +157,7 @@ Created symlink /etc/systemd/system/multi-user.target.wants/docker-app.service -
 
 <WarningCallout title="Never Expose Docker TCP Port 2375">
   <p>
-    Never open unencrypted <code>0.0.0.0:2375</code> in <code>daemon.json</code>—automated botnets
+    Never open unencrypted <code>0.0.0.0:2375</code> in <code>daemon.json</code>: automated botnets
     compromise unauthenticated Docker sockets within minutes. Pair locked Security Groups with{' '}
     <GlossaryTerm term="imdsv2">AWS IMDSv2</GlossaryTerm> (<code>HttpPutResponseHopLimit=1</code>)
     so container bridge packets cannot query host IAM credentials.
@@ -167,10 +167,37 @@ Created symlink /etc/systemd/system/multi-user.target.wants/docker-app.service -
 <GoDeeper title="Under the Hood: Zero-SSH Access via AWS SSM Session Manager">
   <p>
     Attaching AWS&apos;s <code>AmazonSSMManagedInstanceCore</code> policy to your EC2 IAM role lets
-    authorized team members open audited shell tunnels with <code>aws ssm start-session</code>—allowing
+    authorized team members open audited shell tunnels with <code>aws ssm start-session</code>, allowing
     you to remove public port <code>22</code> from your Security Group completely.
   </p>
 </GoDeeper>
+
+
+<StackExamples
+  title="Pulling Immutable Stack Releases Onto AWS EC2"
+  node={{
+    filename: 'EC2 Deploy Script (Node)',
+    language: 'bash',
+    note: 'Pulls prebuilt Node image from ECR/GHCR so EC2 never runs tsc or npm build live.',
+    code: `export IMAGE_TAG=sha-9f4c21a
+docker compose -f compose.yaml -f compose.prod.yaml pull api
+docker compose -f compose.yaml -f compose.prod.yaml up -d --wait`,
+  }}
+  python={{
+    filename: 'EC2 Deploy Script (Python)',
+    language: 'bash',
+    note: 'Runs database migrations cleanly in a one-off container before updating api.',
+    code: `docker compose -f compose.prod.yaml run --rm api alembic upgrade head
+docker compose -f compose.prod.yaml up -d --wait`,
+  }}
+  go={{
+    filename: 'EC2 Deploy Script (Go)',
+    language: 'bash',
+    note: 'Tiny ~15 MB Go layer extracts on EC2 in under 2 seconds with minimal CPU spike.',
+    code: `docker compose -f compose.prod.yaml pull api
+docker compose -f compose.prod.yaml up -d --wait`,
+  }}
+/>
 
 <RecapCard
   items={[

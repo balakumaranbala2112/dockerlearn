@@ -10,14 +10,14 @@ export const sections = [
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
-<StoryHook id="the-problem" title="Story: Live Code Editing Worked—Until -v $(pwd):/app Erased node_modules!">
+<StoryHook id="the-problem" title="Story: Live Code Editing Worked, Until -v $(pwd):/app Erased node_modules!">
   <p>
     You build an image that runs <code>npm install</code> cleanly into <code>/app/node_modules</code>.
-    Then for hot reloading, you mount your project folder with <code>-v $(pwd):/app</code>—and the
+    Then for hot reloading, you mount your project folder with <code>-v $(pwd):/app</code>, and the
     app crashes instantly with <em>Cannot find module &apos;express&apos;</em>!
   </p>
   <p>
-    What happened? Your host project folder hid <code>/app</code> inside the container—an effect called{' '}
+    What happened? Your host project folder hid <code>/app</code> inside the container, an effect called{' '}
     <GlossaryTerm term="mount-shadowing" />.
   </p>
 </StoryHook>
@@ -32,8 +32,8 @@ export const sections = [
     editor, and the running container sees the edit in milliseconds!
   </p>
   <p>
-    Because a bind mount replaces the container folder completely with whatever sits on your host—and{' '}
-    <em>never</em> copies image files back—mounting an empty or incomplete host folder hides files
+    Because a bind mount replaces the container folder completely with whatever sits on your host (and{' '}
+    <em>never</em> copies image files back), mounting an empty or incomplete host folder hides files
     the image built inside that path.
   </p>
 </ConceptExplanation>
@@ -88,7 +88,7 @@ docker run -d \\
     doesn&apos;t exist on your laptop yet, Docker silently creates a <strong>root-owned folder</strong>{' '}
     named <code>nginx.conf</code> and breaks Nginx! Using <code>--mount type=bind</code> refuses to
     start with a clear error when the host path is missing. Also avoid bind mounts for app deployments
-    in production—they tie containers to local host paths.
+    in production; they tie containers to local host paths.
   </WarningCallout>
 </div>
 
@@ -117,10 +117,49 @@ docker run -d \\
   </ul>
 </GoDeeper>
 
+
+<StackExamples
+  title="Live Reload Development With Bind Mounts (Without Shadowing Dependencies)"
+  node={{
+    filename: 'Compose Dev Bind Mount (Node)',
+    language: 'yaml',
+    note: 'Mount ./src instead of . or keep an anonymous volume for /app/node_modules.',
+    code: `services:
+  api:
+    build: .
+    command: node --watch src/server.js
+    volumes:
+      - ./src:/app/src`,
+  }}
+  python={{
+    filename: 'Compose Dev Bind Mount (Python)',
+    language: 'yaml',
+    note: 'Stream host edits cleanly into uvicorn --reload without overwriting /opt/venv.',
+    code: `services:
+  api:
+    build: .
+    command: uvicorn app.main:app --host 0.0.0.0 --reload
+    volumes:
+      - ./app:/app/app`,
+  }}
+  go={{
+    filename: 'Compose Dev Bind Mount (Go + Air)',
+    language: 'yaml',
+    note: 'Watch .go edits inside the container with live rebuild tooling.',
+    code: `services:
+  api:
+    build:
+      context: .
+      target: dev
+    volumes:
+      - ./:/src`,
+  }}
+/>
+
 <RecapCard
   items={[
     'Bind mounts link a specific host folder or file directly into a container for instant two-way dev editing.',
-    'Bind mounts hide the target folder inside the image—mount ./src instead of . to avoid shadowing container dependencies.',
+    'Bind mounts hide the target folder inside the image. Mount ./src instead of . to avoid shadowing container dependencies.',
     'Prefer --mount type=bind so missing host paths fail loudly instead of silently creating root-owned folders.',
   ]}
 />

@@ -75,10 +75,10 @@ volumes:
     headers={['Volume Kind', 'Created by up?', 'Kept by down?', 'Kept by down -v?']}
     highlightColumn={3}
     rows={[
-      ['Top-level named volume (pgdata:)', 'Yes (<project>_pgdata)', 'Yes — preserved safely', 'NO — permanently wiped!'],
-      ['Bind mount (./src:/app/src)', 'Uses host folder directly', 'Yes — host untouched', 'Yes — host untouched'],
-      ['External volume (external: true)', 'No (must already exist)', 'Yes', 'Yes — protected from down -v!'],
-      ['Anonymous volume (- /app/cache)', 'Yes (random hash ID)', 'Orphaned on disk', 'NO — deleted'],
+      ['Top-level named volume (pgdata:)', 'Yes (<project>_pgdata)', 'Yes (preserved safely)', 'NO (permanently wiped!)'],
+      ['Bind mount (./src:/app/src)', 'Uses host folder directly', 'Yes (host untouched)', 'Yes (host untouched)'],
+      ['External volume (external: true)', 'No (must already exist)', 'Yes', 'Yes (protected from down -v!)'],
+      ['Anonymous volume (- /app/cache)', 'Yes (random hash ID)', 'Orphaned on disk', 'NO (deleted)'],
     ]}
   />
 </div>
@@ -87,7 +87,7 @@ volumes:
   <WarningCallout title="Treat docker compose down -v as a Database Wipe Command">
     Plain <code>docker compose down</code> stops and deletes containers and networks while keeping
     your named volumes intact. Adding <code>-v</code> deletes every non-external named volume in{' '}
-    <code>compose.yaml</code>—instantly erasing your database! Never put <code>down -v</code> inside
+    <code>compose.yaml</code>, instantly erasing your database! Never put <code>down -v</code> inside
     production deploy scripts.
   </WarningCallout>
 </div>
@@ -110,7 +110,7 @@ local     shop_static_assets`}
   <p>
     When a production database volume was provisioned out-of-band (say, via a backup restore script
     or cloud disk plugin) and must never be created or wiped by Compose, mark it{' '}
-    <code>external: true</code>—then even an accidental <code>docker compose down -v</code> leaves
+    <code>external: true</code>, so even an accidental <code>docker compose down -v</code> leaves
     it untouched:
   </p>
   <CodeBlock
@@ -128,6 +128,42 @@ volumes:
     name: prod_postgres_primary_v1`}
   />
 </GoDeeper>
+
+
+<StackExamples
+  title="Protecting Production Volumes From docker compose down -v"
+  node={{
+    filename: 'compose.yaml (External Protected Volume)',
+    language: 'yaml',
+    note: 'Declaring external: true shields database data even if someone runs docker compose down -v.',
+    code: `services:
+  mongo:
+    image: mongo:7
+    volumes:
+      - prod_mongo_data:/data/db
+volumes:
+  prod_mongo_data:
+    external: true`,
+  }}
+  python={{
+    filename: 'compose.yaml (Named App Upload Volume)',
+    language: 'yaml',
+    note: 'Separate static uploads from Postgres database volumes so independent backups stay clean.',
+    code: `services:
+  api:
+    build: .
+    volumes:
+      - media_files:/app/media
+volumes:
+  media_files:`,
+  }}
+  go={{
+    filename: 'Pre-Create External Volume Safely',
+    language: 'bash',
+    note: 'Create external volumes once during server provisioning.',
+    code: `docker volume create prod_pgdata`,
+  }}
+/>
 
 <RecapCard
   items={[

@@ -17,7 +17,7 @@ export const sections = [
   </p>
   <p>
     Why the difference? It comes down to one rule you saw in Chapter 1: Linux containers always
-    share a Linux <GlossaryTerm term="kernel" />—and macOS and Windows don’t have one natively!
+    share a Linux <GlossaryTerm term="kernel" />, and macOS and Windows don’t have one natively!
   </p>
 </StoryHook>
 
@@ -49,7 +49,7 @@ export const sections = [
     headers={['Feature', 'Linux (Docker Engine)', 'macOS (Docker Desktop)', 'Windows (WSL 2 Backend)']}
     highlightColumn={1}
     rows={[
-      ['Needs a tiny background VM?', 'No — runs directly on host kernel', 'Yes (Apple Virtualization)', 'Yes (WSL 2 Linux utility VM)'],
+      ['Needs a tiny background VM?', 'No (runs directly on host kernel)', 'Yes (Apple Virtualization)', 'Yes (WSL 2 Linux utility VM)'],
       ['Where CLI talks to daemon', '/var/run/docker.sock', '~/.docker/run/docker.sock', 'Windows named pipe or WSL sock'],
       ['Code mount speed', 'Full native disk speed', 'Fast with VirtioFS (slightly slower on huge repos)', 'Fast inside WSL ext4 (`~`), slow on `/mnt/c`'],
       ['Where you use it', 'Production cloud servers & Linux dev boxes', 'Developer laptops', 'Developer laptops (or Windows Server containers)'],
@@ -60,7 +60,7 @@ export const sections = [
 <TryItBlock
   id="try-it"
   title="Reveal the Kernel Running Your Containers"
-  goal="Run this on a MacBook or Windows laptop: notice OSType=linux and a linuxkit or WSL 2 kernel—proving your containers sit inside a hidden Linux VM."
+  goal="Run this on a MacBook or Windows laptop: notice OSType=linux and a linuxkit or WSL 2 kernel, proving your containers sit inside a hidden Linux VM."
   command="docker info --format 'OSType={{.OSType}} Arch={{.Architecture}} Kernel={{.KernelVersion}}'"
   output={`OSType=linux Arch=arm64 Kernel=6.10.14-linuxkit`}
 />
@@ -85,7 +85,7 @@ export const sections = [
 
 <WarningCallout title="Speed Tip for Windows WSL 2: Keep Repos Inside ~/projects, Not C:\">
   If you store a Node.js or Python project on <code>C:\dev\app</code> (accessed in WSL 2 as{' '}
-  <code>/mnt/c/dev/app</code>), every file read crosses the Windows-to-Linux 9P bridge—making{' '}
+  <code>/mnt/c/dev/app</code>), every file read crosses the Windows-to-Linux 9P bridge, making{' '}
   <code>npm install</code> or test watchers dramatically slower. Clone Linux Docker projects inside
   the WSL 2 filesystem (<code>~/projects/app</code>) for near-native Linux speed!
 </WarningCallout>
@@ -146,7 +146,7 @@ export const sections = [
       placeholder: 'subcommand',
       hint: 'Displays system-wide details about your Docker Engine and host kernel',
       explanation:
-        'docker info reveals OSType=linux and the underlying kernel version—proving on Mac and Windows that containers sit inside a Linux VM.',
+        'docker info reveals OSType=linux and the underlying kernel version, proving on Mac and Windows that containers sit inside a Linux VM.',
     },
     {
       type: 'spot-bug',

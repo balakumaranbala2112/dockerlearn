@@ -17,7 +17,7 @@ export const sections = [
 >
   <p>
     How does Docker wire containers together reliably on one laptop or across a cloud cluster? It
-    follows the <GlossaryTerm term="cnm" />—built out of three simple pieces:
+    follows the <GlossaryTerm term="cnm" />, built out of three simple pieces:
   </p>
   <p>
     A <strong>Sandbox</strong> is a container&apos;s private desk with its own network card and IP.
@@ -33,7 +33,7 @@ export const sections = [
 >
   <p>
     Because Docker keeps the Container Network Model separate from the underlying technology, your
-    container always sees a familiar <code>eth0</code> interface inside—whether it is plugged into a
+    container always sees a familiar <code>eth0</code> interface inside, whether it is plugged into a
     single-host virtual switch (<code>bridge</code>), completely disconnected (<code>none</code>), or
     stretched across multiple servers (<code>overlay</code>).
   </p>
@@ -82,7 +82,7 @@ export const sections = [
       <code>eth0</code>, IP routes, and port bindings.
     </li>
     <li>
-      <strong>veth Pair (Endpoint):</strong> Two virtual interfaces fused together—traffic pushed
+      <strong>veth Pair (Endpoint):</strong> Two virtual interfaces fused together: traffic pushed
       into <code>eth0</code> inside the container pops out on a matching <code>vethXXXX</code> port
       on the host.
     </li>
@@ -103,7 +103,7 @@ export const sections = [
     on your host kernel, so you can ping a container&apos;s bridge IP straight from your terminal.
   </p>
   <p>
-    On macOS and Windows, Docker Desktop places bridges inside its background Linux VM—so you
+    On macOS and Windows, Docker Desktop places bridges inside its background Linux VM, so you
     cannot curl <code>172.17.0.2</code> directly from Mac/Windows. Instead, publish ports with{' '}
     <code>-p</code> so Docker Desktop forwards <code>localhost:8080</code> smoothly into the VM.
   </p>

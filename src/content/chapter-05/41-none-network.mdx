@@ -102,11 +102,34 @@ docker run --rm \\
     rows={[
       ['Interfaces Inside Container', 'lo (127.0.0.1) only', 'lo + eth0 on private bridge'],
       ['Internet Access', 'Completely blocked', 'Blocked (no external gateway / NAT)'],
-      ['Talk to Peer Containers?', 'No — totally offline', 'Yes — can talk to peers on the same internal bridge'],
+      ['Talk to Peer Containers?', 'No (totally offline)', 'Yes (can talk to peers on the same internal bridge)'],
       ['Best For', 'Single offline jobs & untrusted file conversion', 'Private backend databases that only local APIs call'],
     ]}
   />
 </div>
+
+
+<StackExamples
+  title="Air-Gapped Offline Execution With --network none"
+  node={{
+    filename: 'Offline Node Transformer',
+    language: 'bash',
+    note: 'Processes mounted input files into output volume with zero internet access.',
+    code: `docker run --rm --network none -v ./in:/in:ro -v ./out:/out myorg/node-pdf:1.0`,
+  }}
+  python={{
+    filename: 'Sandboxed Python Data Job',
+    language: 'bash',
+    note: 'Safely executes untrusted data scripts with zero NICs attached.',
+    code: `docker run --rm --network none -v ./data:/data:ro python:3.12-slim python /data/process.py`,
+  }}
+  go={{
+    filename: 'Offline Go CLI Verification',
+    language: 'bash',
+    note: 'Runs cryptographic or batch checks completely disconnected from any network.',
+    code: `docker run --rm --network none myorg/go-checksum:1.0`,
+  }}
+/>
 
 <RecapCard
   items={[
@@ -123,7 +146,7 @@ docker run --rm \\
       options: [
         'eth0 attached to docker0',
         'Only the loopback interface lo (127.0.0.1)',
-        'Zero interfaces—even 127.0.0.1 is deleted',
+        'Zero interfaces (even 127.0.0.1 is deleted)',
         'A read-only veth cable connected to 172.18.0.1',
       ],
       correctIndex: 1,

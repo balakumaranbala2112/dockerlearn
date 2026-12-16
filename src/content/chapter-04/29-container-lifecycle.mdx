@@ -24,7 +24,7 @@ export const sections = [
   </p>
   <p>
     Because your web server or Python script wasn&apos;t written to be an OS boss, it can easily
-    ignore polite stop requests—causing 10-second shutdown hangs—unless you launch it cleanly!
+    ignore polite stop requests, causing 10-second shutdown hangs, unless you launch it cleanly!
   </p>
 </AnalogyCard>
 
@@ -76,7 +76,7 @@ export const sections = [
   <WarningCallout title="Avoid Shell Form CMD node server.js">
     Writing <code>CMD node server.js</code> without square brackets wraps Node inside{' '}
     <code>/bin/sh -c &quot;node server.js&quot;</code>. Now <code>/bin/sh</code> becomes PID 1
-    and swallows <code>SIGTERM</code>—so every <code>docker stop</code> stalls for 10 seconds before
+    and swallows <code>SIGTERM</code>, so every <code>docker stop</code> stalls for 10 seconds before
     hard-killing your app! Always use JSON <GlossaryTerm term="exec-form" />:{' '}
     <code>CMD [&quot;node&quot;, &quot;server.js&quot;]</code>.
   </WarningCallout>
@@ -128,7 +128,7 @@ running 0`}
   <p>
     When a helper subprocess finishes, Linux expects its parent process to call <code>wait()</code>{' '}
     to collect its exit code. If an intermediate parent exits early, those orphaned children get
-    re-assigned to PID 1—and if PID 1 never calls <code>waitpid()</code>, they stay stuck as{' '}
+    re-assigned to PID 1, and if PID 1 never calls <code>waitpid()</code>, they stay stuck as{' '}
     <GlossaryTerm term="zombie-process">zombie processes</GlossaryTerm> (<code>Z</code> state in{' '}
     <code>ps</code>) eating up process table slots.
   </p>
@@ -137,6 +137,39 @@ running 0`}
     your app as PID 2, so <code>tini</code> reaps zombies and forwards <code>SIGTERM</code> cleanly.
   </p>
 </GoDeeper>
+
+
+<StackExamples
+  title="Handling SIGTERM Cleanly in PID 1"
+  node={{
+    filename: 'server.js (Node SIGTERM Handler)',
+    language: 'javascript',
+    note: 'Close HTTP server cleanly when docker stop sends SIGTERM so shutdown takes < 1s.',
+    code: `const server = app.listen(3000, '0.0.0.0');
+process.on('SIGTERM', () => {
+  server.close(() => process.exit(0));
+});`,
+  }}
+  python={{
+    filename: 'main.py (Python Signal Handler)',
+    language: 'python',
+    note: 'Register signal.SIGTERM when running workers directly under exec form CMD.',
+    code: `import signal, sys
+def handle_stop(signum, frame):
+    print("Flushing queue and exiting cleanly")
+    sys.exit(0)
+signal.signal(signal.SIGTERM, handle_stop)`,
+  }}
+  go={{
+    filename: 'main.go (Go signal.NotifyContext)',
+    language: 'go',
+    note: 'Use signal.NotifyContext + srv.Shutdown for zero dropped in-flight requests.',
+    code: `ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+defer stop()
+<-ctx.Done()
+srv.Shutdown(context.Background())`,
+  }}
+/>
 
 <RecapCard
   items={[
@@ -203,7 +236,7 @@ running 0`}
       type: 'multi-select',
       question: 'Which interpretations of container exit codes are accurate?',
       options: [
-        'Exit code 137 (128 + 9) means SIGKILL—from docker stop timeout, docker kill, or an OOM memory kill',
+        'Exit code 137 (128 + 9) means SIGKILL (from docker stop timeout, docker kill, or an OOM memory kill',
         'Exit code 127 means the CMD/ENTRYPOINT binary was not found or missing from PATH',
         'Exit code 126 means a script is not executable (missing chmod +x) or has the wrong CPU format',
         'Exit code 0 means the process crashed with a segmentation fault',

@@ -10,7 +10,7 @@ export const sections = [
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
-<StoryHook id="the-problem" title="Story: I Added depends_on: [db]—So Why Did My API Crash With ECONNREFUSED?">
+<StoryHook id="the-problem" title="Story: I Added depends_on: [db], So Why Did My API Crash With ECONNREFUSED?">
   <p>
     You write <code>depends_on: [db]</code> in <code>compose.yaml</code> expecting Postgres to be
     ready before your Node API starts. Yet two seconds into <code>docker compose up</code>, your API
@@ -18,7 +18,7 @@ export const sections = [
   </p>
   <p>
     Why? Because plain <code>depends_on</code> only waits ~100 milliseconds until the Postgres{' '}
-    <em>container starts</em>—long before Postgres finishes opening database connections!
+    <em>container starts</em>, long before Postgres finishes opening database connections!
   </p>
 </StoryHook>
 
@@ -108,7 +108,7 @@ volumes:
 <WarningCallout title="Healthchecks Don’t Replace Retry Logic Inside Your App">
   <code>depends_on</code> only controls initial startup order when <code>docker compose up</code>{' '}
   runs. If your database restarts later at 3 AM due to an upgrade or memory spike, Docker restarts it
-  independently—so production APIs should still retry dropped database connections cleanly.
+  independently, so production APIs should still retry dropped database connections cleanly.
 </WarningCallout>
 
 <GoDeeper
@@ -122,12 +122,38 @@ volumes:
     flips from <code>starting</code> to <code>healthy</code>.
   </p>
   <p>
-    Pick native fast tools already shipped in each image—<code>pg_isready</code> (Postgres),{' '}
+    Pick native fast tools already shipped in each image, such as <code>pg_isready</code> (Postgres),{' '}
     <code>redis-cli ping</code> (Redis), or <code>mongosh --eval &quot;db.adminCommand(&apos;ping&apos;)&quot;</code>{' '}
     (MongoDB). On shell-less Distroless images, avoid <code>CMD-SHELL</code> and use JSON exec
     form like <code>[&quot;CMD&quot;, &quot;/app/healthcheck&quot;]</code>.
   </p>
 </GoDeeper>
+
+
+<StackExamples
+  title="Adding Native HEALTHCHECK Probes to Your Service"
+  node={{
+    filename: 'Dockerfile (Node Healthcheck)',
+    language: 'dockerfile',
+    note: 'Probe /healthz with Node fetch so zero extra curl binary is required.',
+    code: `HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --retries=3 \\
+  CMD node -e "fetch('http://127.0.0.1:3000/healthz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"`,
+  }}
+  python={{
+    filename: 'Dockerfile (Python Healthcheck)',
+    language: 'dockerfile',
+    note: 'Use stdlib urllib.request inside python:3.12-slim to probe /healthz cleanly.',
+    code: `HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --retries=3 \\
+  CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz')" || exit 1`,
+  }}
+  go={{
+    filename: 'Dockerfile (Go Self-Probe Subcommand)',
+    language: 'dockerfile',
+    note: 'Distroless Go images lack shells/curl; add a tiny -health flag right in your binary.',
+    code: `HEALTHCHECK --interval=15s --timeout=3s --start-period=5s --retries=3 \\
+  CMD ["/server", "-health"]`,
+  }}
+/>
 
 <RecapCard
   items={[

@@ -34,7 +34,7 @@ export const sections = [
     starts your app right inside that box.
   </p>
   <p>
-    Knowing this pipeline explains why <code>docker run</code> feels instant—and why{' '}
+    Knowing this pipeline explains why <code>docker run</code> feels instant, and why{' '}
     <code>docker create</code> can prepare a container on disk before actually starting its
     program.
   </p>
@@ -66,7 +66,7 @@ export const sections = [
       {
         title: '4. Plug In the Virtual Network Cable',
         description:
-          'dockerd creates a veth pair—attaching one end to the Docker bridge and placing the other end inside the container as eth0.',
+          'dockerd creates a veth pair, attaching one end to the Docker bridge and placing the other end inside the container as eth0.',
         code: 'ip link set veth-peer netns <pid>',
       },
       {
@@ -113,7 +113,7 @@ root      4142  4120  0 10:14 ?        00:00:00  \\_ nginx: master process nginx
   title="Linux Native vs Docker Desktop (macOS and Windows)"
 >
   <p>
-    On a Linux server, every step above talks straight to your machine&apos;s own kernel—so{' '}
+    On a Linux server, every step above talks straight to your machine&apos;s own kernel, so{' '}
     <code>ps</code> on the host actually shows your containerized apps!
   </p>
   <p>
@@ -123,6 +123,39 @@ root      4142  4120  0 10:14 ?        00:00:00  \\_ nginx: master process nginx
     <code>runc</code> execute the exact same Linux steps.
   </p>
 </ConceptExplanation>
+
+
+<StackExamples
+  title="Watch docker create -> start Across Runtimes"
+  node={{
+    filename: 'Two-Step Node Boot',
+    language: 'bash',
+    note: 'Create prepares OverlayFS and veth0; start forks Node as PID 1.',
+    code: `docker create --name api -p 3000:3000 myorg/node-api:1.0
+docker start api`,
+  }}
+  python={{
+    filename: 'Two-Step Python Boot',
+    language: 'bash',
+    note: 'Inspect namespaces immediately after starting uvicorn in detached mode.',
+    code: `docker create --name py-api -p 8000:8000 myorg/py-api:1.0
+docker start py-api && docker top py-api`,
+  }}
+  go={{
+    filename: 'Two-Step Go Boot',
+    language: 'bash',
+    note: 'Measure startup speed from docker create to running PID 1.',
+    code: `docker create --name go-api -p 8080:8080 myorg/go-api:1.0
+docker start go-api && docker ps --filter name=go-api`,
+  }}
+/>
+
+<PlaygroundCallout
+  title="Watch container creation attach upperdir, namespaces, and veth0"
+  description="Open the interactive Run Visualizer to inspect the runtime stack created when you launch a container."
+  to="/tools/visualizer?mode=run"
+  buttonLabel="Try it in Run Visualizer"
+/>
 
 <RecapCard
   items={[

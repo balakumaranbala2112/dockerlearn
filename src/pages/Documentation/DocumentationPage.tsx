@@ -20,7 +20,11 @@ import {
   getLessonByPath,
   getLessonUrl,
 } from '@/data/curriculum/chapters';
-import { getLessonLoader, type MdxLessonModule } from '@/content/registry';
+import {
+  getLessonLoader,
+  getLessonSourceMeta,
+  type MdxLessonModule,
+} from '@/content/registry';
 import { useLearningStore } from '@/stores/useLearningStore';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 
@@ -34,6 +38,7 @@ export function DocumentationPage() {
   const { recordLessonVisit, expandChapter } = useLearningStore();
 
   const [mdxModule, setMdxModule] = useState<MdxLessonModule | null>(null);
+  const [rawMdx, setRawMdx] = useState<string | null>(null);
   const [loadingMdx, setLoadingMdx] = useState(false);
 
   const activeLessonId = resolved?.lesson.id;
@@ -41,7 +46,7 @@ export function DocumentationPage() {
 
   useDocumentTitle(
     resolved
-      ? `${resolved.lesson.title} — Chapter ${resolved.chapter.number} | DockerLearn`
+      ? `${resolved.lesson.title} (Chapter ${resolved.chapter.number}) | DockerLearn`
       : 'Topic Not Found | DockerLearn',
     resolved
       ? `${resolved.lesson.summary} Learn ${resolved.lesson.title} with interactive architecture diagrams and hands-on examples.`
@@ -59,28 +64,34 @@ export function DocumentationPage() {
   useEffect(() => {
     if (!activeLessonId) {
       setMdxModule(null);
+      setRawMdx(null);
       return;
     }
 
     const loader = getLessonLoader(activeLessonId);
+    const meta = getLessonSourceMeta(activeLessonId);
     if (!loader) {
       setMdxModule(null);
+      setRawMdx(null);
       setLoadingMdx(false);
       return;
     }
 
     let cancelled = false;
     setLoadingMdx(true);
-    loader()
-      .then((mod) => {
+
+    Promise.all([loader(), meta ? meta.loadRaw() : Promise.resolve(null)])
+      .then(([mod, raw]) => {
         if (!cancelled) {
           setMdxModule(mod);
+          setRawMdx(raw);
           setLoadingMdx(false);
         }
       })
       .catch(() => {
         if (!cancelled) {
           setMdxModule(null);
+          setRawMdx(null);
           setLoadingMdx(false);
         }
       });
@@ -118,6 +129,9 @@ export function DocumentationPage() {
       : FALLBACK_TOC_SECTIONS;
 
   const MdxContent = mdxModule?.default;
+  const hasStackVariants = Boolean(
+    typeof rawMdx === 'string' && rawMdx.includes('<StackExamples')
+  );
 
   return (
     <DocsLayout
@@ -131,6 +145,7 @@ export function DocumentationPage() {
       <LessonHeader
         lessonId={lesson.id}
         lessonNumber={lesson.number}
+        lessonSlug={lesson.slug}
         title={lesson.title}
         summary={lesson.summary}
         readingTimeMinutes={lesson.readingTimeMinutes}
@@ -139,6 +154,8 @@ export function DocumentationPage() {
         chapterSlug={chapter.slug}
         firstChapterLessonSlug={chapter.lessons[0].slug}
         level={chapter.level}
+        rawMdx={rawMdx}
+        hasStackVariants={hasStackVariants}
       />
 
       <article className="py-6">
@@ -160,6 +177,8 @@ export function DocumentationPage() {
       </article>
 
       <PreviousNextNavigation
+        lessonId={lesson.id}
+        lessonTitle={lesson.title}
         previous={previous}
         next={next}
         currentChapter={{

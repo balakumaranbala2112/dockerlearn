@@ -97,7 +97,7 @@ export const CHAPTER_TESTS_01_05: ChapterFinalTest[] = [
           'Running Windows .exe binaries natively inside Linux without emulation',
         ],
         correctIndex: 2,
-        explanation: 'Docker did not invent kernel containers—it paired them with portable layered images, a registry hub, and an ergonomic CLI.',
+        explanation: 'Docker did not invent kernel containers; it paired them with portable layered images, a registry hub, and an ergonomic CLI.',
       },
       {
         type: 'multiple-choice',
@@ -248,7 +248,7 @@ export const CHAPTER_TESTS_01_05: ChapterFinalTest[] = [
           'It stores container logs inside /etc/passwd',
         ],
         correctIndex: 1,
-        explanation: 'runc initializes isolation boundaries, launches the process, and exits immediately—letting containerd-shim attach stdio and exit codes.',
+        explanation: 'runc initializes isolation boundaries, launches the process, and exits immediately, letting containerd-shim attach stdio and exit codes.',
       },
       {
         type: 'fill-command',
@@ -452,7 +452,7 @@ export const CHAPTER_TESTS_01_05: ChapterFinalTest[] = [
           'Seccomp syscall filters (restrict dangerous kernel calls)',
         ],
         correctIndices: [0, 1, 3],
-        explanation: 'Namespaces isolate visibility, cgroups cap resources, and seccomp trims syscalls—all on the shared host kernel without a per-container hypervisor.',
+        explanation: 'Namespaces isolate visibility, cgroups cap resources, and seccomp trims syscalls, all on the shared host kernel without a per-container hypervisor.',
       },
       {
         type: 'fill-command',
@@ -516,7 +516,7 @@ export const CHAPTER_TESTS_01_05: ChapterFinalTest[] = [
           'The host reboots',
         ],
         correctIndex: 1,
-        explanation: 'A container runs only as long as its foreground PID 1 process stays alive—backgrounding services breaks container lifecycle tracking.',
+        explanation: 'A container runs only as long as its foreground PID 1 process stays alive: backgrounding services breaks container lifecycle tracking.',
       },
       {
         type: 'fill-command',
@@ -606,7 +606,7 @@ export const CHAPTER_TESTS_01_05: ChapterFinalTest[] = [
         question: 'If an Express API container tries connecting to MongoDB via `mongodb://localhost:27017` on a bridge network, why does it fail?',
         options: [
           'MongoDB forbids connections over IPv4',
-          'Inside the API container, localhost points to the API container’s own network namespace—not the Mongo container',
+          'Inside the API container, localhost points to the API container’s own network namespace, not the Mongo container',
           'Docker Compose rewrites localhost to example.com',
           'Bridge networks block port 27017 permanently',
         ],
@@ -672,7 +672,7 @@ export const CHAPTER_TESTS_01_05: ChapterFinalTest[] = [
           'It disables Docker DNS inside containers',
         ],
         correctIndex: 1,
-        explanation: 'Internal bridge networks block outbound and external ingress routing—ideal for backend database tiers.',
+        explanation: 'Internal bridge networks block outbound and external ingress routing, ideal for backend database tiers.',
       },
     ],
   },

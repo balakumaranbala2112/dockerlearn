@@ -52,7 +52,7 @@ export function LessonFallbackRenderer({
         <InteractiveDiagram
           spec={{
             id: `${lesson.slug}-fallback`,
-            title: `${lesson.title} — Concept Flow`,
+            title: `${lesson.title}: Concept Flow`,
             chapterLabel: `Chapter ${chapter.number}`,
             lessonUrl: `/docs/${chapter.slug}/${lesson.slug}`,
             layout: 'left-to-right',

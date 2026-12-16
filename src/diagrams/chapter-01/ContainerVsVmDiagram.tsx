@@ -35,7 +35,7 @@ const LAYERS: Record<string, StackLayer> = {
     side: 'vm',
     label: 'Guest OS 1 · Guest OS 2 · Guest OS 3',
     sublabel: 'Full Independent Kernels',
-    role: 'Each VM boots its own operating system kernel, scheduler, and virtual device drivers—like building separate houses with duplicate plumbing.',
+    role: 'Each VM boots its own operating system kernel, scheduler, and virtual device drivers, like building separate houses with duplicate plumbing.',
     overhead: '512 MB–2 GB+ RAM & 15–60s boot time per VM',
   },
   'vm-hypervisor': {
@@ -59,7 +59,7 @@ const LAYERS: Record<string, StackLayer> = {
     side: 'container',
     label: 'App A · App B · App C',
     sublabel: 'Isolated Processes (PID 1)',
-    role: 'Each container runs an isolated process directly on the shared host kernel—like locked apartments sharing one building foundation.',
+    role: 'Each container runs an isolated process directly on the shared host kernel, like locked apartments sharing one building foundation.',
     overhead: 'Starts in 50–500 milliseconds',
   },
   'ct-bins': {
@@ -83,7 +83,7 @@ const LAYERS: Record<string, StackLayer> = {
     side: 'container',
     label: 'Host OS & Shared Linux Kernel',
     sublabel: 'Single Kernel for All Containers',
-    role: 'All containers call into one running host Linux kernel—eliminating Guest OS boot time and duplicated kernel memory.',
+    role: 'All containers call into one running host Linux kernel, eliminating Guest OS boot time and duplicated kernel memory.',
     overhead: 'High server density & near-native speed',
   },
   'ct-hw': {
@@ -261,7 +261,7 @@ export function ContainerVsVmDiagram() {
           ) : (
             <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
               <div className="space-y-2 rounded-lg border border-border bg-card/90 p-3.5">
-                <div className="flex items-center justify-between border-b border-border pb-2">
+                <div className="flex items-center justify-between pb-2">
                   <span className="text-xs font-semibold text-foreground">
                     Virtual Machine Stack
                   </span>
@@ -279,7 +279,7 @@ export function ContainerVsVmDiagram() {
               </div>
 
               <div className="space-y-2 rounded-lg border border-brand/30 bg-card/95 p-3.5">
-                <div className="flex items-center justify-between border-b border-border pb-2">
+                <div className="flex items-center justify-between pb-2">
                   <span className="text-xs font-semibold text-foreground">
                     Docker Container Stack
                   </span>
@@ -301,7 +301,7 @@ export function ContainerVsVmDiagram() {
 
         <div className="lg:col-span-4">
           <Card>
-            <CardHeader className="border-b border-border bg-surface/60 pb-3">
+            <CardHeader className=" bg-surface/60 pb-3">
               <div className="flex items-center justify-between">
                 <Badge
                   variant={selected.side === 'container' ? 'brand' : 'warning'}

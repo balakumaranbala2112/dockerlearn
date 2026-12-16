@@ -13,7 +13,7 @@ export const sections = [
 <StoryHook id="the-problem" title="Story: One Memory Leak Knocked Out SSH and Every App on the Server">
   <p>
     You launch a quick background worker container without any limits. Hours later a buggy loop
-    allocates 32 GB of RAM—every drop on the machine—forcing Linux to panic and kill critical host
+    allocates 32 GB of RAM (every drop on the machine), forcing Linux to panic and kill critical host
     services like <code>sshd</code> and healthy databases!
   </p>
   <p>
@@ -28,7 +28,7 @@ export const sections = [
 >
   <p>
     Resource limits on <code>docker run</code> program Linux <GlossaryTerm term="cgroup">cgroups</GlossaryTerm>{' '}
-    to fence off CPU, RAM, and task counts—yet memory and CPU react very differently when hit:
+    to fence off CPU, RAM, and task counts, yet memory and CPU react very differently when hit:
   </p>
   <ul>
     <li>
@@ -63,7 +63,7 @@ export const sections = [
 <div id="pids-limit" className="scroll-mt-20">
   <WarningCallout title="Watch Out for the --memory-swap Double Trap">
     If you pass <code>--memory=512m</code> without setting <code>--memory-swap</code>, Docker
-    automatically doubles it—letting your container burn 512 MB of RAM <em>plus</em> 512 MB of slow
+    automatically doubles it, letting your container burn 512 MB of RAM <em>plus</em> 512 MB of slow
     disk swap (1,024 MB total)! Set <code>--memory=512m --memory-swap=512m</code> whenever swap
     slowdowns or OOM surprises must be avoided, and pair it with <code>--pids-limit</code> so
     buggy subprocess loops cannot exhaust host PIDs.
@@ -89,7 +89,7 @@ OOMKilled=false ExitCode=0`}
 >
   <p>
     Passing <code>--cpus=1.5</code> programs the Linux Completely Fair Scheduler (<code>cpu.max</code>{' '}
-    set to <code>150000 100000</code> in cgroups v2)—allowing 150 ms of total CPU execution across
+    set to <code>150000 100000</code> in cgroups v2), allowing 150 ms of total CPU execution across
     cores per 100 ms wall-clock window before brief throttling kicks in.
   </p>
   <p>
@@ -99,9 +99,32 @@ OOMKilled=false ExitCode=0`}
   </p>
 </GoDeeper>
 
+
+<StackExamples
+  title="Tuning Heap & Runtime Concurrency to Match Cgroup Caps"
+  node={{
+    filename: 'Run Node With Heap Cap',
+    language: 'bash',
+    note: 'Keep V8 --max-old-space-size slightly under the container --memory ceiling.',
+    code: `docker run -d --memory=512m --cpus=1 -e NODE_OPTIONS="--max-old-space-size=384" myorg/node-api:1.0`,
+  }}
+  python={{
+    filename: 'Run Gunicorn Workers Safely',
+    language: 'bash',
+    note: 'Limit Gunicorn --workers to match --cpus so forked processes do not OOM.',
+    code: `docker run -d --memory=512m --cpus=1 myorg/py-api:1.0 gunicorn -w 2 -b 0.0.0.0:8000 app:app`,
+  }}
+  go={{
+    filename: 'Run Go With GOMEMLIMIT',
+    language: 'bash',
+    note: 'Set GOMEMLIMIT (~85% of --memory) so Go GC collects aggressively before cgroup OOM kills.',
+    code: `docker run -d --memory=256m --cpus=1 -e GOMEMLIMIT=200MiB myorg/go-api:1.0`,
+  }}
+/>
+
 <RecapCard
   items={[
-    'By default, Docker containers have zero RAM, CPU, or PID caps—always set limits on production services.',
+    'By default, Docker containers have zero RAM, CPU, or PID caps; always set limits on production services.',
     'Setting --memory=512m alone allows 512 MB RAM + 512 MB swap; set --memory-swap=512m to forbid swap.',
     '--cpus throttles CPU bandwidth smoothly without killing the app, whereas exceeding memory triggers OOM exit 137.',
   ]}

@@ -104,7 +104,7 @@ export const CHAPTER_TESTS_06_09: ChapterFinalTest[] = [
         question: 'Why does `docker system prune --volumes` require extreme caution?',
         options: [
           'It restarts every running container on the host',
-          'It deletes every named volume not currently attached to a running container—wiping stopped database volumes!',
+          'It deletes every named volume not currently attached to a running container, wiping stopped database volumes!',
           'It disables OverlayFS read-only layers',
           'It converts bind mounts into tmpfs mounts',
         ],
@@ -459,7 +459,7 @@ export const CHAPTER_TESTS_06_09: ChapterFinalTest[] = [
         question: 'In a Dockerized MERN stack, why does setting `VITE_API_BASE_URL` under Compose `environment:` fail to update the React frontend?',
         options: [
           'Docker Compose refuses variables starting with VITE_',
-          'Vite bundles static JavaScript at `docker build` time before running in users’ browsers—it never reads server container runtime env vars',
+          'Vite bundles static JavaScript at `docker build` time before running in users’ browsers; it never reads server container runtime env vars',
           'MongoDB caches frontend JS files permanently',
           'Nginx blocks VITE_ environment variables over HTTPS',
         ],
@@ -512,7 +512,7 @@ export const CHAPTER_TESTS_06_09: ChapterFinalTest[] = [
           'It runs containers in privileged mode',
         ],
         correctIndex: 1,
-        explanation: 'Most heavy compilation and dependency steps happen inside discarded builder stages—mode=max preserves them across ephemeral runners.',
+        explanation: 'Most heavy compilation and dependency steps happen inside discarded builder stages, so mode=max preserves them across ephemeral runners.',
       },
       {
         type: 'fill-command',

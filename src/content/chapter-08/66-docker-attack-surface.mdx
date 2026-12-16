@@ -1,11 +1,11 @@
 export const meta = {
   id: 'docker-attack-surface',
   title: 'Docker Attack Surface',
-  chapter: 'Chapter 08 — Docker Security',
+  chapter: 'Chapter 08: Docker Security',
   estimatedTime: '9 min read',
   difficulty: 'Intermediate',
   description:
-    'Identify high-risk Docker flags like mounting docker.sock, --network=host, and --pid=host—and apply hardened alternatives.',
+    'Identify high-risk Docker flags like mounting docker.sock, --network=host, and --pid=host, and apply hardened alternatives.',
 };
 
 export const sections = [
@@ -25,7 +25,7 @@ export const sections = [
     A monitoring container needs to list running containers, so an engineer mounts{' '}
     <code>/var/run/docker.sock:/var/run/docker.sock:ro</code>, feeling clever about adding{' '}
     <code>:ro</code>. What they miss is that <GlossaryTerm term="socket">docker.sock</GlossaryTerm> is
-    not a plain text file—it is a live control pipe straight to the Docker Engine API.
+    not a plain text file; it is a live control pipe straight to the Docker Engine API.
   </p>
   <p>
     Anyone holding access to that Unix socket can ask the daemon to launch a brand-new container
@@ -37,7 +37,7 @@ export const sections = [
 <AnalogyCard
   id="analogy"
   title="Putting Glass Over the Controls, With a Button to Call the Guard"
-  metaphor="File :ro stops renaming the intercom—it does not stop pressing Talk"
+  metaphor="File :ro stops renaming the intercom; it does not stop pressing Talk"
 >
   <p>
     Mounting <code>docker.sock:ro</code> is like putting a rule that says &ldquo;nobody may
@@ -60,7 +60,7 @@ export const sections = [
 <ConceptExplanation id="socket-myth" title="Proof: A Socket Mount Allows POST Requests Even With :ro">
   <p>
     POSIX filesystem flags only decide whether a process can rename or unlink the socket file node
-    itself—not which HTTP <code>GET</code> or <code>POST</code> requests travel over the connected
+    itself, not which HTTP <code>GET</code> or <code>POST</code> requests travel over the connected
     stream. Inside a container holding <code>docker.sock:ro</code>, an attacker can immediately
     mount the host root drive:
   </p>
@@ -151,7 +151,7 @@ networks:
     Any container with outbound bridge traffic on AWS EC2 can reach{' '}
     <code>169.254.169.254</code> unless restricted. Enforce{' '}
     <GlossaryTerm term="imdsv2">AWS IMDSv2</GlossaryTerm> with a hop limit of <code>1</code> on
-    your EC2 host—because packets traversing Docker&apos;s virtual bridge decrement TTL by one, a
+    your EC2 host. Because packets traversing Docker&apos;s virtual bridge decrement TTL by one, a
     hop limit of 1 blocks container access to instance IAM credentials cleanly.
   </p>
 </WarningCallout>
@@ -167,9 +167,46 @@ networks:
   </p>
 </GoDeeper>
 
+
+<StackExamples
+  title="Safer Alternatives to Mounting docker.sock"
+  node={{
+    filename: 'Deploy Node Without docker.sock',
+    language: 'yaml',
+    note: 'Never mount /var/run/docker.sock into web apps; use a separate CI runner or read-only socket proxy if telemetry is needed.',
+    code: `services:
+  api:
+    image: myorg/node-api:1.0
+    read_only: true
+    cap_drop: ["ALL"]
+    networks: [app_net]`,
+  }}
+  python={{
+    filename: 'Deploy Python Telemetry Without Host PID',
+    language: 'yaml',
+    note: 'Avoid --pid=host and --network=host unless running vetted node-level agents.',
+    code: `services:
+  worker:
+    image: myorg/py-worker:1.0
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]`,
+  }}
+  go={{
+    filename: 'Minimal Attack Surface With Distroless Go',
+    language: 'yaml',
+    note: 'No shell, curl, or package manager inside the container limits post-exploit movement.',
+    code: `services:
+  gateway:
+    image: myorg/go-gateway:1.0
+    user: "65532:65532"
+    read_only: true
+    cap_drop: ["ALL"]`,
+  }}
+/>
+
 <RecapCard
   items={[
-    'Mounting docker.sock—even with :ro—gives daemon-level control equivalent to host root access.',
+    'Mounting docker.sock (even with :ro) gives daemon-level control equivalent to host root access.',
     'Replace direct socket mounts with filtered read-only proxies or static configuration files.',
     'Avoid --network=host and --pid=host because they dissolve network and process isolation boundaries.',
     'Enforce AWS IMDSv2 hop-limit=1 and internal backend networks to block cloud metadata theft and lateral movement.',

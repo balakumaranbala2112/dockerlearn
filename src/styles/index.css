@@ -3,9 +3,13 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-display: "Plus Jakarta Sans", "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.25rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.375rem;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -45,123 +49,135 @@
 }
 
 :root {
-  --background: #ffffff;
-  --foreground: #0f172a;
-  --prose: #1e293b;
-  --surface: #f8fafc;
-  --surface-elevated: #ffffff;
-  --card: #ffffff;
-  --card-foreground: #0f172a;
-  --popover: #ffffff;
-  --popover-foreground: #0f172a;
-  --primary: #0f172a;
-  --primary-foreground: #ffffff;
-  --secondary: #f1f5f9;
-  --secondary-foreground: #1e293b;
-  --muted: #f1f5f9;
-  --muted-foreground: #475569;
-  --accent: #f1f5f9;
-  --accent-foreground: #0f172a;
-  --destructive: #dc2626;
-  --destructive-foreground: #ffffff;
-  --border: #e2e8f0;
-  --input: #cbd5e1;
-  --ring: #0284c7;
-  --brand: #0369a1;
-  --brand-foreground: #ffffff;
-  --brand-subtle: #e0f2fe;
-  --code-bg: #f8fafc;
-  --code-border: #e2e8f0;
+  --background: #FBF9F5;
+  --foreground: #1C1917;
+  --prose: #292524;
+  --surface: #F3EFE6;
+  --surface-elevated: #FFFDF8;
+  --card: #FFFDF8;
+  --card-foreground: #1C1917;
+  --popover: #FFFDF8;
+  --popover-foreground: #1C1917;
+  --primary: #1C1917;
+  --primary-foreground: #FBF9F5;
+  --secondary: #ECE6DA;
+  --secondary-foreground: #292524;
+  --muted: #ECE6DA;
+  --muted-foreground: #57534E;
+  --accent: #EAE3D5;
+  --accent-foreground: #1C1917;
+  --destructive: #991B1B;
+  --destructive-foreground: #FFFDF8;
+  --border: #E2DBD0;
+  --input: #D4CCC0;
+  --ring: #9A3412;
+  --brand: #9A3412;
+  --brand-foreground: #FFFDF8;
+  --brand-subtle: #F5E6DC;
+  --code-bg: #F3EFE6;
+  --code-border: #E2DBD0;
 
-  --info: #0369a1;
-  --info-subtle: #e0f2fe;
-  --success: #047857;
-  --success-subtle: #d1fae5;
-  --warning: #b45309;
-  --warning-subtle: #fef3c7;
-  --danger: #b91c1c;
-  --danger-subtle: #fee2e2;
-  --chapter-btn-fg: #ffffff;
+  --info: #0E5A7A;
+  --info-subtle: #E3F1F7;
+  --success: #166534;
+  --success-subtle: #E4F3E8;
+  --warning: #A16207;
+  --warning-subtle: #F9EED7;
+  --danger: #991B1B;
+  --danger-subtle: #FBE4E4;
+  --chapter-btn-fg: #FFFDF8;
 
-  /* Chapter accent tokens (WCAG AA on light surface) */
-  --ch-01: #0369a1;
-  --ch-01-subtle: #e0f2fe;
-  --ch-02: #4338ca;
-  --ch-02-subtle: #e0e7ff;
-  --ch-03: #6d28d9;
-  --ch-03-subtle: #ede9fe;
-  --ch-04: #0f766e;
-  --ch-04-subtle: #ccfbf1;
-  --ch-05: #047857;
-  --ch-05-subtle: #d1fae5;
-  --ch-06: #b45309;
-  --ch-06-subtle: #fef3c7;
-  --ch-07: #c2410c;
-  --ch-07-subtle: #ffedd5;
-  --ch-08: #be123c;
-  --ch-08-subtle: #ffe4e6;
-  --ch-09: #0e7490;
-  --ch-09-subtle: #cffafe;
+  /* Spacing scale tokens (4 / 8 / 12 / 16 / 24 / 32 / 48 / 64 / 96 / 128) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --space-24: 96px;
+  --space-32: 128px;
+
+  /* Chapter accent tokens (WCAG AA+ on warm paper #FBF9F5) */
+  --ch-01: #9A3412;
+  --ch-01-subtle: #F5E6DC;
+  --ch-02: #1E40AF;
+  --ch-02-subtle: #E4ECFB;
+  --ch-03: #92400E;
+  --ch-03-subtle: #F8ECD6;
+  --ch-04: #0F766E;
+  --ch-04-subtle: #DFEFEF;
+  --ch-05: #166534;
+  --ch-05-subtle: #E2F2E6;
+  --ch-06: #B45309;
+  --ch-06-subtle: #F9EAD6;
+  --ch-07: #C2410C;
+  --ch-07-subtle: #F8E6DA;
+  --ch-08: #9F1239;
+  --ch-08-subtle: #F9E3E9;
+  --ch-09: #0E5A7A;
+  --ch-09-subtle: #E1EFF5;
 }
 
 .dark {
-  --background: #090b0f;
-  --foreground: #f8fafc;
-  --prose: #e2e8f0;
-  --surface: #0f131a;
-  --surface-elevated: #141923;
-  --card: #0f131a;
-  --card-foreground: #f8fafc;
-  --popover: #11161f;
-  --popover-foreground: #f8fafc;
-  --primary: #f8fafc;
-  --primary-foreground: #090b0f;
-  --secondary: #161c26;
-  --secondary-foreground: #e2e8f0;
-  --muted: #161c26;
-  --muted-foreground: #94a3b8;
-  --accent: #1a2230;
-  --accent-foreground: #f8fafc;
-  --destructive: #ef4444;
-  --destructive-foreground: #ffffff;
-  --border: #1e2736;
-  --input: #273244;
-  --ring: #38bdf8;
-  --brand: #38bdf8;
-  --brand-foreground: #041019;
-  --brand-subtle: #0c2438;
-  --code-bg: #0c1017;
-  --code-border: #1e2736;
+  --background: #12110F;
+  --foreground: #F5F2EB;
+  --prose: #E7E2D8;
+  --surface: #1A1815;
+  --surface-elevated: #23201C;
+  --card: #1A1815;
+  --card-foreground: #F5F2EB;
+  --popover: #23201C;
+  --popover-foreground: #F5F2EB;
+  --primary: #F5F2EB;
+  --primary-foreground: #12110F;
+  --secondary: #26231E;
+  --secondary-foreground: #E7E2D8;
+  --muted: #26231E;
+  --muted-foreground: #A8A29E;
+  --accent: #2B2721;
+  --accent-foreground: #F5F2EB;
+  --destructive: #F87171;
+  --destructive-foreground: #12110F;
+  --border: #2E2A24;
+  --input: #3C372F;
+  --ring: #FB923C;
+  --brand: #FB923C;
+  --brand-foreground: #1A1109;
+  --brand-subtle: #321F12;
+  --code-bg: #181613;
+  --code-border: #2E2A24;
 
-  --info: #38bdf8;
-  --info-subtle: #0c2438;
-  --success: #34d399;
-  --success-subtle: #062c22;
-  --warning: #fbbf24;
-  --warning-subtle: #2e1f05;
-  --danger: #f87171;
-  --danger-subtle: #2f1014;
-  --chapter-btn-fg: #090b0f;
+  --info: #38BDF8;
+  --info-subtle: #112A36;
+  --success: #4ADE80;
+  --success-subtle: #11291B;
+  --warning: #FACC15;
+  --warning-subtle: #2F260B;
+  --danger: #F87171;
+  --danger-subtle: #351517;
+  --chapter-btn-fg: #12110F;
 
-  /* Chapter accent tokens (WCAG AA on dark surface) */
-  --ch-01: #38bdf8;
-  --ch-01-subtle: #0c2438;
-  --ch-02: #818cf8;
-  --ch-02-subtle: #1b1d3e;
-  --ch-03: #a78bfa;
-  --ch-03-subtle: #24193d;
-  --ch-04: #2dd4bf;
-  --ch-04-subtle: #092b28;
-  --ch-05: #34d399;
-  --ch-05-subtle: #07291f;
-  --ch-06: #fbbf24;
-  --ch-06-subtle: #2e1f05;
-  --ch-07: #fb923c;
-  --ch-07-subtle: #311908;
-  --ch-08: #fb7185;
-  --ch-08-subtle: #33101a;
-  --ch-09: #22d3ee;
-  --ch-09-subtle: #082b33;
+  /* Chapter accent tokens (WCAG AA+ on warm charcoal #12110F) */
+  --ch-01: #FB923C;
+  --ch-01-subtle: #321F12;
+  --ch-02: #60A5FA;
+  --ch-02-subtle: #16243E;
+  --ch-03: #FBBF24;
+  --ch-03-subtle: #31250E;
+  --ch-04: #2DD4BF;
+  --ch-04-subtle: #0F2B28;
+  --ch-05: #4ADE80;
+  --ch-05-subtle: #11291B;
+  --ch-06: #F59E0B;
+  --ch-06-subtle: #30220C;
+  --ch-07: #FB923C;
+  --ch-07-subtle: #341D11;
+  --ch-08: #FB7185;
+  --ch-08-subtle: #34141F;
+  --ch-09: #38BDF8;
+  --ch-09-subtle: #112A36;
 }
 
 @layer base {
@@ -178,12 +194,15 @@
   body {
     background-color: var(--background);
     color: var(--foreground);
-    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    font-size: 17px;
     line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
   h1, h2, h3, h4 {
     font-family: var(--font-display);
+    letter-spacing: -0.02em;
   }
 
   code,
@@ -193,25 +212,52 @@
   }
 }
 
-/* Readable long-form lesson prose */
+/* Fluid typography classes derived from DESIGN.md */
+.type-display {
+  font-family: var(--font-display);
+  font-size: clamp(2.35rem, 4.5vw, 3.5rem);
+  line-height: 1.07;
+  letter-spacing: -0.025em;
+  font-weight: 800;
+}
+
+.type-h1 {
+  font-family: var(--font-display);
+  font-size: clamp(1.85rem, 3vw, 2.5rem);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  font-weight: 700;
+}
+
+.type-h2 {
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 2.2vw, 1.875rem);
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+  font-weight: 700;
+}
+
+.type-h3 {
+  font-family: var(--font-display);
+  font-size: clamp(1.2rem, 1.5vw, 1.375rem);
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  font-weight: 600;
+}
+
+/* Readable long-form lesson prose (~68ch column, 17/28) */
 .lesson-prose {
-  font-size: 1rem;
-  line-height: 1.75;
+  font-size: 1.0625rem;
+  line-height: 1.65;
   color: var(--prose);
+  max-width: 68ch;
 }
 
 .lesson-prose :not(pre) > code {
   overflow-wrap: anywhere;
 }
 
-@media (min-width: 640px) {
-  .lesson-prose {
-    font-size: 1.0625rem;
-    line-height: 1.75;
-  }
-}
-
-/* Subtle technical dot grid for architecture canvases */
+/* Subtle technical dot canvas when needed inside SVG illustrations */
 .bg-diagram-grid {
   background-image: radial-gradient(circle, var(--border) 1px, transparent 1px);
   background-size: 20px 20px;
@@ -242,5 +288,22 @@
   }
   to {
     stroke-dashoffset: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  button:not(:disabled):active,
+  a[class*="rounded-full"]:active,
+  a[class*="rounded-xl"]:active {
+    transform: scale(0.985);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

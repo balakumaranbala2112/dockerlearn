@@ -1,5 +1,3 @@
-import type { Edge, Node } from '@xyflow/react';
-
 export type ArchNodeCategory =
   | 'client'
   | 'daemon'
@@ -33,20 +31,27 @@ export interface ArchNodeData extends Record<string, unknown> {
   details: string[];
   tooltip?: string;
   cliCommand?: string;
-  isHighlighted?: boolean;
-  isDimmed?: boolean;
+  lane?: 'left' | 'right';
 }
 
 export interface ArchEdgeData extends Record<string, unknown> {
   protocol?: string;
   description?: string;
-  isHighlighted?: boolean;
-  isDimmed?: boolean;
-  curved?: boolean;
 }
 
-export type ArchNode = Node<ArchNodeData, 'archNode'>;
-export type ArchEdge = Edge<ArchEdgeData, 'archEdge'>;
+export interface ArchNode {
+  id: string;
+  position: { x: number; y: number };
+  data: ArchNodeData;
+}
+
+export interface ArchEdge {
+  id: string;
+  source: string;
+  target: string;
+  label?: string;
+  data?: ArchEdgeData;
+}
 
 export interface DiagramStep {
   title: string;

@@ -32,7 +32,7 @@ export function CheatSheetPage() {
 
   return (
     <PageContainer className="print:max-w-none print:p-0">
-      <div className="mb-6 flex flex-col justify-between gap-4 border-b border-border pb-5 sm:flex-row sm:items-end print:border-none print:pb-3">
+      <div className="mb-6 flex flex-col justify-between gap-4 pb-5 sm:flex-row sm:items-end print:border-none print:pb-3">
         <div className="space-y-1.5">
           <Link
             to="/tools"
@@ -68,10 +68,10 @@ export function CheatSheetPage() {
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 print:grid-cols-2 print:gap-3">
         <Card className="print:shadow-none">
-          <CardHeader className="py-3 border-b border-border bg-surface/60">
+          <CardHeader className="py-3 bg-surface/60">
             <CardTitle className="text-sm font-bold">Core Docker CLI Commands</CardTitle>
           </CardHeader>
-          <CardContent className="divide-y divide-border p-0">
+          <CardContent className="p-0">
             {DOCKER_COMMANDS.slice(0, 10).map((cmd) => (
               <div key={cmd.command} className="px-4 py-2.5 text-xs space-y-0.5">
                 <div className="font-mono font-semibold text-brand">{cmd.example}</div>
@@ -83,10 +83,10 @@ export function CheatSheetPage() {
 
         <div className="space-y-5 print:space-y-3">
           <Card className="print:shadow-none">
-            <CardHeader className="py-3 border-b border-border bg-surface/60">
+            <CardHeader className="py-3 bg-surface/60">
               <CardTitle className="text-sm font-bold">Dockerfile Instructions</CardTitle>
             </CardHeader>
-            <CardContent className="divide-y divide-border p-0">
+            <CardContent className="p-0">
               {DOCKERFILE_QUICK.map(([inst, desc]) => (
                 <div key={inst} className="px-4 py-2 text-xs space-y-0.5">
                   <div className="font-mono font-semibold text-foreground">{inst}</div>
@@ -97,10 +97,10 @@ export function CheatSheetPage() {
           </Card>
 
           <Card className="print:shadow-none">
-            <CardHeader className="py-3 border-b border-border bg-surface/60">
+            <CardHeader className="py-3 bg-surface/60">
               <CardTitle className="text-sm font-bold">Docker Compose Essentials</CardTitle>
             </CardHeader>
-            <CardContent className="divide-y divide-border p-0">
+            <CardContent className="p-0">
               {COMPOSE_QUICK.map(([cmd, desc]) => (
                 <div key={cmd} className="px-4 py-2 text-xs space-y-0.5">
                   <div className="font-mono font-semibold text-brand">{cmd}</div>

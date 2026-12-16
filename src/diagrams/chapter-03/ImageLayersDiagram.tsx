@@ -190,7 +190,7 @@ export function ImageLayersDiagram() {
 
         <div className="lg:col-span-4">
           <Card>
-            <CardHeader className="border-b border-border bg-surface/60 pb-3">
+            <CardHeader className=" bg-surface/60 pb-3">
               <div className="flex items-center justify-between">
                 <Badge variant={selected.writable ? 'brand' : 'outline'} className="font-mono text-xs">
                   {selected.writable ? 'Read-Write (upperdir)' : 'Read-Only (lowerdir)'}

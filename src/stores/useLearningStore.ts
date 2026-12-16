@@ -8,6 +8,11 @@ export interface RecentLessonEntry {
 
 export type PreferredStack = 'node' | 'python' | 'go';
 
+export interface ProjectStepProgressState {
+  currentStep: number;
+  completedSteps: number[];
+}
+
 export interface QuizAttemptState {
   answers: Record<number, unknown>;
   correctCount: number;
@@ -48,6 +53,7 @@ interface LearningState {
   preferredStack: PreferredStack;
   completedLabIds: string[];
   completedChallengeIds: string[];
+  projectStepProgress: Record<string, ProjectStepProgressState>;
   xp: number;
   streakDays: number;
   lastStudyDate: string | null;
@@ -56,6 +62,9 @@ interface LearningState {
   setPreferredStack: (stack: PreferredStack) => void;
   markLabComplete: (labId: string) => void;
   markChallengeComplete: (challengeId: string) => void;
+  setProjectCurrentStep: (projectId: string, stepIndex: number) => void;
+  markProjectStepComplete: (projectId: string, stepIndex: number, totalSteps: number) => void;
+  resetProjectProgress: (projectId: string) => void;
   markLessonComplete: (lessonId: string) => void;
   toggleBookmark: (lessonId: string) => void;
   recordLessonVisit: (lessonId: string) => void;
@@ -79,6 +88,8 @@ interface LearningState {
     correctQuestionIndices: number[]
   ) => void;
   clearChapterTestAnswers: (chapterId: string) => void;
+  exportProgressJson: () => string;
+  importProgressJson: (rawJson: string) => { ok: boolean; error?: string };
   resetProgress: () => void;
 }
 
@@ -94,6 +105,7 @@ export const useLearningStore = create<LearningState>()(
       preferredStack: 'node',
       completedLabIds: [],
       completedChallengeIds: [],
+      projectStepProgress: {},
       xp: 0,
       streakDays: 0,
       lastStudyDate: null,
@@ -120,6 +132,50 @@ export const useLearningStore = create<LearningState>()(
           completedChallengeIds: [...get().completedChallengeIds, challengeId],
           xp: alreadyAwarded ? get().xp : get().xp + 60,
           awardedXpKeys: alreadyAwarded ? get().awardedXpKeys : [...get().awardedXpKeys, key],
+        });
+      },
+
+      setProjectCurrentStep: (projectId, stepIndex) => {
+        const current = get().projectStepProgress[projectId] ?? { currentStep: 0, completedSteps: [] };
+        set({
+          projectStepProgress: {
+            ...get().projectStepProgress,
+            [projectId]: {
+              ...current,
+              currentStep: Math.max(0, stepIndex),
+            },
+          },
+        });
+      },
+
+      markProjectStepComplete: (projectId, stepIndex, totalSteps) => {
+        const current = get().projectStepProgress[projectId] ?? { currentStep: 0, completedSteps: [] };
+        const nextCompleted = current.completedSteps.includes(stepIndex)
+          ? current.completedSteps
+          : [...current.completedSteps, stepIndex].sort((a, b) => a - b);
+        const nextStep = stepIndex + 1 < totalSteps ? stepIndex + 1 : stepIndex;
+
+        set({
+          projectStepProgress: {
+            ...get().projectStepProgress,
+            [projectId]: {
+              currentStep: nextStep,
+              completedSteps: nextCompleted,
+            },
+          },
+        });
+
+        if (nextCompleted.length >= totalSteps) {
+          get().markLabComplete(projectId);
+        }
+      },
+
+      resetProjectProgress: (projectId) => {
+        const next = { ...get().projectStepProgress };
+        delete next[projectId];
+        set({
+          projectStepProgress: next,
+          completedLabIds: get().completedLabIds.filter((id) => id !== projectId),
         });
       },
 
@@ -316,6 +372,82 @@ export const useLearningStore = create<LearningState>()(
         set({ chapterTestProgress: next });
       },
 
+      exportProgressJson: () => {
+        const s = get();
+        return JSON.stringify(
+          {
+            version: 1,
+            exportedAt: new Date().toISOString(),
+            completedLessonIds: s.completedLessonIds,
+            bookmarkedLessonIds: s.bookmarkedLessonIds,
+            recentlyViewed: s.recentlyViewed,
+            expandedChapterIds: s.expandedChapterIds,
+            quizProgress: s.quizProgress,
+            chapterTestProgress: s.chapterTestProgress,
+            preferredStack: s.preferredStack,
+            completedLabIds: s.completedLabIds,
+            completedChallengeIds: s.completedChallengeIds,
+            projectStepProgress: s.projectStepProgress,
+          },
+          null,
+          2
+        );
+      },
+
+      importProgressJson: (rawJson) => {
+        try {
+          const parsed = JSON.parse(rawJson) as Record<string, unknown>;
+          if (!parsed || typeof parsed !== 'object') {
+            return { ok: false, error: 'Backup file does not contain a valid JSON object.' };
+          }
+          const strArray = (v: unknown, fallback: string[]) =>
+            Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : fallback;
+          const objRecord = <T,>(v: unknown, fallback: Record<string, T>) =>
+            v && typeof v === 'object' && !Array.isArray(v)
+              ? (v as Record<string, T>)
+              : fallback;
+
+          const stack =
+            parsed.preferredStack === 'python' ||
+            parsed.preferredStack === 'go' ||
+            parsed.preferredStack === 'node'
+              ? parsed.preferredStack
+              : get().preferredStack;
+
+          const recent = Array.isArray(parsed.recentlyViewed)
+            ? parsed.recentlyViewed.filter(
+                (entry): entry is RecentLessonEntry =>
+                  Boolean(entry) &&
+                  typeof entry === 'object' &&
+                  typeof (entry as RecentLessonEntry).lessonId === 'string' &&
+                  typeof (entry as RecentLessonEntry).visitedAt === 'string'
+              )
+            : get().recentlyViewed;
+
+          set({
+            completedLessonIds: strArray(parsed.completedLessonIds, get().completedLessonIds),
+            bookmarkedLessonIds: strArray(parsed.bookmarkedLessonIds, get().bookmarkedLessonIds),
+            expandedChapterIds: strArray(parsed.expandedChapterIds, get().expandedChapterIds),
+            completedLabIds: strArray(parsed.completedLabIds, get().completedLabIds),
+            completedChallengeIds: strArray(parsed.completedChallengeIds, get().completedChallengeIds),
+            quizProgress: objRecord<QuizAttemptState>(parsed.quizProgress, get().quizProgress),
+            chapterTestProgress: objRecord<ChapterTestAttemptState>(
+              parsed.chapterTestProgress,
+              get().chapterTestProgress
+            ),
+            preferredStack: stack,
+            recentlyViewed: recent,
+            projectStepProgress: objRecord<ProjectStepProgressState>(
+              parsed.projectStepProgress,
+              get().projectStepProgress
+            ),
+          });
+          return { ok: true };
+        } catch {
+          return { ok: false, error: 'Could not parse JSON backup file.' };
+        }
+      },
+
       resetProgress: () => {
         set({
           completedLessonIds: [],
@@ -323,6 +455,7 @@ export const useLearningStore = create<LearningState>()(
           recentlyViewed: [],
           quizProgress: {},
           chapterTestProgress: {},
+          projectStepProgress: {},
           xp: 0,
           streakDays: 0,
           lastStudyDate: null,

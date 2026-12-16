@@ -92,7 +92,7 @@ export function MultiStageBuildDiagram() {
             </div>
             <p className="text-sm text-prose">
               Compilers, build caches, TypeScript source, and devDependencies all remain in the final
-              production image—slowing pulls and increasing CVE vulnerabilities.
+              production image, slowing pulls and increasing CVE vulnerabilities.
             </p>
           </div>
         )}

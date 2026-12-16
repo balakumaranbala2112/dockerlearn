@@ -38,7 +38,7 @@ export const sections = [
     hide from the <GlossaryTerm term="build-context">build context</GlossaryTerm>.
   </p>
   <p>
-    Any file matched by <code>.dockerignore</code> is completely invisible to <code>COPY . .</code>—so
+    Any file matched by <code>.dockerignore</code> is completely invisible to <code>COPY . .</code>, so
     it cannot bloat your image, break your build cache whenever you make a Git commit, or leak local{' '}
     <code>.env</code> passwords onto Docker Hub.
   </p>
@@ -156,6 +156,51 @@ EOF`}
     <code>*</code> excludes it from <code>COPY . .</code>.
   </p>
 </GoDeeper>
+
+
+<StackExamples
+  title="Stack-Specific .dockerignore Rules"
+  node={{
+    filename: '.dockerignore (Node.js)',
+    language: 'text',
+    note: 'Never upload host node_modules or local .env files into the build.',
+    code: `node_modules
+dist
+.git
+.env*
+npm-debug.log*`,
+  }}
+  python={{
+    filename: '.dockerignore (Python)',
+    language: 'text',
+    note: 'Skips virtual environments, bytecode caches, and local test caches.',
+    code: `.venv
+venv
+__pycache__
+*.pyc
+.pytest_cache
+.git
+.env*`,
+  }}
+  go={{
+    filename: '.dockerignore (Go)',
+    language: 'text',
+    note: 'Skips precompiled macOS/Windows binaries and local test coverage output.',
+    code: `bin/
+tmp/
+*.exe
+coverage.out
+.git
+.env*`,
+  }}
+/>
+
+<PlaygroundCallout
+  title="See .dockerignore shrink the build context in action"
+  description="Open the Build Visualizer to compare ignored secrets and dependency folders against files sent to BuildKit."
+  to="/tools/visualizer?mode=build"
+  buttonLabel="Try it in Build Visualizer"
+/>
 
 <RecapCard
   items={[

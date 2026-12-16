@@ -98,7 +98,7 @@ export function StorageMountsDiagram() {
             <p>
               {removed
                 ? 'WIPED from RAM immediately when container stopped.'
-                : 'Never written to host disk—used for sensitive transient tokens.'}
+                : 'Never written to host disk; used for sensitive transient tokens.'}
             </p>
           </CardContent>
         </Card>

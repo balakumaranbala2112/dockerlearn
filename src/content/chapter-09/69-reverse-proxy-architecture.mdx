@@ -12,7 +12,7 @@ export const sections = [
 <StoryHook id="the-problem" title="Every App Container Managing SSL Certificates Is a Maintenance Nightmare">
   <p>
     A developer wants HTTPS and routes traffic straight to their Express container on port{' '}
-    <code>443</code>. Two months later, they add a React frontend container and a Python worker—and
+    <code>443</code>. Two months later, they add a React frontend container and a Python worker, and
     realize only one container can bind port <code>443</code> on the server IP! Worse, every
     backend framework now has to handle TLS certificate renewals, compression, and rate limiting.
   </p>
@@ -150,7 +150,7 @@ strict-transport-security: max-age=31536000`}
   <p>
     Remember to configure <code>app.set(&apos;trust proxy&apos;, 1)</code> in Express so rate
     limiters read the visitor&apos;s IP from <code>X-Forwarded-For</code> rather than Nginx&apos;s
-    internal <code>172.x</code> IP—and never publish port <code>3000</code> on the host, or
+    internal <code>172.x</code> IP, and never publish port <code>3000</code> on the host, or
     attackers can hit your API directly with fake <code>X-Forwarded-For</code> headers.
   </p>
 </WarningCallout>
@@ -166,6 +166,44 @@ strict-transport-security: max-age=31536000`}
     <GlossaryTerm term="dns">Docker DNS</GlossaryTerm> every 10 seconds cleanly.
   </p>
 </GoDeeper>
+
+
+<StackExamples
+  title="Nginx Proxying Traffic Cleanly to Internal App Containers"
+  node={{
+    filename: 'nginx.conf (Proxy to Node API)',
+    language: 'nginx',
+    note: 'Forward /api requests over internal Compose DNS to http://api:3000.',
+    code: `location /api/ {
+  proxy_pass http://api:3000;
+  proxy_set_header Host $host;
+  proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+  proxy_set_header X-Forwarded-Proto $scheme;
+}`,
+  }}
+  python={{
+    filename: 'nginx.conf (Proxy to Uvicorn/Gunicorn)',
+    language: 'nginx',
+    note: 'Terminates HTTPS at Nginx and passes plain HTTP cleanly to api:8000.',
+    code: `location /api/ {
+  proxy_pass http://api:8000;
+  proxy_set_header Host $host;
+  proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+  proxy_set_header X-Forwarded-Proto $scheme;
+}`,
+  }}
+  go={{
+    filename: 'nginx.conf (Proxy to Go Backend)',
+    language: 'nginx',
+    note: 'Enables HTTP/1.1 keepalive connections cleanly to upstream Go servers.',
+    code: `location /api/ {
+  proxy_pass http://api:8080;
+  proxy_http_version 1.1;
+  proxy_set_header Host $host;
+  proxy_set_header X-Real-IP $remote_addr;
+}`,
+  }}
+/>
 
 <RecapCard
   items={[

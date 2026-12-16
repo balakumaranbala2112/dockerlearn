@@ -14,16 +14,16 @@ export function ComparisonTable({
   highlightColumn,
 }: ComparisonTableProps) {
   return (
-    <div className="my-7 overflow-hidden rounded-xl border border-border bg-card shadow-2xs">
-      <div className="overflow-x-auto">
+    <div className="my-7 max-w-full overflow-hidden rounded-2xl bg-surface/70">
+      <div className="max-w-full overflow-x-auto">
         <table className="w-full border-collapse text-left text-sm">
           {caption && (
-            <caption className="border-b border-border bg-surface px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            <caption className="bg-surface px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               {caption}
             </caption>
           )}
           <thead>
-            <tr className="border-b border-border bg-surface/80">
+            <tr className="bg-surface">
               {headers.map((header, idx) => (
                 <th
                   key={header}
@@ -38,7 +38,7 @@ export function ComparisonTable({
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-border">
+          <tbody className="">
             {rows.map((row, rIdx) => (
               <tr key={rIdx} className="hover:bg-surface/40 transition-colors">
                 {row.map((cell, cIdx) => (

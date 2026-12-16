@@ -10,11 +10,11 @@ export const sections = [
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
-<StoryHook id="the-problem" title="Story: My Database Survived Three Restarts—Then Vanished During a Routine Upgrade!">
+<StoryHook id="the-problem" title="Story: My Database Survived Three Restarts, Then Vanished During a Routine Upgrade!">
   <p>
     You start a test database without a volume, save customer orders, stop and start the container
-    a few times—and every single order is still there! Confident it works, you run{' '}
-    <code>docker rm</code> to upgrade to a newer image tag—and every row disappears permanently!
+    a few times, and every single order is still there! Confident it works, you run{' '}
+    <code>docker rm</code> to upgrade to a newer image tag, and every row disappears permanently!
   </p>
   <p>
     Why did it survive restarts yet vanish during an upgrade? Because stopping keeps a
@@ -31,8 +31,8 @@ export const sections = [
     in its temporary writable layer (<code>upperdir</code>).
   </p>
   <p>
-    <code>docker stop</code> and <code>docker restart</code> leave that container ID—and its
-    writable layer—on disk. The trap snaps later when you need to upgrade your image or change port
+    <code>docker stop</code> and <code>docker restart</code> leave that container ID (and its
+    writable layer) on disk. The trap snaps later when you need to upgrade your image or change port
     flags: you can&apos;t edit those flags in place, so you delete and recreate the container, wiping
     out its private writable layer along with all your data.
   </p>
@@ -74,7 +74,7 @@ cat: can't open '/tmp/orders.txt': No such file or directory`}
   <WarningCallout title="Watch Out for Hidden Anonymous Volumes">
     Official database images like <code>postgres</code> and <code>mongo</code> include a{' '}
     <code>VOLUME</code> line inside their Dockerfile. If you forget to mount a named volume, Docker
-    quietly creates an <GlossaryTerm term="anonymous-volume" /> with a 64-character random ID—which
+    quietly creates an <GlossaryTerm term="anonymous-volume" /> with a 64-character random ID, which
     gets deleted if anyone runs <code>docker rm -v</code> or <code>docker run --rm</code>, and is a
     nightmare to reconnect on upgrades. Always specify explicit names!
   </WarningCallout>
@@ -93,10 +93,33 @@ cat: can't open '/tmp/orders.txt': No such file or directory`}
   </p>
 </GoDeeper>
 
+
+<StackExamples
+  title="Demonstrating Disposable Upperdir vs Persistent Storage"
+  node={{
+    filename: 'Node File Upload Persistence Check',
+    language: 'bash',
+    note: 'Files written inside /app/uploads without a mount disappear on docker rm.',
+    code: `docker run -d --name uploads -v app_uploads:/app/uploads myorg/node-api:1.0`,
+  }}
+  python={{
+    filename: 'SQLite Database Mount',
+    language: 'bash',
+    note: 'Mount /data into a named volume so local SQLite writes survive container upgrades.',
+    code: `docker run -d --name py-app -v sqlite_data:/data myorg/py-api:1.0`,
+  }}
+  go={{
+    filename: 'Go Audit Trail Mount',
+    language: 'bash',
+    note: 'Always store durable files inside a named volume rather than container upperdir.',
+    code: `docker run -d --name go-app -v audit_vol:/var/lib/app myorg/go-api:1.0`,
+  }}
+/>
+
 <RecapCard
   items={[
     'Any write outside an attached mount lands in the container’s temporary writable upperdir.',
-    'docker stop keeps upperdir intact—masking missing-volume mistakes until you upgrade and remove the container.',
+    'docker stop keeps upperdir intact, masking missing-volume mistakes until you upgrade and remove the container.',
     'Always attach explicit named volumes to stateful services rather than relying on anonymous volumes.',
   ]}
 />

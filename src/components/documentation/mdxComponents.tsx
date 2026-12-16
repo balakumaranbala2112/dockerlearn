@@ -20,6 +20,7 @@ import {
   TryItBlock,
   RecapCard,
   GlossaryTerm,
+  PlaygroundCallout,
 } from './index';
 import { LessonDiagram } from '@/components/diagrams/LessonDiagram';
 import { StackExamples } from '@/components/documentation/StackExamples';
@@ -150,6 +151,7 @@ export const mdxComponents = {
   TryItBlock,
   RecapCard,
   GlossaryTerm,
+  PlaygroundCallout,
   DockerfileBuilder: DockerfileBuilderEmbed,
   StackExamples,
 };

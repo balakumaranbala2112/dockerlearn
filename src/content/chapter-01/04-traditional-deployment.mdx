@@ -15,7 +15,7 @@ export const sections = [
   </p>
   <p>
     If step 3 failed halfway through, the server was left half-updated. You couldn’t just hit
-    &ldquo;undo&rdquo;—you had to fix the broken machine live while users waited.
+    &ldquo;undo&rdquo;: you had to fix the broken machine live while users waited.
   </p>
 </StoryHook>
 
@@ -68,7 +68,7 @@ export const sections = [
   <p>
     Automation tools like Ansible, Chef, and Puppet made server setup repeatable by turning SSH
     steps into scripts. Even so, they still run <em>against a live mutable machine</em> at deploy
-    time—so upstream package mirror updates or partial failures can still leave hosts out of sync.
+    time, so upstream package mirror updates or partial failures can still leave hosts out of sync.
   </p>
   <p>
     Packaging an immutable artifact ahead of time in CI guarantees the exact bytes tested in staging
@@ -126,7 +126,7 @@ export const sections = [
       ],
       correctIndex: 1,
       explanation:
-        'Packaging an immutable artifact in CI guarantees the exact bytes tested in staging run in production—and rolling back simply restores yesterday’s image.',
+        'Packaging an immutable artifact in CI guarantees the exact bytes tested in staging run in production, and rolling back simply restores yesterday’s image.',
     },
   ]}
 />

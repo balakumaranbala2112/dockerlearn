@@ -12,7 +12,7 @@ export const sections = [
 <StoryHook id="the-problem" title="Story: Why Did -p 54320:5432 Work From My Laptop Yet Break Inside My API Container?">
   <p>
     You start Postgres with <code>-p 54320:5432</code> so it won&apos;t clash with anything on your
-    laptop. Then you configure your API container to connect to <code>db:54320</code>—and it fails
+    laptop. Then you configure your API container to connect to <code>db:54320</code>, and it fails
     with <em>Connection refused</em>!
   </p>
   <p>
@@ -63,7 +63,7 @@ docker run -d --name db --network private-net -e POSTGRES_PASSWORD=secret postgr
       {
         title: '3. Connect Only the API Container to Both Bridges',
         description:
-          'Attach api to public-net at startup, then plug it into private-net too—giving it eth0 (frontend) and eth1 (backend).',
+          'Attach api to public-net at startup, then plug it into private-net too, giving it eth0 (frontend) and eth1 (backend).',
         code: `docker run -d --name api --network public-net my-api
 docker network connect private-net api`,
       },
@@ -87,11 +87,38 @@ docker network connect private-net api`,
   <p>
     On macOS and Windows, Docker Desktop resolves <code>host.docker.internal</code> transparently to
     your laptop&apos;s loopback services. On native Linux, <code>host-gateway</code> resolves to the
-    bridge gateway IP (such as <code>172.17.0.1</code>)—meaning the service running on your Linux
+    bridge gateway IP (such as <code>172.17.0.1</code>), meaning the service running on your Linux
     host must listen on that bridge IP or <code>0.0.0.0</code> (not solely <code>127.0.0.1</code>)
     and allow bridge traffic in host firewalls.
   </p>
 </GoDeeper>
+
+
+<StackExamples
+  title="Multi-Network Segmentation Across Backend Tiers"
+  node={{
+    filename: 'Node API Spanning Frontend & Backend Nets',
+    language: 'bash',
+    note: 'Attach api to both public-net (with proxy) and internal private-net (with db).',
+    code: `docker network create public-net
+docker network create --internal private-net
+docker run -d --name db --network private-net mongo:7
+docker run -d --name api --network public-net myorg/node-api:1.0
+docker network connect private-net api`,
+  }}
+  python={{
+    filename: 'Python API Reaching Host DB on Dev',
+    language: 'bash',
+    note: 'Use host.docker.internal when calling a database running directly on your host OS.',
+    code: `docker run -d --add-host=host.docker.internal:host-gateway -e DB_HOST=host.docker.internal myorg/py-api:1.0`,
+  }}
+  go={{
+    filename: 'Go API Connecting Across Bridges',
+    language: 'bash',
+    note: 'Verify active veth interfaces (eth0 + eth1) inside the dual-homed Go container.',
+    code: `docker exec go-api ip -4 addr show`,
+  }}
+/>
 
 <RecapCard
   items={[
@@ -109,7 +136,7 @@ docker network connect private-net api`,
         '5433, because that is the published host port.',
         '5432, because bridge traffic connects directly to Postgres’s internal listening port.',
         'Both 5432 and 5433 work inside app-net.',
-        'Neither—containers must connect via localhost:5433.',
+        'Neither: containers must connect via localhost:5433.',
       ],
       correctIndex: 1,
       explanation:

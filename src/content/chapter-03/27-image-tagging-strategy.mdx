@@ -10,14 +10,14 @@ export const sections = [
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
-<StoryHook id="the-problem" title="Story: Why Did Server #1 Work and Server #2 Crash—When Both Say “:latest”?">
+<StoryHook id="the-problem" title="Story: Why Did Server #1 Work and Server #2 Crash When Both Say “:latest”?">
   <p>
     Server #1 started on Tuesday using <code>acme/api:latest</code> (which worked great). On
     Thursday, traffic spikes and autoscaling boots Server #2, which pulls <code>acme/api:latest</code>{' '}
     after CI pushed a buggy change that morning.
   </p>
   <p>
-    Now half your users hit Tuesday’s healthy API and half hit Thursday’s broken API—even though
+    Now half your users hit Tuesday’s healthy API and half hit Thursday’s broken API, even though
     every dashboard proudly says both servers run the exact same tag: <code>:latest</code>!
   </p>
 </StoryHook>
@@ -27,7 +27,7 @@ export const sections = [
   title="Image Tags Are Mutable Sticky Notes, Not Permanent Versions"
 >
   <p>
-    In Docker, an <GlossaryTerm term="image-tag" /> behaves just like a Git branch pointer—you can
+    In Docker, an <GlossaryTerm term="image-tag" /> behaves just like a Git branch pointer: you can
     stick it onto one build today and move it onto a completely different build tomorrow.
   </p>
   <p>
@@ -65,7 +65,7 @@ export const sections = [
     headers={['Strategy', 'Example', 'Can It Change Later?', 'Where to Use It']}
     highlightColumn={1}
     rows={[
-      ['Implicit / :latest', 'nginx:latest', 'Yes — constantly', 'Quick local tests only; avoid in production'],
+      ['Implicit / :latest', 'nginx:latest', 'Yes (constantly)', 'Quick local tests only; avoid in production'],
       ['Moving Major/Minor Tag', 'node:22-alpine', 'Yes (gets security patches)', 'Base images in Dockerfiles with scheduled rebuilds'],
       ['SemVer + Git SHA', 'acme/api:1.8.4-9f3a21c', 'Immutable by convention', 'CI releases; lets anyone jump straight to the exact Git commit'],
       ['Immutable Digest Pin', 'node:22-alpine@sha256:812a1019...', 'Impossible to mutate', 'Strict production deployments & supply-chain verification'],
@@ -85,7 +85,7 @@ export const sections = [
       {
         title: '2. Tag Every CI Build With Git SHA + Release Version',
         description:
-          'Apply both an immutable commit SHA tag (`sha-9f3a21c`) and a semantic version (`1.8.4`)—both point to the exact same local image.',
+          'Apply both an immutable commit SHA tag (`sha-9f3a21c`) and a semantic version (`1.8.4`). Both point to the exact same local image.',
         code: 'docker build -t ghcr.io/acme/api:sha-9f3a21c -t ghcr.io/acme/api:1.8.4 .',
       },
       {
@@ -113,7 +113,7 @@ export const sections = [
 >
   <p>
     Alongside immutable tags and <GlossaryTerm term="digest">SHA-256 digests</GlossaryTerm>, CI
-    pipelines often attach standard OCI metadata labels directly inside the image config—such as{' '}
+    pipelines often attach standard OCI metadata labels directly inside the image config, such as{' '}
     <code>org.opencontainers.image.revision</code> (Git SHA),{' '}
     <code>org.opencontainers.image.source</code> (repository URL), and{' '}
     <code>org.opencontainers.image.version</code>.
@@ -123,6 +123,31 @@ export const sections = [
     commit and build pipeline produced it.
   </p>
 </GoDeeper>
+
+
+<StackExamples
+  title="Tagging Immutable CI Releases Across Stacks"
+  node={{
+    filename: 'Tag Node Release',
+    language: 'bash',
+    note: 'Tag exact builds with both semantic version and Git commit SHA.',
+    code: `docker build -t ghcr.io/acme/node-api:1.8.4 -t ghcr.io/acme/node-api:sha-9f3a21c .
+docker push --all-tags ghcr.io/acme/node-api`,
+  }}
+  python={{
+    filename: 'Tag Python Release',
+    language: 'bash',
+    note: 'Attach OCI source revision labels alongside immutable commit tags.',
+    code: `docker build --label org.opencontainers.image.revision=9f3a21c -t ghcr.io/acme/py-api:sha-9f3a21c .`,
+  }}
+  go={{
+    filename: 'Tag Go Release',
+    language: 'bash',
+    note: 'Inspect the immutable @sha256 digest before deploying to production.',
+    code: `docker build -t ghcr.io/acme/go-api:sha-9f3a21c .
+docker inspect --format='{{index .RepoDigests 0}}' ghcr.io/acme/go-api:sha-9f3a21c`,
+  }}
+/>
 
 <RecapCard
   items={[

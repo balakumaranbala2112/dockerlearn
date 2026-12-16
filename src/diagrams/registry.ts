@@ -95,7 +95,18 @@ export const CUSTOM_ILLUSTRATED_DIAGRAMS: AnyDiagramDefinition[] = [
     summary:
       'Interactive staggered startup timeline showing network/volume initialization and HEALTHCHECK readiness gating.',
     explanation:
-      'Compose provisions networks and volumes first, boots dependencies, and waits for HEALTHCHECK success when `condition: service_healthy` is configured.',
+      'Compose provisions networks and volumes first, boots dependencies, and waits for HEALTHCHECK success when condition: service_healthy is configured.',
+  },
+  {
+    id: 'healthcheck-lifecycle',
+    kind: 'custom',
+    title: 'Container HEALTHCHECK Lifecycle',
+    chapterLabel: 'Chapter 07 · Topic 56',
+    lessonUrl: '/docs/docker-compose/service-dependency',
+    summary:
+      'Trace starting grace windows, periodic probes, healthy readiness, and consecutive retry thresholds.',
+    explanation:
+      'Docker waits through --start-period before running periodic checks every --interval and flipping state to healthy or unhealthy.',
   },
 ];
 

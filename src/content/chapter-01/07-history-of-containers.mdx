@@ -15,7 +15,7 @@ export const sections = [
   </p>
   <p>
     Back in 1979, Unix introduced a simple trick to lock a program inside one folder. Over the
-    next three decades, engineers added walls around processes, networks, and CPU/RAM budgets—until
+    next three decades, engineers added walls around processes, networks, and CPU/RAM budgets, until
     Docker finally wrapped all those hard-to-use features into one friendly tool.
   </p>
 </ConceptExplanation>
@@ -26,7 +26,7 @@ export const sections = [
 
 <ConceptExplanation id="two-ideas" title="Two Simple Ideas Behind Every Container">
   <p>
-    No matter which container tool you use—Docker, Podman, or Kubernetes—every Linux container
+    No matter which container tool you use (Docker, Podman, or Kubernetes), every Linux container
     rests on just two straightforward questions:
   </p>
   <ul>
@@ -51,29 +51,29 @@ export const sections = [
   </p>
   <ul>
     <li>
-      <strong>1979 — <code>chroot()</code>:</strong> Changed the apparent root folder (<code>/</code>)
+      <strong>1979 (<code>chroot()</code>):</strong> Changed the apparent root folder (<code>/</code>)
       for a process, keeping it inside one directory tree.
     </li>
     <li>
-      <strong>2000 — FreeBSD Jails &amp; 2005 Solaris Zones:</strong> Added process and IP address
+      <strong>2000 (FreeBSD Jails) &amp; 2005 (Solaris Zones):</strong> Added process and IP address
       walls so hosting companies could safely isolate customers on one machine.
     </li>
     <li>
-      <strong>2006–2008 — Linux <GlossaryTerm term="cgroup">cgroups</GlossaryTerm> &amp;{' '}
+      <strong>2006–2008 (Linux <GlossaryTerm term="cgroup">cgroups</GlossaryTerm> &amp;{' '}
       <GlossaryTerm term="namespace">Namespaces</GlossaryTerm>:</strong> Merged straight into the
       official Linux kernel. Namespaces control visibility (PID, NET, MNT, UTS, IPC, USER), while
       cgroups cap CPU, RAM, and disk bandwidth.
     </li>
     <li>
-      <strong>2008 — LXC (Linux Containers):</strong> Combined namespaces and cgroups into usable
-      command-line tools for Linux sysadmins—though it still lacked portable images.
+      <strong>2008 (LXC / Linux Containers):</strong> Combined namespaces and cgroups into usable
+      command-line tools for Linux sysadmins, though it still lacked portable images.
     </li>
   </ul>
 </GoDeeper>
 
 <RecapCard
   items={[
-    'Container isolation evolved over 30+ years—from 1979 Unix chroot through FreeBSD Jails and Linux LXC.',
+    'Container isolation evolved over 30+ years, from 1979 Unix chroot through FreeBSD Jails and Linux LXC.',
     'Every container relies on two ideas: hiding other apps (visibility) and capping CPU/RAM (limits).',
     'Once those building blocks lived in the official Linux kernel, the stage was set for Docker.',
   ]}
@@ -109,10 +109,10 @@ export const sections = [
     {
       question: 'Did Docker invent the underlying Linux kernel isolation technology in 2013?',
       options: [
-        'Yes—Linux had no process or directory isolation before 2013.',
-        'Yes—Docker wrote a brand-new operating system kernel to replace Linux.',
-        'No—Linux already had cgroups, namespaces, and LXC; Docker made them portable and developer-friendly.',
-        'No—Docker copied VirtualBox’s Type-2 hypervisor directly.',
+        'Yes: Linux had no process or directory isolation before 2013.',
+        'Yes: Docker wrote a brand-new operating system kernel to replace Linux.',
+        'No: Linux already had cgroups, namespaces, and LXC; Docker made them portable and developer-friendly.',
+        'No: Docker copied VirtualBox’s Type-2 hypervisor directly.',
       ],
       correctIndex: 2,
       explanation:

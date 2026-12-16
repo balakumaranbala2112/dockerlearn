@@ -21,3 +21,4 @@ export { GoDeeper } from './GoDeeper';
 export { TryItBlock } from './TryItBlock';
 export { RecapCard } from './RecapCard';
 export { GlossaryTerm } from './GlossaryTerm';
+export { PlaygroundCallout } from './PlaygroundCallout';

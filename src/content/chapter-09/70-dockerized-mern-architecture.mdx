@@ -12,7 +12,7 @@ export const sections = [
 <StoryHook id="the-problem" title="Why Local MERN Setups Fall Apart in Production">
   <p>
     On your laptop, Vite runs a dev server on <code>:5173</code>, Express runs on <code>:5000</code>,
-    and MongoDB listens on <code>:27017</code>—forcing you to fight CORS errors and cookies across
+    and MongoDB listens on <code>:27017</code>, forcing you to fight CORS errors and cookies across
     different ports. Worse, newcomers deploy that exact React dev server to production or pass{' '}
     <code>VITE_API_URL</code> in Compose <code>environment:</code> expecting the browser to read it.
   </p>
@@ -32,7 +32,7 @@ export const sections = [
     When a customer visits your bakery, one front counter (Nginx on port 443) hands out printed
     menus (React static assets) and passes food orders (<code>/api/*</code>) into the kitchen
     (Express). The kitchen grabs ingredients from the locked pantry (MongoDB on{' '}
-    <code>db_net</code>)—customers standing at the front counter can never walk directly into the
+    <code>db_net</code>), so customers standing at the front counter can never walk directly into the
     pantry.
   </p>
 </AnalogyCard>
@@ -159,11 +159,11 @@ COPY --from=build /app/dist /usr/share/nginx/html
 EXPOSE 80`}
 />
 
-<ConceptExplanation id="react-build-and-api-proxy" title="React Runs in the Browser—Not Inside the Container">
+<ConceptExplanation id="react-build-and-api-proxy" title="React Runs in the Browser, Not Inside the Container">
   <p>
     Variables like <code>VITE_API_BASE_URL</code> or <code>REACT_APP_API_URL</code> get baked as
     plain strings directly into bundled JavaScript during <code>docker build</code>. Changing them
-    later inside Compose <code>environment:</code> does nothing—so baking a relative{' '}
+    later inside Compose <code>environment:</code> does nothing, so baking a relative{' '}
     <code>/api</code> path lets one identical frontend image work on localhost, staging, and
     production with zero CORS rules.
   </p>
@@ -199,7 +199,7 @@ ping: bad address 'mongo'`}
 <WarningCallout title="Replace localhost Inside Express MongoDB Strings">
   <p>
     Leaving <code>mongodb://localhost:27017/mydb</code> in your Express backend works on your laptop
-    but crashes inside Docker—inside the API container, <code>localhost</code> means the API
+    but crashes inside Docker: inside the API container, <code>localhost</code> means the API
     container itself! Always connect using the Compose service name:{' '}
     <code>mongodb://...@mongo:27017/mydb</code>.
   </p>
@@ -215,9 +215,71 @@ ping: bad address 'mongo'`}
   </p>
 </GoDeeper>
 
+
+<StackExamples
+  title="Full-Stack SPA + Backend API + Database Topology"
+  node={{
+    filename: 'compose.yaml (React + Express + Mongo)',
+    language: 'yaml',
+    note: 'Nginx serves static React dist/ and forwards /api to Express over edge network.',
+    code: `services:
+  web:
+    build: ./client
+    ports: ["80:80"]
+    networks: [edge]
+  api:
+    build: ./server
+    environment:
+      MONGO_URI: mongodb://mongo:27017/app
+    networks: [edge, db_net]
+  mongo:
+    image: mongo:7
+    volumes: [mongo_data:/data/db]
+    networks: [db_net]`,
+  }}
+  python={{
+    filename: 'compose.yaml (React + FastAPI + Postgres)',
+    language: 'yaml',
+    note: 'Same-origin /api proxy eliminates browser CORS headaches cleanly.',
+    code: `services:
+  web:
+    build: ./client
+    ports: ["80:80"]
+    networks: [edge]
+  api:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgres://postgres:secret@db:5432/app
+    networks: [edge, db_net]
+  db:
+    image: postgres:16-alpine
+    volumes: [pgdata:/var/lib/postgresql/data]
+    networks: [db_net]`,
+  }}
+  go={{
+    filename: 'compose.yaml (React + Go API + Postgres)',
+    language: 'yaml',
+    note: 'Stateless compiled Go binary pairs cleanly with Nginx static SPA hosting.',
+    code: `services:
+  web:
+    build: ./client
+    ports: ["80:80"]
+    networks: [edge]
+  api:
+    build: ./api
+    environment:
+      DSN: postgres://postgres:secret@db:5432/app?sslmode=disable
+    networks: [edge, db_net]
+  db:
+    image: postgres:16-alpine
+    volumes: [pgdata:/var/lib/postgresql/data]
+    networks: [db_net]`,
+  }}
+/>
+
 <RecapCard
   items={[
-    'Compile React into static HTML/JS/CSS assets via multi-stage builds and serve them with Nginx—never a Vite dev server.',
+    'Compile React into static HTML/JS/CSS assets via multi-stage builds and serve them with Nginx instead of a Vite dev server.',
     'Route /api/* through the same Nginx domain as React to remove CORS overhead and keep Express and MongoDB private.',
     'Bake relative /api paths during build because VITE_* variables cannot be changed via runtime container environment vars.',
     'Separate edge_net and internal db_net so even a compromised frontend proxy cannot resolve MongoDB.',

@@ -26,6 +26,8 @@ interface TerminalLine {
 
 interface SimulatedDockerTerminalProps {
   state?: SimState;
+  initialState?: SimState;
+  initialCommand?: string;
   onStateChange?: (next: SimState) => void;
   quickCommands?: string[];
   showTopology?: boolean;
@@ -34,6 +36,8 @@ interface SimulatedDockerTerminalProps {
 
 export function SimulatedDockerTerminal({
   state: controlledState,
+  initialState,
+  initialCommand,
   onStateChange,
   quickCommands = [
     'docker ps',
@@ -45,7 +49,7 @@ export function SimulatedDockerTerminal({
   showTopology = true,
   initialBanner = 'Simulated Docker Engine ready. Type "help" or click a quick command below.',
 }: SimulatedDockerTerminalProps) {
-  const [internalState, setInternalState] = useState<SimState>(() => createInitialSimState());
+  const [internalState, setInternalState] = useState<SimState>(() => initialState ?? createInitialSimState());
   const simState = controlledState ?? internalState;
   const setSimState = onStateChange ?? setInternalState;
 
@@ -53,6 +57,15 @@ export function SimulatedDockerTerminal({
   const [input, setInput] = useState('');
   const [historyIdx, setHistoryIdx] = useState(-1);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const lastAutoCmdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (initialCommand && lastAutoCmdRef.current !== initialCommand) {
+      lastAutoCmdRef.current = initialCommand;
+      runCommand(initialCommand);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialCommand]);
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -131,7 +144,7 @@ export function SimulatedDockerTerminal({
       <div className={cn('grid grid-cols-1 gap-4', showTopology && 'lg:grid-cols-12')}>
         {/* Interactive CLI Terminal */}
         <Card className={cn(showTopology ? 'lg:col-span-7' : '', 'overflow-hidden')}>
-          <CardHeader className="flex flex-row items-center justify-between border-b border-border bg-surface/70 py-2.5">
+          <CardHeader className="flex flex-row items-center justify-between bg-surface/70 py-2.5">
             <CardTitle className="flex items-center gap-2 font-mono text-xs font-bold">
               <TerminalIcon className="h-3.5 w-3.5 text-brand" />
               <span>docker-sim@local:~/workspace</span>
@@ -167,7 +180,7 @@ export function SimulatedDockerTerminal({
                 runCommand(input);
                 setInput('');
               }}
-              className="flex items-center gap-2 border-t border-border bg-background px-3 py-2"
+              className="flex items-center gap-2 bg-surface/65 px-3 py-2"
             >
               <span className="font-mono text-xs font-bold text-brand">$</span>
               <input
@@ -186,7 +199,7 @@ export function SimulatedDockerTerminal({
             </form>
 
             {quickCommands.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5 border-t border-border bg-surface/40 p-2.5">
+              <div className="flex flex-wrap items-center gap-1.5 bg-surface/40 p-2.5">
                 <span className="text-xs font-medium text-muted-foreground mr-1">Try:</span>
                 {quickCommands.map((qc) => (
                   <button
@@ -206,7 +219,7 @@ export function SimulatedDockerTerminal({
         {/* Live Engine Topology Visualizer */}
         {showTopology && (
           <Card className="lg:col-span-5">
-            <CardHeader className="border-b border-border bg-surface/70 py-2.5">
+            <CardHeader className=" bg-surface/70 py-2.5">
               <CardTitle className="flex items-center justify-between text-xs font-bold uppercase tracking-wider">
                 <span>Live Engine Topology</span>
                 <span className="font-mono text-muted-foreground font-normal">

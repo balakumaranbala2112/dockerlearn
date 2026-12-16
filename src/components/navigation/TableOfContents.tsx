@@ -73,11 +73,11 @@ export function TableOfContents({
         </div>
       </div>
 
-      <div className="space-y-2 border-t border-border pt-4">
+      <div className="space-y-2 pt-3">
         <button
           type="button"
           onClick={() => toggleLessonComplete(lessonId)}
-          className="flex w-full items-center justify-between rounded-md border border-border bg-surface px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-accent cursor-pointer"
+          className="flex min-h-[42px] w-full items-center justify-between rounded-xl bg-surface px-3.5 py-2 text-xs font-medium text-foreground transition-colors hover:bg-accent cursor-pointer"
         >
           <span className="flex items-center gap-2">
             {isCompleted ? (

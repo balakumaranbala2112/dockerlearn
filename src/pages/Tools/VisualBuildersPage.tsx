@@ -175,7 +175,7 @@ export function VisualBuildersPage() {
 
   return (
     <PageContainer>
-      <div className="mb-6 space-y-2 border-b border-border pb-6">
+      <div className="mb-6 space-y-2 pb-6">
         <Link
           to="/tools"
           className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
@@ -286,7 +286,7 @@ export function VisualBuildersPage() {
           </Card>
 
           <Card className="lg:col-span-6">
-            <CardHeader className="flex flex-row items-center justify-between border-b border-border bg-surface/60 py-3">
+            <CardHeader className="flex flex-row items-center justify-between bg-surface/60 py-3">
               <CardTitle className="text-sm">Generated CLI Command</CardTitle>
               <Button type="button" size="sm" variant="outline" onClick={() => handleCopy(runTokens.map((t) => t.flag).join(' '))}>
                 {copied ? <Check className="h-3.5 w-3.5 text-success" /> : <Copy className="h-3.5 w-3.5" />}
@@ -416,7 +416,7 @@ export function VisualBuildersPage() {
           </div>
 
           <Card className="lg:col-span-6">
-            <CardHeader className="flex flex-row items-center justify-between border-b border-border bg-surface/60 py-3">
+            <CardHeader className="flex flex-row items-center justify-between bg-surface/60 py-3">
               <CardTitle className="font-mono text-sm">compose.yaml</CardTitle>
               <Button type="button" size="sm" variant="outline" onClick={() => handleCopy(composeText)}>
                 {copied ? <Check className="h-3.5 w-3.5 text-success" /> : <Copy className="h-3.5 w-3.5" />}

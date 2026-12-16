@@ -19,7 +19,7 @@ export const sections = [
   <p>
     Yet inside your container, <code>apk add</code> and <code>curl https://example.com</code> work
     immediately. That works because your Linux host rewrites outbound traffic using{' '}
-    <GlossaryTerm term="masquerade" />—just like your home Wi-Fi router shares one public IP across
+    <GlossaryTerm term="masquerade" />, just like your home Wi-Fi router shares one public IP across
     all your phones and laptops.
   </p>
 </StoryHook>
@@ -94,7 +94,7 @@ default via 172.17.0.1 dev eth0
 
 <WarningCallout title="Avoid the Legacy --link Flag">
   Older tutorials show <code>--link db:db</code> to glue container names on <code>docker0</code> via
-  static entries in <code>/etc/hosts</code>. That flag is deprecated—if the target container
+  static entries in <code>/etc/hosts</code>. That flag is deprecated; if the target container
   restarts and gets a new IP, <code>/etc/hosts</code> stays stale and connections silently break.
   Create a <strong>user-defined bridge network</strong> instead (next lesson!).
 </WarningCallout>
@@ -106,7 +106,7 @@ default via 172.17.0.1 dev eth0
 >
   <p>
     Linux disables packet routing between network interfaces unless <code>net.ipv4.ip_forward=1</code>{' '}
-    is turned on—Docker enables this automatically so traffic can move from <code>docker0</code>{' '}
+    is turned on, Docker enables this automatically so traffic can move from <code>docker0</code>{' '}
     to your server&apos;s physical NIC (<code>eth0</code>/<code>ens5</code>).
   </p>
   <p>
@@ -115,6 +115,37 @@ default via 172.17.0.1 dev eth0
     strictly disabled for hardened shared hosts.
   </p>
 </GoDeeper>
+
+
+<StackExamples
+  title="Inspecting Containers Attached to the Default Bridge"
+  node={{
+    filename: 'Run Node on Default Bridge',
+    language: 'bash',
+    note: 'Container receives an internal 172.17.0.x IP on docker0 with outbound NAT.',
+    code: `docker run -d --name web-node -p 3000:3000 myorg/node-api:1.0
+docker inspect --format='{{.NetworkSettings.IPAddress}}' web-node`,
+  }}
+  python={{
+    filename: 'Run Python on Default Bridge',
+    language: 'bash',
+    note: 'Verify default gateway and resolv.conf inside the container namespace.',
+    code: `docker run --rm python:3.12-slim python -c "import socket; print(socket.gethostbyname(socket.gethostname()))"`,
+  }}
+  go={{
+    filename: 'Run Go on Default Bridge',
+    language: 'bash',
+    note: 'Containers on docker0 need explicit -p publishing for external callers.',
+    code: `docker run -d --name web-go -p 8080:8080 myorg/go-api:1.0`,
+  }}
+/>
+
+<PlaygroundCallout
+  title="Create networks and attach containers in the Simulated Terminal"
+  description="Run docker network create and docker run --network commands and watch topology connections appear live."
+  to="/tools/terminal"
+  buttonLabel="Try it in Terminal"
+/>
 
 <RecapCard
   items={[

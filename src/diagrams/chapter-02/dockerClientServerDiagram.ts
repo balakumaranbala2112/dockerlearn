@@ -38,7 +38,7 @@ export const dockerClientServerDiagram: FlowDiagramDefinition = compileDiagramSp
       layerTag: 'Transport',
       category: 'runtime',
       description: 'Default local IPC socket on Linux hosts (and inside the Docker Desktop VM).',
-      details: ['Root-equivalent privilege—never mount docker.sock into untrusted containers.'],
+      details: ['Root-equivalent privilege: never mount docker.sock into untrusted containers.'],
     },
     {
       id: 'remote-transport',

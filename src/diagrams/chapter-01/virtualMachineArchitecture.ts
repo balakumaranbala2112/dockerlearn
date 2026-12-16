@@ -133,7 +133,7 @@ export const virtualMachineArchitectureDiagram: FlowDiagramDefinition = compileD
     },
     {
       title: 'Full Guest OS Per VM',
-      description: 'Each VM boots a separate Guest OS kernel—duplicating memory, disk, and boot time.',
+      description: 'Each VM boots a separate Guest OS kernel, duplicating memory, disk, and boot time.',
       focusedNodeId: 'guest-1',
       activeNodeIds: ['hypervisor', 'guest-1', 'guest-2', 'guest-3'],
       activeEdgeIds: ['e-hv-g1', 'e-hv-g2', 'e-hv-g3'],

@@ -13,12 +13,12 @@ export const sections = [
 <StoryHook id="the-problem" title="Every Single Deploy Hung for 10 Seconds, Then Returned HTTP 502">
   <p>
     Every time an engineering team ran <code>docker compose up -d</code>, deploys paused awkwardly for
-    exactly 10 seconds—and live users saw broken connections mid-checkout. The team blamed Node.js,
+    exactly 10 seconds, and live users saw broken connections mid-checkout. The team blamed Node.js,
     until they realized their Dockerfile used shell-form <code>CMD node server.js</code>!
   </p>
   <p>
     Because <code>/bin/sh</code> swallowed <GlossaryTerm term="sigterm">SIGTERM</GlossaryTerm>, the
-    Node process never knew a deploy was happening—until Docker gave up and slammed it with an
+    Node process never knew a deploy was happening, until Docker gave up and slammed it with an
     instant <code>SIGKILL</code> (exit code <code>137</code>).
   </p>
 </StoryHook>
@@ -180,18 +180,54 @@ Total reclaimed space: 1.84GB`}
     <code>SIGKILL</code> from either timeout past <code>stop_grace_period</code> or{' '}
     <code>OOMKilled=true</code>; <code>Exit 143</code> (<code>128 + 15</code>) means termination via
     default <code>SIGTERM</code>. Also note that bare <code>docker compose up -d</code> stops the
-    old container before starting the new one (a brief 2–10s blip)—for true zero downtime, pair
+    old container before starting the new one (a brief 2–10s blip). For true zero downtime, pair
     blue/green upstream overlaps in Caddy/Traefik/Nginx or rolling orchestrators like ECS or
     Kubernetes.
   </p>
 </GoDeeper>
+
+
+<StackExamples
+  title="Graceful Shutdown & Stop Grace Period Across Stacks"
+  node={{
+    filename: 'Graceful Node Drain (server.js)',
+    language: 'javascript',
+    note: 'Use exec form CMD ["node", "server.js"] and drain active sockets on SIGTERM.',
+    code: `const server = app.listen(3000, '0.0.0.0');
+process.on('SIGTERM', () => {
+  console.log('Draining connections...');
+  server.close(() => process.exit(0));
+});`,
+  }}
+  python={{
+    filename: 'Graceful Gunicorn Worker Drain',
+    language: 'yaml',
+    note: 'Configure stop_grace_period slightly above Gunicorn --graceful-timeout.',
+    code: `services:
+  api:
+    image: myorg/py-api:1.0
+    stop_grace_period: 35s
+    command: gunicorn -w 2 --graceful-timeout 30 -b 0.0.0.0:8000 app:app`,
+  }}
+  go={{
+    filename: 'Graceful Go Server Drain',
+    language: 'go',
+    note: 'srv.Shutdown waits cleanly for in-flight HTTP requests before returning 0.',
+    code: `ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM)
+defer stop()
+<-ctx.Done()
+shutdownCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+defer cancel()
+_ = srv.Shutdown(shutdownCtx)`,
+  }}
+/>
 
 <RecapCard
   items={[
     'Use JSON exec-form CMD/ENTRYPOINT plus init: true (tini) so SIGTERM reaches your app instead of stalling /bin/sh.',
     'Trap SIGTERM to flip /healthz to 503, finish active HTTP requests, close DB pools, and exit 0 inside stop_grace_period.',
     'Deploy immutable SHA tags with --wait and retain recent images so rollbacks run in seconds.',
-    'Clean unused images safely with docker image prune -af --filter "until=168h"—never run --volumes automatically.',
+    'Clean unused images safely with docker image prune -af --filter "until=168h", never running --volumes automatically.',
   ]}
 />
 
@@ -202,7 +238,7 @@ Total reclaimed space: 1.84GB`}
         'Why does writing CMD node server.js (shell form) often make deployments freeze for 10 seconds and end with Exit Code 137?',
       options: [
         'Node.js disables TCP sockets inside /bin/sh',
-        'Shell form spawns /bin/sh -c, which does not forward SIGTERM to node—forcing Docker to send SIGKILL after stop_grace_period',
+        'Shell form spawns /bin/sh -c, which does not forward SIGTERM to node, forcing Docker to send SIGKILL after stop_grace_period',
         'Docker refuses to allocate cgroups to shell-form commands',
         'Exit 137 indicates Node.js exited cleanly with status 0',
       ],

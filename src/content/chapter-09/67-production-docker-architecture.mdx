@@ -10,7 +10,7 @@ export const sections = [
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
-<StoryHook id="the-problem" title="My Laptop Stack Worked Great—Then Production Crashed at 2 AM">
+<StoryHook id="the-problem" title="My Laptop Stack Worked Great, Then Production Crashed at 2 AM">
   <p>
     A team finishes building their app locally with Docker Compose, copies the exact same{' '}
     <code>compose.yaml</code> onto a cloud server, and shares the link. By midnight, a noisy log
@@ -28,7 +28,7 @@ export const sections = [
 <AnalogyCard
   id="analogy"
   title="A Home Kitchen vs a Commercial Restaurant"
-  metaphor="Same cooking steps—strict health, fire, and traffic controls"
+  metaphor="Same cooking steps, with strict health, fire, and traffic controls"
 >
   <p>
     In a home kitchen (local development), anyone can wander up to the stove, taste from the pot,
@@ -206,7 +206,7 @@ prod-proxy-1   0.35%     18.4MiB / 7.7GiB    5`}
   <p>
     Keep <code>5432:5432</code> or <code>27017:27017</code> out of production Compose files.
     Publishing a port tells Docker to insert kernel <code>iptables</code> NAT rules that bypass{' '}
-    <code>ufw</code> on Ubuntu—silently exposing your database to the internet even when your host
+    <code>ufw</code> on Ubuntu, silently exposing your database to the internet even when your host
     firewall appears closed.
   </p>
 </WarningCallout>
@@ -222,6 +222,58 @@ prod-proxy-1   0.35%     18.4MiB / 7.7GiB    5`}
     instead of bringing down sibling containers.
   </p>
 </GoDeeper>
+
+
+<StackExamples
+  title="Production Stack Blueprint: Proxy + App + Internal DB"
+  node={{
+    filename: 'compose.prod.yaml (Node Production)',
+    language: 'yaml',
+    note: 'Pairs Nginx TLS edge with capped Node API and non-exposed Postgres.',
+    code: `services:
+  proxy:
+    image: nginx:1.27-alpine
+    ports: ["80:80", "443:443"]
+    networks: [edge]
+  api:
+    image: ghcr.io/acme/node-api:\${SHA}
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 512M }
+    networks: [edge, backend]
+  db:
+    image: postgres:16-alpine
+    volumes: [pgdata:/var/lib/postgresql/data]
+    networks: [backend]`,
+  }}
+  python={{
+    filename: 'compose.prod.yaml (Python Production)',
+    language: 'yaml',
+    note: 'Runs Gunicorn/Uvicorn workers behind Nginx with memory caps and healthchecks.',
+    code: `services:
+  api:
+    image: ghcr.io/acme/py-api:\${SHA}
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 512M }
+    networks: [edge, backend]`,
+  }}
+  go={{
+    filename: 'compose.prod.yaml (Go Production)',
+    language: 'yaml',
+    note: 'Small 128M-256M memory ceiling handles high-concurrency Go workloads easily.',
+    code: `services:
+  api:
+    image: ghcr.io/acme/go-api:\${SHA}
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 256M }
+    networks: [edge, backend]`,
+  }}
+/>
 
 <RecapCard
   items={[
@@ -285,7 +337,7 @@ prod-proxy-1   0.35%     18.4MiB / 7.7GiB    5`}
       ],
       correctIndices: [0, 1, 2],
       explanation:
-        'Production Docker relies on CI-built immutable releases, segmented networks behind a reverse proxy, healthchecks, cgroup limits, and log rotation—never published DB ports.',
+        'Production Docker relies on CI-built immutable releases, segmented networks behind a reverse proxy, healthchecks, cgroup limits, and log rotation, while never publishing DB ports.',
     },
     {
       type: 'spot-bug',

@@ -43,9 +43,9 @@ export const sections = [
     caption="Bridge Network vs Host Network (--network host)"
     headers={['Behavior', 'Bridge Network (with -p)', 'Host Network (--network host)']}
     rows={[
-      ['Network Isolation', 'Private IP, virtual eth0, and routing table', 'None — sees every host NIC and localhost socket'],
-      ['Latency Overhead', 'Tiny veth + bridge + NAT hop', 'Zero NAT overhead — binds host sockets directly'],
-      ['Running Two Nginx on :80', 'Easy (-p 8081:80 and -p 8082:80)', 'Impossible — second one crashes with "Address already in use"'],
+      ['Network Isolation', 'Private IP, virtual eth0, and routing table', 'None (sees every host NIC and localhost socket)'],
+      ['Latency Overhead', 'Tiny veth + bridge + NAT hop', 'Zero NAT overhead (binds host sockets directly)'],
+      ['Running Two Nginx on :80', 'Easy (-p 8081:80 and -p 8082:80)', 'Impossible (second one crashes with "Address already in use")'],
       ['Container Name DNS', '127.0.0.11 resolves peers automatically', 'Uses host DNS; cannot look up bridge containers by name'],
     ]}
   />
@@ -54,7 +54,7 @@ export const sections = [
 <TryItBlock
   id="try-it"
   title="Observe Host Network Interfaces Inside a Container"
-  goal="Notice that eth0 isn't a 172.17.x container IP—you see the real host server interfaces (like ens5 and docker0) directly."
+  goal="Notice that eth0 isn't a 172.17.x container IP; you see the real host server interfaces (like ens5 and docker0) directly."
   command="docker run --rm --network host alpine ip -brief addr"
   output={`lo               UNKNOWN        127.0.0.1/8 ::1/128
 ens5             UP             10.0.1.42/24
@@ -71,7 +71,7 @@ docker0          UP             172.17.0.1/16`}
   </p>
   <p>
     On <strong>macOS and Windows</strong>, remember Docker Engine lives inside a background Linux
-    VM—so from Docker&apos;s point of view, &ldquo;the host&rdquo; is that VM unless you opt into
+    VM, so from Docker&apos;s point of view, &ldquo;the host&rdquo; is that VM unless you opt into
     Docker Desktop&apos;s special host networking setting. For portable laptop-to-cloud development,
     stick with standard bridge networks and <code>-p</code> mappings!
   </p>
@@ -80,7 +80,7 @@ docker0          UP             172.17.0.1/16`}
 <WarningCallout title="Host Mode Opens Access to Host Localhost Services">
   A container running in <code>--network host</code> mode can talk straight to sensitive services
   listening only on the host&apos;s <code>127.0.0.1</code> (such as local admin sockets or host
-  databases)—treat host-networked containers as highly trusted infrastructure workloads.
+  databases), treat host-networked containers as highly trusted infrastructure workloads.
 </WarningCallout>
 
 <GoDeeper
@@ -107,6 +107,29 @@ docker0          UP             172.17.0.1/16`}
     </li>
   </ul>
 </GoDeeper>
+
+
+<StackExamples
+  title="Host Network Binding Without NAT"
+  node={{
+    filename: 'Node Metrics Exporter on Host Net',
+    language: 'bash',
+    note: 'Binds Linux host :9100 directly with zero -p flags needed.',
+    code: `docker run -d --network host --name node-telemetry myorg/node-metrics:1.0`,
+  }}
+  python={{
+    filename: 'Python Telemetry Collector',
+    language: 'bash',
+    note: 'Reads host loopback services directly on Linux when running in --network host.',
+    code: `docker run -d --network host --name py-collector myorg/py-agent:1.0`,
+  }}
+  go={{
+    filename: 'Go High-Throughput Proxy',
+    language: 'bash',
+    note: 'Avoids iptables conntrack overhead for latency-sensitive Linux edge proxies.',
+    code: `docker run -d --network host --name go-proxy myorg/go-proxy:1.0`,
+  }}
+/>
 
 <RecapCard
   items={[
@@ -156,7 +179,7 @@ docker0          UP             172.17.0.1/16`}
       ],
       correctIndices: [0, 1, 2],
       explanation:
-        'Host mode eliminates NAT and exposes host interfaces (including host 127.0.0.1), making it suited for telemetry or high-PPS proxies—but it uses host DNS, not bridge 127.0.0.11 DNS.',
+        'Host mode eliminates NAT and exposes host interfaces (including host 127.0.0.1), making it suited for telemetry or high-PPS proxies, but it uses host DNS, not bridge 127.0.0.11 DNS.',
     },
     {
       question: 'Why is standard bridge + -p recommended over --network host for everyday local web app development?',

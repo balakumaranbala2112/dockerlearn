@@ -10,7 +10,7 @@ export const sections = [
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
-<StoryHook id="the-problem" title="Story: My Dockerfile Has EXPOSE 3000—So Why Does localhost:3000 Refuse Connections?">
+<StoryHook id="the-problem" title="Story: My Dockerfile Has EXPOSE 3000, So Why Does localhost:3000 Refuse Connections?">
   <p>
     You write <code>EXPOSE 3000</code> in your Dockerfile, start your container with{' '}
     <code>docker run -d my-api</code>, open <code>http://localhost:3000</code>, and hit{' '}
@@ -18,7 +18,7 @@ export const sections = [
   </p>
   <p>
     That surprises almost everyone at first: <code>EXPOSE</code> is only a sticky-note reminder
-    inside the image—it opens <strong>zero</strong> ports on your computer. To actually create a{' '}
+    inside the image: it opens <strong>zero</strong> ports on your computer. To actually create a{' '}
     <GlossaryTerm term="port-mapping" /> doorway, you need <code>-p 3000:3000</code> when running
     the container.
   </p>
@@ -31,7 +31,7 @@ export const sections = [
   <p>
     Every container lives inside its own isolated <GlossaryTerm term="namespace">NET namespace</GlossaryTerm>,
     so port <code>80</code> inside Container A never collides with port <code>80</code> inside
-    Container B—and neither is visible outside Docker unless you publish it.
+    Container B, and neither is visible outside Docker unless you publish it.
   </p>
   <p>
     <code>EXPOSE 80</code> merely documents which port the app inside expects. Passing{' '}
@@ -49,7 +49,7 @@ export const sections = [
     Running <code>docker run -p 5432:5432 postgres</code> binds to <code>0.0.0.0:5432</code> (every
     network card) AND installs Linux <code>iptables</code> forwarding rules <strong>ahead</strong>{' '}
     of standard UFW firewall rules! Even if UFW says port 5432 is blocked, anyone on the internet may
-    reach Postgres unless you restrict it to loopback (<code>-p 127.0.0.1:5432:5432</code>)—or
+    reach Postgres unless you restrict it to loopback (<code>-p 127.0.0.1:5432:5432</code>) or
     omit <code>-p</code> altogether for internal databases.
   </WarningCallout>
 </div>
@@ -93,6 +93,48 @@ export const sections = [
   </p>
 </GoDeeper>
 
+
+<StackExamples
+  title="Binding Servers to 0.0.0.0 Inside Containers for -p Forwarding"
+  node={{
+    filename: 'server.js (Listen on 0.0.0.0)',
+    language: 'javascript',
+    note: 'Express and Fastify must bind 0.0.0.0 (not 127.0.0.1) to receive -p NAT traffic.',
+    code: `import express from 'express';
+const app = express();
+app.get('/health', (_req, res) => res.json({ ok: true }));
+app.listen(3000, '0.0.0.0', () => console.log('Listening on :3000'));`,
+  }}
+  python={{
+    filename: 'app.py (Bind 0.0.0.0)',
+    language: 'python',
+    note: 'Flask and Uvicorn default to 127.0.0.1 unless --host=0.0.0.0 is passed.',
+    code: `from flask import Flask
+app = Flask(__name__)
+
+@app.get('/health')
+def health():
+    return {'ok': True}
+
+if __name__ == '__main__':
+    app.run(host='0.0.0.0', port=8000)`,
+  }}
+  go={{
+    filename: 'main.go (Listen on :8080)',
+    language: 'go',
+    note: 'Passing ":8080" binds all interfaces inside the container namespace cleanly.',
+    code: `package main
+import "net/http"
+
+func main() {
+    http.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
+        w.Write([]byte("ok"))
+    })
+    http.ListenAndServe(":8080", nil)
+}`,
+  }}
+/>
+
 <RecapCard
   items={[
     'EXPOSE is just documentation inside the image; runtime -p (or -P) opens the actual host port mapping.',
@@ -107,7 +149,7 @@ export const sections = [
       question: 'You write EXPOSE 3000 in your Dockerfile and launch the container with docker run -d my-api (no -p). What happens when your browser visits http://localhost:3000?',
       options: [
         'It connects automatically because EXPOSE 3000 published the port.',
-        'Connection refused—EXPOSE only documents the port; you must pass -p 3000:3000 (or -P) at runtime.',
+        'Connection refused: EXPOSE only documents the port; you must pass -p 3000:3000 (or -P) at runtime.',
         'Docker forwards localhost:3000 to port 80.',
         'Docker opens port 3000 on 0.0.0.0 only on Linux hosts.',
       ],

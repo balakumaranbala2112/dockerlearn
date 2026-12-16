@@ -1,7 +1,7 @@
 export const meta = {
   id: 'image-security-scanning',
   title: 'Image Security Scanning',
-  chapter: 'Chapter 08 — Docker Security',
+  chapter: 'Chapter 08: Docker Security',
   estimatedTime: '9 min read',
   difficulty: 'Intermediate',
   description:
@@ -20,10 +20,10 @@ export const sections = [
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
-<StoryHook id="the-problem" title="Your App Code Has Zero Bugs—Your Base Image Has 90 CVEs">
+<StoryHook id="the-problem" title="Your App Code Has Zero Bugs, Yet Your Base Image Has 90 CVEs">
   <p>
     Your team writes clean TypeScript, passes every unit test, and runs <code>npm audit</code>{' '}
-    before pushing. Yet your built image pulls in a full Debian distribution—complete with{' '}
+    before pushing. Yet your built image pulls in a full Debian distribution, complete with{' '}
     <code>curl</code>, <code>bash</code>, compilers, and dozens of system libraries carrying known
     security flaws (<GlossaryTerm term="cve">CVEs</GlossaryTerm>).
   </p>
@@ -40,7 +40,7 @@ export const sections = [
 >
   <p>
     An <GlossaryTerm term="sbom">SBOM</GlossaryTerm> works like the ingredient list printed on a
-    packaged meal—every OS library and app package inside the image is recorded clearly.
+    packaged meal: every OS library and app package inside the image is recorded clearly.
   </p>
   <p>
     A scanner such as Trivy or Docker Scout checks that ingredient list against public recall
@@ -131,7 +131,7 @@ CMD ["server.js"]`}
       {
         title: 'Sign the exact digest with Cosign or Notation',
         description:
-          'Cryptographic signatures prove your CI pipeline—not an attacker—produced the pushed image.',
+          'Cryptographic signatures prove your CI pipeline (and not an attacker) produced the pushed image.',
       },
       {
         title: 'Re-scan deployed digests nightly',
@@ -158,6 +158,29 @@ CMD ["server.js"]`}
     <code>glibc</code> compatibility.
   </p>
 </GoDeeper>
+
+
+<StackExamples
+  title="Scanning Built Stack Images for Critical CVEs"
+  node={{
+    filename: 'Scan Node Image With Trivy',
+    language: 'bash',
+    note: 'Inspect both Alpine OS libs and package-lock.json vulnerabilities cleanly.',
+    code: `trivy image --severity HIGH,CRITICAL myorg/node-api:1.4.0`,
+  }}
+  python={{
+    filename: 'Scan Python Image & Generate SBOM',
+    language: 'bash',
+    note: 'Catch outdated OpenSSL or vulnerable pip packages before pushing to prod.',
+    code: `docker scout cves myorg/py-api:1.4.0`,
+  }}
+  go={{
+    filename: 'Compare Distroless Go CVE Count',
+    language: 'bash',
+    note: 'Scanning static distroless Go images routinely returns zero OS package CVEs.',
+    code: `trivy image --severity HIGH,CRITICAL myorg/go-api:1.4.0`,
+  }}
+/>
 
 <RecapCard
   items={[

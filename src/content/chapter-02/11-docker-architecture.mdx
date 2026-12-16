@@ -33,7 +33,7 @@ export const sections = [
   title="Why Docker Split One Program Into Four"
 >
   <p>
-    In Docker’s earliest days, a single huge program handled everything—CLI flags, downloads,
+    In Docker’s earliest days, a single huge program handled everything: CLI flags, downloads,
     networking, and starting <GlossaryTerm term="container">containers</GlossaryTerm>. If you wanted
     to upgrade Docker itself, every running app on the server had to be restarted too.
   </p>
@@ -71,7 +71,7 @@ export const sections = [
       {
         title: '4. runc Asks the Kernel for Isolation, Then Exits',
         description:
-          '`runc` asks the Linux kernel for isolated walls and resource limits, launches `nginx` inside them, and exits immediately—leaving your app running with almost zero overhead.',
+          '`runc` asks the Linux kernel for isolated walls and resource limits, launches `nginx` inside them, and exits immediately, leaving your app running with almost zero overhead.',
       },
     ]}
   />
@@ -80,7 +80,7 @@ export const sections = [
 <TryItBlock
   id="try-it"
   title="Spot the Docker Stack on a Linux Host"
-  goal="Notice that dockerd, containerd, and a per-container shim all run alongside your Nginx process—while runc has already exited."
+  goal="Notice that dockerd, containerd, and a per-container shim all run alongside your Nginx process, while runc has already exited."
   command="ps auxf | grep -E 'dockerd|containerd|nginx'"
   output={`root      1042  /usr/bin/containerd
 root      1188  /usr/bin/dockerd -H fd://
@@ -103,10 +103,33 @@ root      3432   \\_ nginx: master process nginx -g daemon off;`}
     <code>unshare</code>, <code>pivot_root</code>, and <code>cgroups</code> setup) and{' '}
     <code>execve()</code> on your app. As soon as your app starts, <code>runc</code> exits. The
     lightweight shim stays behind as subreaper to hold <code>stdout</code>/<code>stderr</code>{' '}
-    pipes open and record the final exit code—so containers can even survive a <code>dockerd</code>{' '}
+    pipes open and record the final exit code, so containers can even survive a <code>dockerd</code>{' '}
     restart.
   </p>
 </GoDeeper>
+
+
+<StackExamples
+  title="Running Your Stack Through CLI -> dockerd -> containerd -> runc"
+  node={{
+    filename: 'Node.js Runtime Launch',
+    language: 'bash',
+    note: 'dockerd asks containerd + runc to fork node server.js inside isolated namespaces.',
+    code: `docker run -d --name orders-api -p 3000:3000 node:22-alpine node -e "require('http').createServer((q,s)=>s.end('ok')).listen(3000)"`,
+  }}
+  python={{
+    filename: 'Python Runtime Launch',
+    language: 'bash',
+    note: 'runc isolates the Python interpreter PID 1 process while containerd-shim holds stdout.',
+    code: `docker run -d --name py-web -p 8000:8000 python:3.12-slim python3 -m http.server 8000`,
+  }}
+  go={{
+    filename: 'Go Binary Launch',
+    language: 'bash',
+    note: 'containerd unpacks the Go image rootfs via OverlayFS before runc spawns the binary.',
+    code: `docker run -d --name go-api -p 8080:8080 myorg/go-server:1.0`,
+  }}
+/>
 
 <RecapCard
   items={[

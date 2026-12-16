@@ -12,12 +12,12 @@ export const sections = [
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
-<StoryHook id="the-problem" title="Story: Ship the Exact Same Image Everywhere—Just Swap Its Settings">
+<StoryHook id="the-problem" title="Story: Ship the Exact Same Image Everywhere: Just Swap Its Settings">
   <p>
     You shouldn&apos;t rebuild a brand-new Docker image just to point your app from a local test
     database to a staging database. Great teams build <strong>one</strong> immutable{' '}
-    <GlossaryTerm term="image" /> and feed configuration settings—like ports, feature flags, and
-    log levels—when the <GlossaryTerm term="container" /> boots.
+    <GlossaryTerm term="image" /> and feed configuration settings (like ports, feature flags, and
+    log levels) when the <GlossaryTerm term="container" /> boots.
   </p>
   <p>
     Understanding when a variable lives at <em>build time</em> (<code>ARG</code>) versus{' '}
@@ -172,7 +172,7 @@ PORT=4000`}
 >
   <p>
     Unlike Bash scripts or Docker Compose variable expansion, <code>docker run --env-file</code> is
-    not a shell script parser—older Engine versions even keep literal double quotes inside the value
+    not a shell script parser: older Engine versions even keep literal double quotes inside the value
     if you write <code>FOO=&quot;bar&quot;</code>! Keep <code>--env-file</code> lines clean and
     unquoted (<code>FOO=bar</code>) without trailing inline comments.
   </p>

@@ -23,8 +23,8 @@ export const sections = [
   title="Storage Managed Cleanly by the Docker Daemon"
 >
   <p>
-    A <strong>Docker named volume</strong> gives your persistent files a simple human name—like{' '}
-    <code>pgdata</code>—instead of making you pick fragile paths on your laptop or server.
+    A <strong>Docker named volume</strong> gives your persistent files a simple human name (like{' '}
+    <code>pgdata</code>) instead of making you pick fragile paths on your laptop or server.
   </p>
   <p>
     Docker creates and owns the storage folder behind the scenes, preserves file ownership and
@@ -47,7 +47,7 @@ export const sections = [
   </p>
   <p>
     Once the volume holds data, however, mounting it into future containers uses the volume&apos;s
-    stored files as-is—meaning later image updates will <strong>not</strong> overwrite what is
+    stored files as-is, meaning later image updates will <strong>not</strong> overwrite what is
     already saved inside that volume.
   </p>
 </ConceptExplanation>
@@ -109,7 +109,7 @@ export const sections = [
 >
   <p>
     Omitting a source name (<code>-v /data/db</code>) creates an{' '}
-    <GlossaryTerm term="anonymous-volume" /> with a random 64-character hex ID—hard to inspect and
+    <GlossaryTerm term="anonymous-volume" /> with a random 64-character hex ID, hard to inspect and
     deleted by <code>docker rm -v</code>. Always provide a clear name (<code>pgdata:/data/db</code>).
   </p>
   <p>
@@ -119,6 +119,37 @@ export const sections = [
     using driver options (<code>--opt type=nfs</code>).
   </p>
 </GoDeeper>
+
+
+<StackExamples
+  title="Mounting Named Volumes Cleanly"
+  node={{
+    filename: 'Mount Volume for Node App Assets',
+    language: 'bash',
+    note: 'Named volumes preserve uploads and survive container image upgrades.',
+    code: `docker volume create node_assets
+docker run -d --name api --mount source=node_assets,target=/app/uploads myorg/node-api:1.0`,
+  }}
+  python={{
+    filename: 'Mount Read-Only Shared Volume',
+    language: 'bash',
+    note: 'Add readonly so consumer workers cannot corrupt shared volume assets.',
+    code: `docker run -d --name reader --mount source=ml_models,target=/models,readonly myorg/py-worker:1.0`,
+  }}
+  go={{
+    filename: 'Mount Persistent State for Go Service',
+    language: 'bash',
+    note: 'Check volume mountpoints cleanly via docker volume inspect.',
+    code: `docker run -d --name store -v raft_data:/var/lib/store myorg/go-store:1.0`,
+  }}
+/>
+
+<PlaygroundCallout
+  title="Compare writes to upperdir vs a mounted Docker volume"
+  description="Write to /var/lib/app/data in the Run Visualizer to see why named volume writes bypass the ephemeral container layer."
+  to="/tools/visualizer?mode=run"
+  buttonLabel="Try it in Run Visualizer"
+/>
 
 <RecapCard
   items={[
@@ -135,7 +166,7 @@ export const sections = [
       options: [
         'Only when the named volume is completely empty on first mount.',
         'Every time the container restarts.',
-        'Never—volumes always overwrite empty folders with nothing.',
+        'Never: volumes always overwrite empty folders with nothing.',
         'Whenever you pull a newer tag of the image.',
       ],
       correctIndex: 0,
@@ -179,7 +210,7 @@ export const sections = [
       ],
       correctIndices: [0, 1, 2],
       explanation:
-        'Named volumes survive docker system prune by default, support readonly sharing, and differ from anonymous -v /path volumes—but non-empty volumes are never overwritten by newer images.',
+        'Named volumes survive docker system prune by default, support readonly sharing, and differ from anonymous -v /path volumes, while non-empty volumes are never overwritten by newer images.',
     },
     {
       question: 'Where are named volumes stored by default on a native Linux Docker host?',

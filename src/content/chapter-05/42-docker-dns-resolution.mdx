@@ -10,11 +10,11 @@ export const sections = [
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
-<StoryHook id="the-problem" title="Story: My App Worked Until the Database Container Restarted—Then Every Query Timed Out!">
+<StoryHook id="the-problem" title="Story: My App Worked Until the Database Container Restarted, Then Every Query Timed Out!">
   <p>
     You inspect your Postgres container, spot its IP <code>172.20.0.3</code>, and paste that into
     your API config. Everything runs smoothly until the next update recreates Postgres with IP{' '}
-    <code>172.20.0.4</code>—and your API crashes!
+    <code>172.20.0.4</code>, and your API crashes!
   </p>
   <p>
     Container IPs change constantly. Instead of chasing numbers, connect by{' '}
@@ -86,7 +86,7 @@ Address: 172.20.0.5`}
   <WarningCallout title="Why localhost:5432 Fails Inside Your API Container">
     Every container has its own private <code>localhost</code> (<GlossaryTerm term="loopback" />).
     When code inside your <code>api</code> container connects to <code>localhost:5432</code>, it
-    knocks on the API container&apos;s <em>own</em> door—not your laptop and not your{' '}
+    knocks on the API container&apos;s <em>own</em> door, not your laptop and not your{' '}
     <code>postgres</code> container! Always pass the service/container name (for example{' '}
     <code>postgres:5432</code>) on a shared user-defined bridge.
   </WarningCallout>
@@ -105,10 +105,41 @@ Address: 172.20.0.5`}
   <p>
     Notice that Docker Compose relies on <code>--network-alias</code> when scaling a service (e.g.,{' '}
     <code>proj-api-1</code> and <code>proj-api-2</code> both get alias <code>api</code>). Embedded
-    DNS rotates returned A records for basic round-robin balancing—though remember long-lived HTTP
+    DNS rotates returned A records for basic round-robin balancing, though remember long-lived HTTP
     keep-alive pools or client DNS caches can stick to the first resolved IP!
   </p>
 </GoDeeper>
+
+
+<StackExamples
+  title="Calling Sibling Containers by Service Name Over 127.0.0.11"
+  node={{
+    filename: 'db.js (Connect Using Hostname db)',
+    language: 'javascript',
+    note: 'Never hardcode 172.20.x.x or localhost; use the Docker container/service name.',
+    code: `import pg from 'pg';
+const pool = new pg.Pool({
+  connectionString: process.env.DATABASE_URL ?? 'postgres://postgres:dev@db:5432/app'
+});`,
+  }}
+  python={{
+    filename: 'db.py (Connect Using Hostname db)',
+    language: 'python',
+    note: '127.0.0.11 resolves db dynamically even after container restarts.',
+    code: `import os, psycopg
+conn = psycopg.connect(os.getenv('DATABASE_URL', 'postgresql://postgres:dev@db:5432/app'))`,
+  }}
+  go={{
+    filename: 'db.go (Connect Using Hostname db)',
+    language: 'go',
+    note: 'Use the service name db inside the DSN; re-resolve on connection drops.',
+    code: `dsn := os.Getenv("DATABASE_URL")
+if dsn == "" {
+    dsn = "postgres://postgres:dev@db:5432/app?sslmode=disable"
+}
+db, err := sql.Open("pgx", dsn)`,
+  }}
+/>
 
 <RecapCard
   items={[

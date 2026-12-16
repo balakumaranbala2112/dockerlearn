@@ -158,7 +158,7 @@ test('all embedded LessonDiagram IDs and internal /docs links resolve', () => {
   }
 });
 
-test('no sub-12px font size classes exist anywhere in src/', () => {
+test('no sub-12.5px font size classes exist anywhere in src/', () => {
   const sourceFiles = [
     ...walkFiles(path.join(ROOT, 'src'), '.ts'),
     ...walkFiles(path.join(ROOT, 'src'), '.tsx'),
@@ -166,12 +166,37 @@ test('no sub-12px font size classes exist anywhere in src/', () => {
   const violations = [];
   for (const file of sourceFiles) {
     const text = fs.readFileSync(file, 'utf8');
-    const matches = [...text.matchAll(/text-\[(?:[0-9]|1[01])px\]/g)];
+    const matches = [...text.matchAll(/text-\[(?:[0-9]|1[0-2](?:\.[0-4])?)px\]/g)];
     if (matches.length > 0) {
       violations.push(`${path.relative(ROOT, file)} (${matches.length})`);
     }
   }
-  assert.deepEqual(violations, [], `Found sub-12px text classes in: ${violations.join(', ')}`);
+  assert.deepEqual(violations, [], `Found sub-12.5px text classes in: ${violations.join(', ')}`);
+});
+
+test('zero @xyflow/react imports exist anywhere in src/', () => {
+  const allSrcFiles = walkFiles(path.join(ROOT, 'src'));
+  const hits = [];
+  for (const file of allSrcFiles) {
+    const text = fs.readFileSync(file, 'utf8');
+    if (text.includes('@xyflow/react')) {
+      hits.push(path.relative(ROOT, file));
+    }
+  }
+  assert.deepEqual(hits, [], `Found forbidden @xyflow/react imports in: ${hits.join(', ')}`);
+});
+
+test('zero em dashes (\\u2014) exist anywhere in src/', () => {
+  const allSrcFiles = walkFiles(path.join(ROOT, 'src'));
+  const hits = [];
+  for (const file of allSrcFiles) {
+    const text = fs.readFileSync(file, 'utf8');
+    if (text.includes('\u2014')) {
+      const count = text.split('\u2014').length - 1;
+      hits.push(`${path.relative(ROOT, file)} (${count})`);
+    }
+  }
+  assert.deepEqual(hits, [], `Found forbidden em dash (\\u2014) in: ${hits.join(', ')}`);
 });
 
 test('all 74 lessons contain 4-5 mixed-type interactive questions with valid schemas', () => {
@@ -219,4 +244,27 @@ test('all 74 lessons contain 4-5 mixed-type interactive questions with valid sch
 
     assert.ok(seenTypes.size >= 2, `Expected mixed question types in ${base}`);
   }
+});
+
+test('CLI Command Reference contains at least 120 verified commands and zero divider borders exist in src/', () => {
+  const cmdFiles = walkFiles(path.join(ROOT, 'src/data/commands'), '.ts').filter((f) =>
+    path.basename(f).startsWith('catalog')
+  );
+  let cmdCount = 0;
+  for (const f of cmdFiles) {
+    const content = fs.readFileSync(f, 'utf8');
+    const matches = content.match(/^\s*id:\s*['"][^'"]+['"]/gm);
+    cmdCount += matches ? matches.length : 0;
+  }
+  assert.ok(cmdCount >= 120, `Expected >= 120 CLI commands, found ${cmdCount}`);
+
+  const tsxFiles = walkFiles(path.join(ROOT, 'src'), '.tsx');
+  const dividerHits = [];
+  for (const f of tsxFiles) {
+    const text = fs.readFileSync(f, 'utf8');
+    if (/(?:border-b\s+border-border|border-t\s+border-border|divide-y|<hr\b)/.test(text)) {
+      dividerHits.push(path.relative(ROOT, f));
+    }
+  }
+  assert.deepEqual(dividerHits, [], `Found forbidden divider borders in: ${dividerHits.join(', ')}`);
 });

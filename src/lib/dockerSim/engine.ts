@@ -136,7 +136,7 @@ export function executeSimulatedDockerCommand(
     return {
       nextState: { ...state, commandHistory: nextHistory },
       output: [
-        'Simulated Docker CLI — Supported commands:',
+        'Simulated Docker CLI: Supported commands:',
         '  docker pull <image[:tag]>',
         '  docker images',
         '  docker build -t <name:tag> .',
@@ -263,14 +263,23 @@ export function executeSimulatedDockerCommand(
     let imageRef = '';
     const cmdTokens: string[] = [];
 
+    const VALUE_FLAGS = new Set([
+      '--memory', '-m', '--memory-swap', '--cpus', '--pids-limit', '--restart',
+      '--env-file', '--mount', '--user', '-u', '--workdir', '-w', '--entrypoint',
+      '--cap-add', '--cap-drop', '--security-opt', '--tmpfs', '--platform',
+      '--pull', '--label', '-l', '--add-host', '--log-driver', '--log-opt',
+    ]);
+
     for (let i = 0; i < args.length; i += 1) {
       const a = args[i];
       if (!imageRef) {
         if (a === '-d' || a === '--detach') {
           detached = true;
-        } else if (a === '--rm' || a === '-it' || a === '-i' || a === '-t') {
+        } else if (a === '--rm' || a === '-it' || a === '-ti' || a === '-i' || a === '-t' || a === '--read-only' || a === '--init') {
           // acknowledged flag
-        } else if ((a === '--name') && args[i + 1]) {
+        } else if (a === '-P' || a === '--publish-all') {
+          ports.push('0.0.0.0:32768->80/tcp');
+        } else if (a === '--name' && args[i + 1]) {
           name = args[++i];
         } else if ((a === '-p' || a === '--publish') && args[i + 1]) {
           const mapping = args[++i];
@@ -283,6 +292,10 @@ export function executeSimulatedDockerCommand(
         } else if ((a === '-e' || a === '--env') && args[i + 1]) {
           const [k, ...rest] = args[++i].split('=');
           if (k) env[k] = rest.join('=') || '1';
+        } else if (a.includes('=') && a.startsWith('-')) {
+          // inline --flag=val
+        } else if (VALUE_FLAGS.has(a) && args[i + 1]) {
+          i += 1; // skip option value
         } else if (!a.startsWith('-')) {
           imageRef = a;
         }
@@ -382,10 +395,25 @@ export function executeSimulatedDockerCommand(
 
   // docker ps
   if (sub === 'ps') {
-    const showAll = args.includes('-a') || args.includes('--all');
-    const list = showAll
+    const showAll = args.includes('-a') || args.includes('--all') || args.includes('-aq');
+    const quiet = args.includes('-q') || args.includes('--quiet') || args.includes('-aq');
+    const filterIdx = args.findIndex((a) => a === '--filter' || a === '-f');
+    const filterVal = filterIdx !== -1 ? args[filterIdx + 1] ?? '' : '';
+    let list = showAll
       ? state.containers
       : state.containers.filter((c) => c.status.startsWith('Up'));
+    if (filterVal.startsWith('status=exited')) {
+      list = state.containers.filter((c) => !c.status.startsWith('Up'));
+    } else if (filterVal.startsWith('ancestor=')) {
+      const anc = filterVal.slice('ancestor='.length);
+      list = list.filter((c) => c.image.includes(anc));
+    }
+    if (quiet) {
+      return {
+        nextState: { ...state, commandHistory: nextHistory },
+        output: list.map((c) => c.id.slice(0, 12)).join('\n'),
+      };
+    }
     const header = 'CONTAINER ID   IMAGE              STATUS         PORTS                   NAMES';
     if (list.length === 0) {
       return {
@@ -457,7 +485,16 @@ export function executeSimulatedDockerCommand(
 
   // docker logs
   if (sub === 'logs') {
-    const target = args.find((a) => !a.startsWith('-'));
+    let target = '';
+    for (let i = 0; i < args.length; i += 1) {
+      const a = args[i];
+      if ((a === '--tail' || a === '-n' || a === '--since' || a === '--until') && args[i + 1]) {
+        i += 1;
+      } else if (!a.startsWith('-')) {
+        target = a;
+        break;
+      }
+    }
     const found = target ? findContainer(state, target) : undefined;
     if (!found) {
       return {
@@ -703,6 +740,127 @@ export function executeSimulatedDockerCommand(
       };
     }
     return executeSimulatedDockerCommand(state, 'docker ps');
+  }
+
+  // docker inspect / top / stats / port / diff / start / restart / pause / unpause / kill / update / wait
+  if (sub === 'inspect') {
+    const target = [...args].reverse().find((a) => !a.startsWith('-') && !a.includes('{{'));
+    const foundC = target ? findContainer(state, target) : undefined;
+    if (foundC) {
+      return {
+        nextState: { ...state, commandHistory: nextHistory },
+        output: JSON.stringify(
+          [{ Id: foundC.id, Name: `/${foundC.name}`, Image: foundC.image, State: { Status: foundC.status.startsWith('Up') ? 'running' : 'exited', ExitCode: 0, OOMKilled: false }, NetworkSettings: { Networks: { [foundC.network]: { IPAddress: '172.18.0.2' } } }, Mounts: foundC.volumes }],
+          null,
+          2,
+        ),
+      };
+    }
+    return {
+      nextState: { ...state, commandHistory: nextHistory },
+      output: JSON.stringify([{ Id: 'sha256:a1b2c3d4e501', Architecture: 'amd64', Os: 'linux', Target: target ?? 'default' }], null, 2),
+    };
+  }
+
+  if (sub === 'stats') {
+    const rows = state.containers.map(
+      (c) => `${c.id.slice(0, 12)}   ${c.name.padEnd(14)} 0.14%   24.6MiB / 512MiB   4.80%   6`,
+    );
+    return {
+      nextState: { ...state, commandHistory: nextHistory },
+      output: ['CONTAINER ID   NAME           CPU %   MEM USAGE / LIMIT    MEM %   PIDS', ...rows].join('\n'),
+    };
+  }
+
+  if (sub === 'top') {
+    const target = args.find((a) => !a.startsWith('-')) ?? 'container';
+    return {
+      nextState: { ...state, commandHistory: nextHistory },
+      output: `UID   PID    PPID   CMD (${target})\nroot  19241  19220  sh /entrypoint.sh`,
+    };
+  }
+
+  if (sub === 'diff') {
+    return {
+      nextState: { ...state, commandHistory: nextHistory },
+      output: 'C /app\nA /app/session.lock\nC /tmp',
+    };
+  }
+
+  if (sub === 'port') {
+    const target = args[0] ?? '';
+    const found = findContainer(state, target);
+    return {
+      nextState: { ...state, commandHistory: nextHistory },
+      output: found && found.ports.length ? found.ports.join('\n') : '80/tcp -> 0.0.0.0:8080',
+    };
+  }
+
+  if (sub === 'start' || sub === 'restart' || sub === 'unpause') {
+    const target = args.find((a) => !a.startsWith('-')) ?? '';
+    const found = target ? findContainer(state, target) : undefined;
+    if (!found) {
+      return { nextState: { ...state, commandHistory: nextHistory }, output: `No such container: ${target}`, isError: true };
+    }
+    return {
+      nextState: {
+        ...state,
+        containers: state.containers.map((c) => (c.id === found.id ? { ...c, status: 'Up 1 second' } : c)),
+        commandHistory: nextHistory,
+      },
+      output: found.name,
+    };
+  }
+
+  if (sub === 'pause' || sub === 'kill' || sub === 'update' || sub === 'wait' || sub === 'cp' || sub === 'attach' || sub === 'commit') {
+    return {
+      nextState: { ...state, commandHistory: nextHistory },
+      output: sub === 'wait' ? '0' : `[simulated] docker ${sub} completed cleanly.`,
+    };
+  }
+
+  if (sub === 'tag' || sub === 'push' || sub === 'login' || sub === 'logout' || sub === 'search' || sub === 'manifest' || sub === 'rmi' || sub === 'save' || sub === 'load' || sub === 'export') {
+    return {
+      nextState: { ...state, commandHistory: nextHistory },
+      output: `[simulated] docker ${sub} ${args.join(' ')} succeeded.`,
+    };
+  }
+
+  if (sub === 'image' || sub === 'container') {
+    const action = args[0] ?? 'ls';
+    if (action === 'ls') {
+      return executeSimulatedDockerCommand(state, sub === 'image' ? 'docker images' : 'docker ps');
+    }
+    if (action === 'prune') {
+      return {
+        nextState: { ...state, commandHistory: nextHistory },
+        output: 'Total reclaimed space: 318.4MB (simulated)',
+      };
+    }
+    return {
+      nextState: { ...state, commandHistory: nextHistory },
+      output: `[simulated] docker ${sub} ${action} completed.`,
+    };
+  }
+
+  if (sub === 'system' || sub === 'builder' || sub === 'buildx' || sub === 'context' || sub === 'events' || sub === 'version' || sub === 'info' || sub === 'debug' || sub === 'scout') {
+    if (sub === 'system' && args[0] === 'df') {
+      return {
+        nextState: { ...state, commandHistory: nextHistory },
+        output: `TYPE            TOTAL     ACTIVE    SIZE\nImages          ${state.images.length}         ${state.containers.length}         234MB\nLocal Volumes   ${state.volumes.length}         ${state.volumes.length}         42MB`,
+      };
+    }
+    if (sub === 'system' && args[0] === 'prune') {
+      const kept = state.containers.filter((c) => c.status.startsWith('Up'));
+      return {
+        nextState: { ...state, containers: kept, commandHistory: nextHistory },
+        output: 'Total reclaimed space: 1.12GB (simulated)',
+      };
+    }
+    return {
+      nextState: { ...state, commandHistory: nextHistory },
+      output: `[simulated] docker ${sub} ${args.join(' ')} OK`,
+    };
   }
 
   return {

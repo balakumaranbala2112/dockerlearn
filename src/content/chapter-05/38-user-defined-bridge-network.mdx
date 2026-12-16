@@ -13,11 +13,11 @@ export const sections = [
 <StoryHook id="the-problem" title="Story: Every Department Plugged Into One Unmanaged Office Switch">
   <p>
     Putting every project on the default <code>docker0</code> bridge means your side-project API can
-    reach your company database by IP—and worse, containers can&apos;t even look each other up by
+    reach your company database by IP, and worse, containers can&apos;t even look each other up by
     name!
   </p>
   <p>
-    Running one command—<code>docker network create app-net</code>—gives each application its own
+    Running one command (<code>docker network create app-net</code>) gives each application its own
     private virtual switch, isolated firewall walls, and automatic <GlossaryTerm term="docker-dns">name lookup</GlossaryTerm>.
   </p>
 </StoryHook>
@@ -33,7 +33,7 @@ export const sections = [
     <code>app-net</code> simply talk to <code>db</code> or <code>redis</code> by name.
   </p>
   <p>
-    Better yet, Docker blocks traffic <em>between</em> different user-defined bridges automatically—so
+    Better yet, Docker blocks traffic <em>between</em> different user-defined bridges automatically, so
     App A&apos;s network cannot touch App B&apos;s network unless you explicitly attach a bridge
     container to both!
   </p>
@@ -61,7 +61,7 @@ docker run --rm --network app-net alpine ping -c 2 db`}
     headers={['Feature', 'Default bridge', 'User-Defined Bridge']}
     highlightColumn={2}
     rows={[
-      ['Automatic Name DNS', 'No (IP or deprecated --link only)', 'Yes — resolves --name and --network-alias cleanly'],
+      ['Automatic Name DNS', 'No (IP or deprecated --link only)', 'Yes (resolves --name and --network-alias cleanly)'],
       ['Isolation Between Apps', 'All containers share one switch', 'Firewall blocks cross-bridge packets automatically'],
       ['Live Attach / Detach', 'Must recreate container to move cleanly', 'docker network connect / disconnect on live containers'],
       ['Custom Subnets', 'Global daemon setting only', 'Custom --subnet, --gateway, and MTU per network'],
@@ -77,7 +77,7 @@ docker run --rm --network app-net alpine ping -c 2 db`}
       {
         title: '1. Lock Down a Database Network With --internal',
         description:
-          'Passing --internal blocks outbound internet access completely on that bridge—containers inside talk freely to each other, yet cannot phone out.',
+          'Passing --internal blocks outbound internet access completely on that bridge: containers inside talk freely to each other, yet cannot phone out.',
         code: 'docker network create --internal db-net',
       },
       {
@@ -103,7 +103,7 @@ docker run --rm --network app-net alpine ping -c 2 db`}
 >
   <p>
     Docker enforces isolation between separate user-defined bridges via the{' '}
-    <code>DOCKER-ISOLATION-STAGE-1</code> and <code>STAGE-2</code> iptables chains—dropping packets
+    <code>DOCKER-ISOLATION-STAGE-1</code> and <code>STAGE-2</code> iptables chains, dropping packets
     attempting to jump from one <code>br-*</code> interface to another.
   </p>
   <p>
@@ -114,6 +114,34 @@ docker run --rm --network app-net alpine ping -c 2 db`}
     <code>/etc/docker/daemon.json</code>.
   </p>
 </GoDeeper>
+
+
+<StackExamples
+  title="Connecting App Services on a User-Defined Bridge"
+  node={{
+    filename: 'Node API + Redis on app-net',
+    language: 'bash',
+    note: 'Node connects to redis://cache:6379 cleanly using embedded Docker DNS.',
+    code: `docker network create app-net
+docker run -d --name cache --network app-net redis:7-alpine
+docker run -d --name api --network app-net -e REDIS_URL=redis://cache:6379 myorg/node-api:1.0`,
+  }}
+  python={{
+    filename: 'Python API + Postgres on app-net',
+    language: 'bash',
+    note: 'Postgres runs without -p on the host while remaining reachable as db:5432.',
+    code: `docker network create app-net
+docker run -d --name db --network app-net -e POSTGRES_PASSWORD=dev postgres:16-alpine
+docker run -d --name api --network app-net -e DB_HOST=db myorg/py-api:1.0`,
+  }}
+  go={{
+    filename: 'Go API + Postgres on app-net',
+    language: 'bash',
+    note: 'Isolate backend networks with --internal so databases never reach the internet.',
+    code: `docker network create --internal backend-net
+docker run -d --name db --network backend-net postgres:16-alpine`,
+  }}
+/>
 
 <RecapCard
   items={[
@@ -178,10 +206,10 @@ docker run --rm --network app-net alpine ping -c 2 db`}
     {
       question: 'Can you connect an already running container to a second user-defined bridge without restarting it?',
       options: [
-        'No—network interfaces are frozen permanently when runc starts.',
+        'No: network interfaces are frozen permanently when runc starts.',
         'Only if the container runs in --network host mode.',
         'Only after running docker network disconnect bridge.',
-        'Yes—docker network connect <network> <container> injects a new veth interface (eth1) live.',
+        'Yes: docker network connect <network> <container> injects a new veth interface (eth1) live.',
       ],
       correctIndex: 3,
       explanation:

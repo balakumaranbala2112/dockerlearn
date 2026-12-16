@@ -56,7 +56,7 @@ export function GoDeeper({
       {open && (
         <div
           className={cn(
-            'border-t border-border px-5 py-4 text-sm leading-relaxed text-prose space-y-3 [&>p]:my-2 [&_code]:[overflow-wrap:anywhere]'
+            ' px-5 py-4 text-sm leading-relaxed text-prose space-y-3 [&>p]:my-2 [&_code]:[overflow-wrap:anywhere]'
           )}
         >
           {children}

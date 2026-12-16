@@ -19,7 +19,7 @@ export function DiagramLegend({ items }: DiagramLegendProps) {
           <span className={`h-3 w-3 rounded-xs border border-border ${item.colorClass}`} />
           <span className="font-medium text-foreground">{item.label}</span>
           {item.description && (
-            <span className="text-muted-foreground">— {item.description}</span>
+            <span className="text-muted-foreground">: {item.description}</span>
           )}
         </div>
       ))}

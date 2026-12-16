@@ -18,9 +18,9 @@ export const sections = [
     Running several apps on one Linux machine needs two separate protections:
   </p>
   <p>
-    A <GlossaryTerm term="namespace" /> works like a <strong>hotel room keycard</strong>—it makes
+    A <GlossaryTerm term="namespace" /> works like a <strong>hotel room keycard</strong>: it makes
     each guest see only their own room, bed, and phone line without noticing other guests. A{' '}
-    <GlossaryTerm term="cgroup" /> works like an <strong>electrical circuit breaker</strong>—it stops
+    <GlossaryTerm term="cgroup" /> works like an <strong>electrical circuit breaker</strong>: it stops
     one guest from plugging in ten space heaters and tripping power for the whole building!
   </p>
 </AnalogyCard>
@@ -34,7 +34,7 @@ export const sections = [
   title="Namespaces: Controlling What a Container Can See"
 >
   <p>
-    A Linux namespace wraps a global OS resource—such as process IDs, network cards, or folders—so
+    A Linux namespace wraps a global OS resource (such as process IDs, network cards, or folders) so
     processes inside a container only see their own private slice. Docker automatically spins up up
     to seven namespaces when launching a container:
   </p>
@@ -65,7 +65,7 @@ export const sections = [
   </p>
   <p>
     Watch out for one classic surprise: standard tools like <code>free -m</code> or <code>top</code>{' '}
-    inside a container read <code>/proc/meminfo</code>, which namespaces do <em>not</em> filter—so
+    inside a container read <code>/proc/meminfo</code>, which namespaces do <em>not</em> filter, so
     they still show the server&apos;s full RAM! Modern runtimes (Java, Go <code>GOMEMLIMIT</code>,
     .NET) specifically check <code>/sys/fs/cgroup/memory.max</code> instead.
   </p>
@@ -97,7 +97,7 @@ lrwxrwxrwx 1 root root 0 pid -> 'pid:[4026532715]'`}
   <ul>
     <li>
       <strong>Dropped Linux Capabilities:</strong> Even as root inside a container, dangerous powers
-      like loading kernel modules (<code>CAP_SYS_MODULE</code>) or changing system clocks are stripped—leaving only ~14 safe defaults.
+      like loading kernel modules (<code>CAP_SYS_MODULE</code>) or changing system clocks are stripped, leaving only ~14 safe defaults.
     </li>
     <li>
       <strong><GlossaryTerm term="seccomp" /> Filter:</strong> Blocks roughly 44 risky system calls
@@ -115,11 +115,41 @@ lrwxrwxrwx 1 root root 0 pid -> 'pid:[4026532715]'`}
   </p>
 </GoDeeper>
 
+
+<StackExamples
+  title="Verifying Private PID & Network Namespaces"
+  node={{
+    filename: 'Inspect Node Process Tree',
+    language: 'bash',
+    note: 'Inside the container, node sees itself as PID 1, hidden from host processes.',
+    code: `docker exec node-api ps -ef`,
+  }}
+  python={{
+    filename: 'Inspect Python Isolation',
+    language: 'bash',
+    note: 'Check private container hostname (UTS namespace) and virtual NIC.',
+    code: `docker exec py-api sh -c "hostname && ip addr show eth0"`,
+  }}
+  go={{
+    filename: 'Inspect Go Cgroup Limits',
+    language: 'bash',
+    note: 'Verify cgroups memory/CPU limits are enforced cleanly on the Go process.',
+    code: `docker stats --no-stream go-api`,
+  }}
+/>
+
+<PlaygroundCallout
+  title="Inspect active namespaces, cgroups, and container limits"
+  description="Preview PID/NET/MNT namespace boundaries and memory/CPU caps inside the Run Visualizer."
+  to="/tools/visualizer?mode=run"
+  buttonLabel="Try it in Run Visualizer"
+/>
+
 <RecapCard
   items={[
     'Namespaces isolate what a container can see (PIDs, network stack, mounts, hostname, IPC, users).',
     'cgroups v2 control how much CPU, RAM, and disk bandwidth a container is allowed to spend.',
-    'Because containers share one host kernel, Docker adds capability drops, seccomp-bpf, and AppArmor/SELinux—avoid --privileged.',
+    'Because containers share one host kernel, Docker adds capability drops, seccomp-bpf, and AppArmor/SELinux. Always avoid --privileged.',
   ]}
 />
 

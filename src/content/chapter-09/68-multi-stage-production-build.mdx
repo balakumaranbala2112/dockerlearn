@@ -30,7 +30,7 @@ export const sections = [
   metaphor="Builder stage = workshop · Runtime stage = showroom"
 >
   <p>
-    You need saws, cement mixers, and scaffolding while framing a house—but once the house is
+    You need saws, cement mixers, and scaffolding while framing a house, but once the house is
     done, workers haul the tools away before the family moves in.
   </p>
   <p>
@@ -205,6 +205,67 @@ acme/node-api:multistage     168MB`}
     between both targets, testing adds seconds rather than rebuilding everything twice.
   </p>
 </GoDeeper>
+
+
+<StackExamples
+  title="Hardened Multi-Stage Production Dockerfiles"
+  node={{
+    filename: 'Dockerfile.prod (Node)',
+    language: 'dockerfile',
+    note: 'Compiles TypeScript in stage 1 and drops build tools in non-root Alpine stage 2.',
+    code: `FROM node:22-alpine AS builder
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci
+COPY . .
+RUN npm run build
+
+FROM node:22-alpine
+WORKDIR /app
+ENV NODE_ENV=production
+COPY --from=builder --chown=node:node /app/dist ./dist
+COPY --from=builder --chown=node:node /app/package*.json ./
+RUN npm ci --omit=dev && npm cache clean --force
+USER node
+CMD ["node", "dist/server.js"]`,
+  }}
+  python={{
+    filename: 'Dockerfile.prod (Python)',
+    language: 'dockerfile',
+    note: 'Ships isolated /opt/venv wheels on Debian slim under a non-root user.',
+    code: `FROM python:3.12 AS builder
+WORKDIR /app
+RUN python -m venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+FROM python:3.12-slim
+RUN useradd -m -u 10001 appuser
+COPY --from=builder /opt/venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+WORKDIR /app
+COPY --chown=appuser:appuser . .
+USER appuser
+CMD ["gunicorn", "-w", "2", "-b", "0.0.0.0:8000", "app.main:app"]`,
+  }}
+  go={{
+    filename: 'Dockerfile.prod (Go)',
+    language: 'dockerfile',
+    note: 'Strips debug symbols and runs statically on distroless nonroot.',
+    code: `FROM golang:1.23-alpine AS builder
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /server .
+
+FROM gcr.io/distroless/static-debian12:nonroot
+COPY --from=builder /server /server
+USER nonroot:nonroot
+CMD ["/server"]`,
+  }}
+/>
 
 <RecapCard
   items={[

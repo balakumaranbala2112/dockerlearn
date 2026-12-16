@@ -10,7 +10,7 @@ export function DockerfileBuilderPage() {
 
   return (
     <PageContainer>
-      <div className="mb-6 space-y-2 border-b border-border pb-6">
+      <div className="mb-6 space-y-2 pb-6">
         <Link
           to="/tools"
           className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"

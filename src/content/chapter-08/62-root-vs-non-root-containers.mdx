@@ -1,7 +1,7 @@
 export const meta = {
   id: 'root-vs-non-root-containers',
   title: 'Root vs Non-root Containers',
-  chapter: 'Chapter 08 — Docker Security',
+  chapter: 'Chapter 08: Docker Security',
   estimatedTime: '8 min read',
   difficulty: 'Beginner',
   description:
@@ -28,7 +28,7 @@ export const sections = [
   </p>
   <p>
     When an attacker breaks out of a volume boundary or exploits a misconfigured bind mount, the
-    host kernel checks the process user ID number—not its container name. If that number is{' '}
+    host kernel checks the process user ID number, not its container name. If that number is{' '}
     <code>0</code>, the host sees root.
   </p>
 </StoryHook>
@@ -132,7 +132,7 @@ CMD ["node", "server.js"]`}
   <p>
     When switching to a non-root <code>USER</code>, beginners sometimes hit <code>EACCES</code>{' '}
     errors and run <code>chmod -R 777 /app</code>. World-writable application code lets an attacker
-    who compromises another local process overwrite your JavaScript or Python files—and remember to
+    who compromises another local process overwrite your JavaScript or Python files, and remember to
     inspect images before deploying with{' '}
     <code>docker image inspect --format=&apos;&#123;&#123;.Config.User&#125;&#125;&apos; my-app</code>.
   </p>
@@ -147,6 +147,45 @@ CMD ["node", "server.js"]`}
     copies image directory ownership on first initialization).
   </p>
 </GoDeeper>
+
+
+<StackExamples
+  title="Switching From Root to Unprivileged USER in Dockerfiles"
+  node={{
+    filename: 'Dockerfile (Non-Root Node)',
+    language: 'dockerfile',
+    note: 'Official node images include the unprivileged node user (UID 1000).',
+    code: `FROM node:22-alpine
+WORKDIR /app
+COPY --chown=node:node package*.json ./
+USER node
+RUN npm ci --omit=dev
+COPY --chown=node:node . .
+CMD ["node", "server.js"]`,
+  }}
+  python={{
+    filename: 'Dockerfile (Non-Root Python)',
+    language: 'dockerfile',
+    note: 'Create dedicated appuser without login shell and chown copied app code.',
+    code: `FROM python:3.12-slim
+RUN useradd --create-home --uid 10001 appuser
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY --chown=appuser:appuser . .
+USER appuser
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0"]`,
+  }}
+  go={{
+    filename: 'Dockerfile (Non-Root Distroless Go)',
+    language: 'dockerfile',
+    note: 'Distroless :nonroot runs cleanly under UID 65532 with zero shell binary.',
+    code: `FROM gcr.io/distroless/static-debian12:nonroot
+COPY --from=builder /server /server
+USER 65532:65532
+CMD ["/server"]`,
+  }}
+/>
 
 <RecapCard
   items={[

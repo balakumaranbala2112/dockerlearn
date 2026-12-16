@@ -16,13 +16,13 @@ export const sections = [
   metaphor="Client & Server"
 >
   <p>
-    Your TV remote doesn’t display movies—it sends short signals across the room telling the
+    Your TV remote does not display movies; it sends short signals across the room telling the
     television what to play.
   </p>
   <p>
     The <GlossaryTerm term="cli" /> works the exact same way. Typing <code>docker ps</code> sends a
     tiny API request to the <GlossaryTerm term="daemon">dockerd daemon</GlossaryTerm>. The remote control can sit
-    on your desk while the television sits right beside it—or in a data center across the ocean.
+    on your desk while the television sits right beside it (or in a data center across the ocean).
   </p>
 </AnalogyCard>
 
@@ -31,8 +31,8 @@ export const sections = [
   title="Your docker Command Is an HTTP Client"
 >
   <p>
-    Every command you type—<code>docker run</code>, <code>docker build</code>, or{' '}
-    <code>docker logs</code>—turns into a standard HTTP API call against the Docker Engine REST API.
+    Every command you type (<code>docker run</code>, <code>docker build</code>, or{' '}
+    <code>docker logs</code>) turns into a standard HTTP API call against the Docker Engine REST API.
   </p>
   <p>
     Because the client and server speak HTTP over a clean boundary, the exact same <code>docker</code>{' '}
@@ -72,7 +72,7 @@ export const sections = [
       [
         'Plain TCP (Avoid!)',
         'tcp://0.0.0.0:2375',
-        'None — completely open',
+        'None (completely open)',
         'Never expose this; anyone on the network gets root control',
       ],
     ]}
@@ -110,7 +110,7 @@ export const sections = [
       {
         title: '3. Check Where Commands Go Right Now',
         description:
-          'List all saved endpoints—an asterisk (`*`) marks the active target (`default` for local).',
+          'List all saved endpoints. An asterisk (`*`) marks the active target (`default` for local).',
         code: 'docker context ls',
       },
     ]}
@@ -124,14 +124,14 @@ export const sections = [
 >
   <p>
     A <GlossaryTerm term="socket" /> looks like a file on disk, but reading and writing to it passes
-    memory buffers directly between two processes inside the OS kernel—skipping TCP headers, DNS,
+    memory buffers directly between two processes inside the OS kernel, skipping TCP headers, DNS,
     and network cards completely.
   </p>
   <p>
     Because <code>dockerd</code> typically runs with root privileges so it can configure networks and
     mount filesystems, anyone who can send requests to <code>/var/run/docker.sock</code> can ask
     Docker to mount the entire host drive (<code>-v /:/host</code>) into a container. Treat access
-    to the Docker socket—and membership in the Linux <code>docker</code> group—as equivalent to
+    to the Docker socket (and membership in the Linux <code>docker</code> group) as equivalent to
     full administrator access.
   </p>
 </GoDeeper>

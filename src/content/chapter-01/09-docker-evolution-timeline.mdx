@@ -15,7 +15,7 @@ export const sections = [
   </p>
   <p>
     Because of that split, an image you build with <code>docker build</code> on your laptop runs
-    not only on Docker—it also runs seamlessly on Kubernetes, AWS, Google Cloud, and Podman.
+    not only on Docker, it also runs seamlessly on Kubernetes, AWS, Google Cloud, and Podman.
   </p>
 </ConceptExplanation>
 
@@ -61,7 +61,7 @@ export const sections = [
   <p>
     In 2017, Docker split out <code>containerd</code> as an independent supervisor daemon (now a
     CNCF graduated project). When Kubernetes later removed <code>dockershim</code> in v1.24, it
-    did <em>not</em> drop support for Docker images—it simply started talking directly to{' '}
+    did <em>not</em> drop support for Docker images; it simply started talking directly to{' '}
     <code>containerd</code> using the exact same OCI image format.
   </p>
 </GoDeeper>

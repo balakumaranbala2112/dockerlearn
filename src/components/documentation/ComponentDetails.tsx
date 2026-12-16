@@ -16,7 +16,7 @@ export function ComponentDetails({
   return (
     <div className="my-7 space-y-3">
       <h3 className="font-display text-base font-bold tracking-tight text-foreground">{title}</h3>
-      <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+      <div className="overflow-hidden rounded-xl border border-border bg-card">
         {items.map((item) => (
           <div
             key={item.name}

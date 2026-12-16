@@ -93,7 +93,7 @@ export function CacheSimulatorPage() {
 
   return (
     <PageContainer>
-      <div className="mb-6 space-y-2 border-b border-border pb-6">
+      <div className="mb-6 space-y-2 pb-6">
         <Link
           to="/tools"
           className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
@@ -199,7 +199,7 @@ export function CacheSimulatorPage() {
 
         <div className="lg:col-span-8">
           <Card>
-            <CardHeader className="border-b border-border bg-surface/60 py-3">
+            <CardHeader className=" bg-surface/60 py-3">
               <CardTitle className="flex items-center justify-between text-sm">
                 <span>Dockerfile Execution Pipeline (Reorder With Arrows)</span>
                 <span className="font-mono text-xs text-muted-foreground">
@@ -207,7 +207,7 @@ export function CacheSimulatorPage() {
                 </span>
               </CardTitle>
             </CardHeader>
-            <CardContent className="divide-y divide-border p-0">
+            <CardContent className="p-0">
               {evaluated.map((step, idx) => (
                 <div
                   key={`${step.id}-${idx}`}

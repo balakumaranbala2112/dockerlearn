@@ -18,7 +18,7 @@ export const sections = [
   </p>
   <p>
     Why didn’t line 5 remember line 4’s variable? Because each <code>RUN</code> instruction does
-    not share one persistent terminal session—every step boots its own temporary container, saves
+    not share one persistent terminal session; every step boots its own temporary container, saves
     only disk file changes, and throws away its memory and shell process.
   </p>
 </StoryHook>
@@ -134,7 +134,7 @@ CMD ["/server"]`,
 >
   <p>
     Passing <code>--mount=type=cache</code> gives <code>pip</code> or <code>npm</code> a
-    persistent cache folder managed by BuildKit on the host builder—so re-running installs is fast
+    persistent cache folder managed by BuildKit on the host builder, so re-running installs is fast
     while keeping <code>~/.cache</code> completely outside the final image layer. Pair it with{' '}
     <code>--mount=type=secret</code> whenever private credentials are needed during installation:
   </p>
@@ -159,9 +159,16 @@ RUN --mount=type=secret,id=netrc,target=/root/.netrc \\
 
 <WarningCallout title="Why ARG or ENV Must Never Hold Passwords or API Tokens">
   Deleting a secret file in a later <code>RUN rm</code> step never removes it from the earlier
-  saved layer—and <code>ARG</code> values remain visible in <code>docker history</code>. Always
+  saved layer, and <code>ARG</code> values remain visible in <code>docker history</code>. Always
   use <code>RUN --mount=type=secret</code> for private credentials during build time.
 </WarningCallout>
+
+<PlaygroundCallout
+  title="Step through BuildKit context transfer and instruction execution"
+  description="Pick Node.js, Python, or Go and animate the full docker build pipeline from build context to stacked OCI layers."
+  to="/tools/visualizer?mode=build"
+  buttonLabel="Try it in Build Visualizer"
+/>
 
 <RecapCard
   items={[

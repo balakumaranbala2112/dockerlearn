@@ -14,7 +14,7 @@ export const sections = [
   objectives={[
     'Choose the right base image tier (Debian, Slim, Alpine, Distroless, or Scratch) for your language.',
     'Cut image size and vulnerability counts using multi-stage builds and single-step cleanup.',
-    'Know when Alpine helps—and when Python data libraries run faster on Debian `-slim`.',
+    'Know when Alpine helps, and when Python data libraries run faster on Debian `-slim`.',
   ]}
 />
 
@@ -25,7 +25,7 @@ export const sections = [
   <p>
     Every extra megabyte inside your image slows down CI pushes, cloud autoscaling, and teammate
     downloads. Worse, a 900 MB full Debian image bundles hundreds of Linux utilities (like{' '}
-    <code>curl</code>, <code>perl</code>, and <code>gcc</code>) your app never touches—and
+    <code>curl</code>, <code>perl</code>, and <code>gcc</code>) your app never touches, and
     vulnerability scanners flag bugs inside every single unused tool.
   </p>
   <p>
@@ -87,7 +87,7 @@ export const sections = [
   <WarningCallout title="Why Alpine Can Actually Make Python Images Slower & Larger">
     Popular Python libraries (like <code>numpy</code>, <code>pandas</code>, and{' '}
     <code>cryptography</code>) ship fast pre-compiled binaries built for <strong>glibc</strong>{' '}
-    (used by Debian <code>-slim</code>). Alpine uses <strong>musl</strong> instead—often forcing{' '}
+    (used by Debian <code>-slim</code>). Alpine uses <strong>musl</strong> instead, often forcing{' '}
     <code>pip</code> to install <code>gcc</code> and compile C extensions from scratch, turning a
     5-second install into a 10-minute build with a <em>bigger</em> image than{' '}
     <code>python:3.12-slim</code>!
@@ -102,7 +102,7 @@ export const sections = [
   <p>
     Because <GlossaryTerm term="distroless">Distroless</GlossaryTerm> images remove{' '}
     <code>/bin/sh</code>, <code>bash</code>, and package managers intentionally, running{' '}
-    <code>docker exec -it app sh</code> will fail—and that’s a feature, not a bug, because an
+    <code>docker exec -it app sh</code> will fail, and that’s a feature, not a bug, because an
     attacker can’t spawn a shell either!
   </p>
   <p>
@@ -111,6 +111,48 @@ export const sections = [
     Kubernetes ephemeral containers (<code>kubectl debug -it --image=busybox</code>).
   </p>
 </GoDeeper>
+
+
+<StackExamples
+  title="Choosing the Leanest Safe Base Image Per Stack"
+  node={{
+    filename: 'Dockerfile (Node Alpine)',
+    language: 'dockerfile',
+    note: 'node:22-alpine keeps image size around ~135 MB with minimal OS packages.',
+    code: `FROM node:22-alpine
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci --omit=dev
+COPY . .
+USER node
+CMD ["node", "server.js"]`,
+  }}
+  python={{
+    filename: 'Dockerfile (Python Debian Slim)',
+    language: 'dockerfile',
+    note: 'Debian -slim ships glibc so NumPy, Pandas, and cryptography install prebuilt wheels.',
+    code: `FROM python:3.12-slim
+WORKDIR /app
+COPY requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt
+COPY . .
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0"]`,
+  }}
+  go={{
+    filename: 'Dockerfile (Go Scratch)',
+    language: 'dockerfile',
+    note: 'Static CGO_ENABLED=0 Go binaries can run directly on FROM scratch (~8 MB).',
+    code: `FROM golang:1.23-alpine AS builder
+WORKDIR /src
+COPY . .
+RUN CGO_ENABLED=0 go build -ldflags="-s -w" -o /app .
+
+FROM scratch
+COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
+COPY --from=builder /app /app
+CMD ["/app"]`,
+  }}
+/>
 
 <RecapCard
   items={[

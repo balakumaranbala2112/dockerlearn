@@ -34,7 +34,7 @@ export const sections = [
   <p>
     Think of CI/CD as an automated checkpoint conveyor: first luggage passes tests, then Buildx
     packs it cleanly using cached boxes, then Trivy X-rays it for defects. Only sealed, stamped
-    suitcases (<code>sha-9f4c21a</code>) ever load onto the production server—damaged builds never
+    suitcases (<code>sha-9f4c21a</code>) ever load onto the production server; damaged builds never
     even reach the registry.
   </p>
 </AnalogyCard>
@@ -177,7 +177,7 @@ jobs:
       {
         title: 'Gate CD success on --wait health checks',
         description:
-          'Compose blocks until the new container passes its HEALTHCHECK—failing deployments turn CI red automatically if /healthz crashes.',
+          'Compose blocks until the new container passes its HEALTHCHECK, so failing deployments turn CI red automatically if /healthz crashes.',
         code: 'docker compose -f compose.prod.yaml up -d --no-deps --wait api',
       },
       {
@@ -206,6 +206,43 @@ jobs:
     <code>docker buildx build</code> (or let Ubuntu x86 CI runners build natively).
   </p>
 </GoDeeper>
+
+
+<StackExamples
+  title="Automated BuildKit CI Caching & Scan Step"
+  node={{
+    filename: 'GitHub Actions Build (Node)',
+    language: 'yaml',
+    note: 'Uses GitHub Actions BuildKit cache (gha) so unchanged npm ci layers skip rebuild.',
+    code: `- uses: docker/build-push-action@v6
+  with:
+    push: true
+    tags: ghcr.io/\${{ github.repository }}/node-api:sha-\${{ github.sha }}
+    cache-from: type=gha
+    cache-to: type=gha,mode=max`,
+  }}
+  python={{
+    filename: 'GitHub Actions Build (Python)',
+    language: 'yaml',
+    note: 'Builds multi-arch image and gates push on Trivy CRITICAL CVE check.',
+    code: `- uses: docker/build-push-action@v6
+  with:
+    push: true
+    tags: ghcr.io/\${{ github.repository }}/py-api:sha-\${{ github.sha }}
+    cache-from: type=gha
+    cache-to: type=gha,mode=max`,
+  }}
+  go={{
+    filename: 'GitHub Actions Build (Go Multi-Arch)',
+    language: 'yaml',
+    note: 'Builds both linux/amd64 and linux/arm64 (AWS Graviton) natively via buildx.',
+    code: `- uses: docker/build-push-action@v6
+  with:
+    platforms: linux/amd64,linux/arm64
+    push: true
+    tags: ghcr.io/\${{ github.repository }}/go-api:sha-\${{ github.sha }}`,
+  }}
+/>
 
 <RecapCard
   items={[

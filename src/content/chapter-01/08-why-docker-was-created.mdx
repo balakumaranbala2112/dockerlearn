@@ -27,7 +27,7 @@ export const sections = [
 >
   <p>
     Before the 1950s, loading a cargo ship meant dockworkers hand-carrying odd-sized sacks, barrels,
-    and crates from trucks onto ships—and unpacking them again onto trains.
+    and crates from trucks onto ships, then unpacking them again onto trains.
   </p>
   <p>
     Once the world agreed on <strong>one standard metal shipping container</strong>, any crane, ship,
@@ -53,7 +53,7 @@ export const sections = [
       {
         name: '3. One Friendly Command Line',
         mechanism: 'docker build · docker run',
-        role: 'Start an isolated app with networking and storage wired up in one short command—no kernel PhD required.',
+        role: 'Start an isolated app with networking and storage wired up in one short command, with no kernel PhD required.',
       },
     ]}
   />
@@ -82,6 +82,29 @@ EXPOSE 3000
 CMD ["node", "server.js"]`}
   />
 </TryItBlock>
+
+
+<StackExamples
+  title="One Standardized Run Command Across Any Language"
+  node={{
+    filename: 'Run Node.js Container',
+    language: 'bash',
+    note: 'Pulls Node 22 runtime and launches index.js isolated on port 3000.',
+    code: `docker run -d --name node-api -p 3000:3000 myorg/node-api:1.0`,
+  }}
+  python={{
+    filename: 'Run Python Container',
+    language: 'bash',
+    note: 'Runs FastAPI/Flask without creating a host virtualenv or matching local Python.',
+    code: `docker run -d --name py-api -p 8000:8000 myorg/py-api:1.0`,
+  }}
+  go={{
+    filename: 'Run Go Container',
+    language: 'bash',
+    note: 'Runs the compiled Go web binary in an isolated shipping crate on port 8080.',
+    code: `docker run -d --name go-api -p 8080:8080 myorg/go-api:1.0`,
+  }}
+/>
 
 <KnowledgeCheck
   questions={[

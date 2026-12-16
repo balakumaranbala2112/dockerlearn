@@ -183,7 +183,7 @@ export function ChallengesPage() {
 
   return (
     <PageContainer>
-      <div className="mb-8 flex flex-col justify-between gap-4 border-b border-border pb-6 sm:flex-row sm:items-end">
+      <div className="mb-8 flex flex-col justify-between gap-4 pb-6 sm:flex-row sm:items-end">
         <div className="space-y-2">
           <Link
             to="/tools"
@@ -247,7 +247,7 @@ export function ChallengesPage() {
 
         <div className="lg:col-span-8">
           <Card>
-            <CardHeader className="border-b border-border bg-surface/60">
+            <CardHeader className=" bg-surface/60">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-mono text-xs font-bold text-danger flex items-center gap-1.5">
                   <AlertTriangle className="h-3.5 w-3.5" />

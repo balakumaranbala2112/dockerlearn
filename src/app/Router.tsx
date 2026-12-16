@@ -1,9 +1,11 @@
 import { Suspense, lazy } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { MotionConfig } from 'framer-motion';
 import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
 import { ErrorBoundary } from '@/components/layout/ErrorBoundary';
+import { SmoothScrollProvider } from '@/components/motion/SmoothScrollProvider';
+import { PageTransition } from '@/components/motion/MotionPrimitives';
 import { CHAPTERS, getLessonUrl } from '@/data/curriculum/chapters';
 
 const HomePage = lazy(() =>
@@ -12,6 +14,11 @@ const HomePage = lazy(() =>
 const DocumentationPage = lazy(() =>
   import('@/pages/Documentation/DocumentationPage').then((m) => ({
     default: m.DocumentationPage,
+  }))
+);
+const RawLessonPage = lazy(() =>
+  import('@/pages/Documentation/RawLessonPage').then((m) => ({
+    default: m.RawLessonPage,
   }))
 );
 const ArchitectureLabPage = lazy(() =>
@@ -37,6 +44,9 @@ const ChapterTestPage = lazy(() =>
 );
 const ToolsHubPage = lazy(() =>
   import('@/pages/Tools/ToolsHubPage').then((m) => ({ default: m.ToolsHubPage }))
+);
+const VisualizerPage = lazy(() =>
+  import('@/pages/Tools/VisualizerPage').then((m) => ({ default: m.VisualizerPage }))
 );
 const DockerfileBuilderPage = lazy(() =>
   import('@/pages/Tools/DockerfileBuilderPage').then((m) => ({
@@ -82,31 +92,34 @@ function RouteLoadingFallback() {
   );
 }
 
-export function AppRouter() {
+function AppShellRoutes() {
+  const location = useLocation();
   const defaultLessonUrl = getLessonUrl(CHAPTERS[0].slug, CHAPTERS[0].lessons[0].slug);
 
   return (
-    <MotionConfig reducedMotion="user">
-      <BrowserRouter>
-        <div className="flex min-h-screen flex-col bg-background text-foreground">
-          <a
-            href="#main-content"
-            className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-brand focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-brand-foreground focus:shadow-lg"
-          >
-            Skip to main content
-          </a>
-          <Navbar />
-          <main id="main-content" tabIndex={-1} className="flex flex-1 flex-col focus:outline-none">
-            <ErrorBoundary>
-              <Suspense fallback={<RouteLoadingFallback />}>
+    <SmoothScrollProvider>
+      <div className="flex min-h-screen flex-col bg-background text-foreground">
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-brand focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-brand-foreground focus:shadow-lg"
+        >
+          Skip to main content
+        </a>
+        <Navbar />
+        <main id="main-content" tabIndex={-1} className="flex flex-1 flex-col focus:outline-none">
+          <ErrorBoundary>
+            <Suspense fallback={<RouteLoadingFallback />}>
+              <PageTransition routeKey={location.pathname}>
                 <Routes>
                   <Route path="/" element={<HomePage />} />
                   <Route path="/docs" element={<Navigate to={defaultLessonUrl} replace />} />
                   <Route path="/docs/:chapterSlug" element={<DocumentationPage />} />
+                  <Route path="/docs/:chapterSlug/:lessonSlug/raw" element={<RawLessonPage />} />
                   <Route path="/docs/:chapterSlug/:lessonSlug" element={<DocumentationPage />} />
                   <Route path="/quiz/:chapterSlug" element={<ChapterTestPage />} />
                   <Route path="/architecture" element={<ArchitectureLabPage />} />
                   <Route path="/tools" element={<ToolsHubPage />} />
+                  <Route path="/tools/visualizer" element={<VisualizerPage />} />
                   <Route path="/tools/dockerfile-builder" element={<DockerfileBuilderPage />} />
                   <Route path="/tools/terminal" element={<TerminalPage />} />
                   <Route path="/tools/cache-simulator" element={<CacheSimulatorPage />} />
@@ -119,11 +132,21 @@ export function AppRouter() {
                   <Route path="/progress" element={<ProgressPage />} />
                   <Route path="*" element={<Navigate to="/" replace />} />
                 </Routes>
-              </Suspense>
-            </ErrorBoundary>
-          </main>
-          <Footer />
-        </div>
+              </PageTransition>
+            </Suspense>
+          </ErrorBoundary>
+        </main>
+        <Footer />
+      </div>
+    </SmoothScrollProvider>
+  );
+}
+
+export function AppRouter() {
+  return (
+    <MotionConfig reducedMotion="user">
+      <BrowserRouter>
+        <AppShellRoutes />
       </BrowserRouter>
     </MotionConfig>
   );

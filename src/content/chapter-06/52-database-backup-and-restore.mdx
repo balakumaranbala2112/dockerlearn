@@ -13,7 +13,7 @@ export const sections = [
 <StoryHook id="the-problem" title="Story: A Tar Backup Taken Without Stopping the Database Refused to Restore!">
   <p>
     A team archived their running Postgres folder while traffic was still flowing in. When an
-    outage hit three months later, restoring that archive failed with corrupted page checksums—data
+    outage hit three months later, restoring that archive failed with corrupted page checksums: data
     files and write-ahead logs were copied milliseconds apart mid-transaction!
   </p>
   <p>
@@ -50,8 +50,8 @@ export const sections = [
     headers={['Question', 'Logical Dump (mongodump / pg_dump)', 'Volume Tar Archive (Helper Container)']}
     highlightColumn={1}
     rows={[
-      ['Must I stop the DB?', 'No — runs safely online', 'Yes — stop DB first so files don’t tear mid-write'],
-      ['Works across DB versions?', 'Yes — portable SQL or BSON', 'Tied to exact database version / format'],
+      ['Must I stop the DB?', 'No (runs safely online)', 'Yes (stop DB first so files do not tear mid-write)'],
+      ['Works across DB versions?', 'Yes (portable SQL or BSON)', 'Tied to exact database version / format'],
       ['Speed on massive multi-TB DBs', 'Moderate (serializes rows/docs)', 'Very fast (copies raw disk files)'],
       ['Keeps exact file ownership?', 'N/A (engine re-imports data)', 'Yes (tar preserves UID/GID)'],
     ]}
@@ -112,7 +112,7 @@ docker exec -i app-pg-new pg_restore -U postgres -d appdb < "./backups/pg-2026-0
 
 <WarningCallout title="An Untested Backup Isn’t Really a Backup">
   Schedule periodic drills restoring your backup archive into a fresh test volume and querying rows
-  back out—that catches wrong flags, silent corruption, or missing permissions months before a real
+  back out. That catches wrong flags, silent corruption, or missing permissions months before a real
   emergency.
 </WarningCallout>
 
@@ -127,6 +127,29 @@ docker exec -i app-pg-new pg_restore -U postgres -d appdb < "./backups/pg-2026-0
 ./sizeStorer.wt
 ./storage.bson
 ./journal/`}
+/>
+
+
+<StackExamples
+  title="Automated Database Dumps Alongside App Stacks"
+  node={{
+    filename: 'Logical Dump With Ephemeral Helper',
+    language: 'bash',
+    note: 'Stream pg_dump cleanly to a host archive without modifying the database container.',
+    code: `docker exec pg-db pg_dump -U postgres -Fc appdb > backup.dump`,
+  }}
+  python={{
+    filename: 'Mongo Logical Dump & Restore',
+    language: 'bash',
+    note: 'Use mongodump --archive so online writes stay transactionally safe.',
+    code: `docker exec mongo-db mongodump --archive --gzip > mongo-backup.gz`,
+  }}
+  go={{
+    filename: 'Verify Backup Restore in Clean Volume',
+    language: 'bash',
+    note: 'Test restores regularly against a fresh temporary Postgres container.',
+    code: `cat backup.dump | docker exec -i pg-verify pg_restore -U postgres -d appdb`,
+  }}
 />
 
 <RecapCard
@@ -149,7 +172,7 @@ docker exec -i app-pg-new pg_restore -U postgres -d appdb < "./backups/pg-2026-0
       ],
       correctIndex: 2,
       explanation:
-        'A raw filesystem tar copy is not transactionally atomic while a database is flushing changes—stop the database first or use online logical dumps.',
+        'A raw filesystem tar copy is not transactionally atomic while a database is flushing changes. Stop the database first or use online logical dumps.',
     },
     {
       type: 'order-steps',

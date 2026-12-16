@@ -58,7 +58,7 @@ export function GlossaryPage() {
 
   return (
     <PageContainer>
-      <div className="mb-6 space-y-2 border-b border-border pb-6">
+      <div className="mb-6 space-y-2 pb-6">
         <Link
           to="/tools"
           className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
@@ -75,7 +75,7 @@ export function GlossaryPage() {
           Docker &amp; Container Glossary
         </h1>
         <p className="max-w-2xl text-sm text-muted-foreground sm:text-base">
-          {Object.keys(GLOSSARY).length} core terms explained without jargon—every hoverable term
+          {Object.keys(GLOSSARY).length} core terms explained without jargon. Every hoverable term
           inside lessons links right to these definitions.
         </p>
       </div>

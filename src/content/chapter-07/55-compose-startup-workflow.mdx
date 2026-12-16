@@ -72,6 +72,63 @@ No pending migrations to apply.`}
   </WarningCallout>
 </div>
 
+
+<StackExamples
+  title="Health-Gated Startup Order Across Stacks"
+  node={{
+    filename: 'compose.yaml (Node Waiting on Postgres Health)',
+    language: 'yaml',
+    note: 'api starts only after db reports healthy via pg_isready.',
+    code: `services:
+  api:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+  db:
+    image: postgres:16-alpine
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 5`,
+  }}
+  python={{
+    filename: 'compose.yaml (Python Waiting on Redis Health)',
+    language: 'yaml',
+    note: 'Wait for redis-cli ping before launching Celery workers.',
+    code: `services:
+  worker:
+    build: .
+    depends_on:
+      redis:
+        condition: service_healthy
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 5`,
+  }}
+  go={{
+    filename: 'compose.yaml (Go Waiting on DB)',
+    language: 'yaml',
+    note: 'Pair service_healthy with connection retry backoff inside Go main().',
+    code: `services:
+  api:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+  db:
+    image: postgres:16-alpine
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      retries: 5`,
+  }}
+/>
+
 <RecapCard
   items={[
     'Compose creates networks first, volumes second, pulls/builds images third, and launches containers in dependency order.',

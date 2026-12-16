@@ -17,7 +17,7 @@ export const sections = [
 >
   <p>
     When a rental car breaks down or gets swapped for a newer model at the airport, you don&apos;t
-    leave your suitcase locked in the trunk—you lift your luggage out and pop it into the next car!
+    leave your suitcase locked in the trunk: you lift your luggage out and pop it into the next car!
   </p>
   <p>
     Containers work the exact same way. Any file written directly inside a container sits inside its
@@ -36,7 +36,7 @@ export const sections = [
     Every container starts with a temporary writable layer layered on top of read-only image files.
     When you attach a volume, bind mount, or <code>tmpfs</code> to a folder like{' '}
     <code>/data/db</code>, Linux skips that union filesystem completely and routes reads and writes
-    straight to your mount target—giving you both full disk speed and safety across container
+    straight to your mount target, giving you both full disk speed and safety across container
     deletions.
   </p>
 </ConceptExplanation>
@@ -129,7 +129,7 @@ export const sections = [
   <p>
     On native Linux, <code>/var/lib/docker/volumes/&lt;name&gt;/_data</code> sits directly on your
     host disk. On macOS and Windows, Docker Engine stores <code>/var/lib/docker</code> inside the
-    Docker Desktop Linux VM&apos;s virtual disk—making named volumes super fast inside the VM while
+    Docker Desktop Linux VM&apos;s virtual disk, making named volumes super fast inside the VM while
     bind mounts cross the host-to-VM file-sharing bridge.
   </p>
 </GoDeeper>

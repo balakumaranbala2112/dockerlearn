@@ -136,7 +136,7 @@ export function PortMappingDiagram() {
 
         <div className="lg:col-span-4">
           <Card>
-            <CardHeader className="border-b border-border bg-surface/60 pb-3">
+            <CardHeader className=" bg-surface/60 pb-3">
               <Badge variant="brand" className="w-fit font-mono text-xs">
                 {active.flag}
               </Badge>

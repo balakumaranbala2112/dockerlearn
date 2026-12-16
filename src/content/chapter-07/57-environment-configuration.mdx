@@ -10,10 +10,10 @@ export const sections = [
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
-<StoryHook id="the-problem" title="Story: I Put JWT_SECRET Inside .env—Why Is process.env.JWT_SECRET Undefined?!">
+<StoryHook id="the-problem" title="Story: I Put JWT_SECRET Inside .env: Why Is process.env.JWT_SECRET Undefined?!">
   <p>
     You create a clean <code>.env</code> file next to <code>compose.yaml</code> containing{' '}
-    <code>JWT_SECRET=supersecret</code>. You boot <code>docker compose up</code>—and your Node API
+    <code>JWT_SECRET=supersecret</code>. You boot <code>docker compose up</code>, and your Node API
     immediately complains that <code>JWT_SECRET</code> doesn&apos;t exist!
   </p>
   <p>
@@ -146,7 +146,7 @@ services:
       {
         name: '${VAR:-default}',
         mechanism: 'Fallback if missing OR empty',
-        role: 'Substitutes default whenever VAR is undefined or empty string ""—safest default for tags and ports.',
+        role: 'Substitutes default whenever VAR is undefined or empty string "". Safest default for tags and ports.',
       },
       {
         name: '${VAR-default}',
@@ -162,6 +162,46 @@ services:
   />
 </GoDeeper>
 
+
+<StackExamples
+  title="Passing .env Secrets Safely Into Compose Services"
+  node={{
+    filename: 'compose.yaml (Node Runtime Env)',
+    language: 'yaml',
+    note: 'Load .env.runtime into the Node container via env_file without baking values into the image.',
+    code: `services:
+  api:
+    image: myorg/node-api:\${IMAGE_TAG:-latest}
+    env_file:
+      - .env.runtime
+    environment:
+      NODE_ENV: production`,
+  }}
+  python={{
+    filename: 'compose.yaml (Python Runtime Env)',
+    language: 'yaml',
+    note: 'Map required keys explicitly so docker compose up fails loudly when unset.',
+    code: `services:
+  api:
+    build: .
+    environment:
+      DATABASE_URL: \${DATABASE_URL:?DATABASE_URL must be set}
+      PYTHONUNBUFFERED: "1"`,
+  }}
+  go={{
+    filename: 'compose.yaml (Go Runtime Env)',
+    language: 'yaml',
+    note: 'Use :- fallback defaults for ports while loading sensitive API keys from env_file.',
+    code: `services:
+  api:
+    build: .
+    env_file:
+      - .env.secrets
+    environment:
+      PORT: "\${PORT:-8080}"`,
+  }}
+/>
+
 <RecapCard
   items={[
     'A .env file feeds Compose YAML interpolation (${VAR}), not automatic container injection.',
@@ -175,10 +215,10 @@ services:
     {
       question: 'You add `JWT_SECRET=abc` to `.env`, without mentioning `JWT_SECRET` anywhere in `compose.yaml` (`environment:` or `env_file:`). Can your `api` container read `process.env.JWT_SECRET`?',
       options: [
-        'No—`.env` is only read for YAML interpolation unless mapped via `environment:` or loaded via `env_file:`.',
-        'Yes—Compose automatically copies every key from `.env` into every container.',
-        'Yes—if `JWT_SECRET` is uppercase.',
-        'Yes—as long as `NODE_ENV` is set to `development`.',
+        'No: `.env` is only read for YAML interpolation unless mapped via `environment:` or loaded via `env_file:`.',
+        'Yes: Compose automatically copies every key from `.env` into every container.',
+        'Yes: if `JWT_SECRET` is uppercase.',
+        'Yes: as long as `NODE_ENV` is set to `development`.',
       ],
       correctIndex: 0,
       explanation:

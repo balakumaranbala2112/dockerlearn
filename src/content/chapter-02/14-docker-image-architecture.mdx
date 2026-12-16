@@ -12,12 +12,12 @@ export const sections = [
 <StoryHook id="the-problem" title="Story: Why Did a 150 MB Update Only Download 4 MB?">
   <p>
     Your teammate rebuilds your Node.js app image (150 MB total) after fixing one typo and tells you
-    to pull the update. You run <code>docker pull</code> expecting a long wait—but Docker finishes in
+    to pull the update. You run <code>docker pull</code> expecting a long wait, but Docker finishes in
     two seconds and prints <code>Already exists</code> on almost every line.
   </p>
   <p>
     How did Docker know it could skip 97% of the download? Because a Docker{' '}
-    <GlossaryTerm term="image" /> is not one giant zip file—it is a verifiable stack of shared parts.
+    <GlossaryTerm term="image" /> is not one giant zip file; it is a verifiable stack of shared parts.
   </p>
 </StoryHook>
 
@@ -63,7 +63,7 @@ export const sections = [
   </p>
   <p>
     When you fix a bug in your script, you only swap out the top sheet. The heavy base sheets stay
-    unchanged—and any other app on the same server using that same Python sheet shares the exact
+    unchanged, and any other app on the same server using that same Python sheet shares the exact
     same copy on disk!
   </p>
 </AnalogyCard>
@@ -135,6 +135,39 @@ export const sections = [
 }`}
   />
 </GoDeeper>
+
+
+<StackExamples
+  title="Shared Read-Only Base Layers by Language"
+  node={{
+    filename: 'Inspect Node Image Layers',
+    language: 'bash',
+    note: 'Multiple Node apps share the exact same node:22-alpine base SHA256 blobs on disk.',
+    code: `docker pull node:22-alpine
+docker history node:22-alpine --no-trunc=false`,
+  }}
+  python={{
+    filename: 'Inspect Python Image Layers',
+    language: 'bash',
+    note: 'Every Python 3.12 service reuses the cached Debian slim + Python layers locally.',
+    code: `docker pull python:3.12-slim
+docker history python:3.12-slim --no-trunc=false`,
+  }}
+  go={{
+    filename: 'Inspect Go Image Layers',
+    language: 'bash',
+    note: 'Static Go binaries often ship in alpine or scratch with just 2-3 total layers.',
+    code: `docker pull golang:1.23-alpine
+docker history golang:1.23-alpine --no-trunc=false`,
+  }}
+/>
+
+<PlaygroundCallout
+  title="Watch image layers assemble during docker build"
+  description="Step through each Dockerfile instruction in the interactive Build Visualizer to see layer SHA digests, sizes, and file trees."
+  to="/tools/visualizer?mode=build"
+  buttonLabel="Try it in Build Visualizer"
+/>
 
 <RecapCard
   items={[

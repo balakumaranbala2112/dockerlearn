@@ -47,7 +47,7 @@ export function DocsLayout({
 
   return (
     <div
-      className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col"
+      className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col overflow-x-clip"
       style={
         {
           '--chapter-accent': chapterTheme.accentVar,
@@ -56,37 +56,37 @@ export function DocsLayout({
       }
     >
       {/* Mobile documentation bar */}
-      <div className="sticky top-14 z-30 flex items-center justify-between border-b border-border bg-background/95 px-4 py-2 backdrop-blur-sm lg:hidden">
+      <div className="sticky top-14 z-30 flex items-center justify-between gap-2 bg-surface/92 px-4 py-2 backdrop-blur-md lg:hidden">
         <button
           type="button"
           onClick={() => setDrawerOpen(true)}
           aria-label="Open curriculum navigation drawer"
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-md border border-border bg-surface px-3 py-2 text-xs font-medium text-foreground hover:bg-accent cursor-pointer"
+          className="inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-lg bg-background px-3 py-2 text-xs font-medium text-foreground hover:bg-accent cursor-pointer"
         >
           <PanelLeft className="h-4 w-4" />
           <span>Curriculum</span>
         </button>
-        <div className="min-w-0 truncate pl-3 text-xs text-muted-foreground">
+        <div className="min-w-0 flex-1 truncate pl-2 text-right text-xs text-muted-foreground">
           <span>{chapterTitle}</span>
           <span className="mx-1.5">/</span>
           <span className="font-medium text-foreground">{lessonTitle}</span>
         </div>
       </div>
 
-      <div className="flex flex-1">
+      <div className="flex flex-1 min-w-0">
         {/* Left Sidebar */}
         <aside
           aria-label="Curriculum chapters"
-          className="hidden w-76 shrink-0 border-r border-border bg-surface/50 lg:block"
+          className="hidden w-76 shrink-0 bg-surface/65 lg:block"
         >
           <div className="sticky top-14 h-[calc(100vh-3.5rem)]">
             <ChapterSidebar currentLessonId={currentLessonId} />
           </div>
         </aside>
 
-        {/* Center Content (~68-72ch comfortable reading column) */}
-        <div className="min-w-0 flex-1">
-          <div className="mx-auto w-full max-w-[46rem] px-5 py-8 sm:px-8 lg:py-10">
+        {/* Center Content (~68ch comfortable reading column) */}
+        <div className="min-w-0 flex-1 overflow-x-clip">
+          <div className="mx-auto w-full max-w-[46rem] px-5 py-10 sm:px-8 lg:py-12">
             {children}
           </div>
         </div>
@@ -94,7 +94,7 @@ export function DocsLayout({
         {/* Right Sidebar */}
         <aside
           aria-label="On this page"
-          className="hidden w-68 shrink-0 border-l border-border bg-surface/25 xl:block"
+          className="hidden w-68 shrink-0 bg-surface/40 xl:block"
         >
           <div className="sticky top-14 h-[calc(100vh-3.5rem)] overflow-y-auto docs-scrollbar">
             <TableOfContents

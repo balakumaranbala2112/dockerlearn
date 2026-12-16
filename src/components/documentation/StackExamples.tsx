@@ -1,4 +1,3 @@
-import { Code2 } from 'lucide-react';
 import { CodeBlock } from '@/components/documentation/CodeBlock';
 import { useLearningStore, type PreferredStack } from '@/stores/useLearningStore';
 import { cn } from '@/lib/utils';
@@ -8,6 +7,7 @@ interface StackVariant {
   language: string;
   code: string;
   note?: string;
+  highlightLines?: number[];
 }
 
 interface StackExamplesProps {
@@ -24,32 +24,41 @@ const STACK_LABELS: { id: PreferredStack; label: string }[] = [
 ];
 
 export function StackExamples({
-  title = 'Stack-Specific Example (Synced With My Stack)',
+  title = 'Stack Example',
   node,
   python,
   go,
 }: StackExamplesProps) {
   const { preferredStack, setPreferredStack } = useLearningStore();
   const active = preferredStack === 'python' ? python : preferredStack === 'go' ? go : node;
+  const activeLabel =
+    preferredStack === 'python' ? 'Python' : preferredStack === 'go' ? 'Go' : 'Node.js';
 
   return (
-    <div className="my-7 overflow-hidden rounded-xl border border-border bg-card">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface/70 px-4 py-2.5">
-        <span className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-foreground">
-          <Code2 className="h-3.5 w-3.5 text-brand" />
-          <span>{title}</span>
-        </span>
-        <div className="flex items-center gap-1" role="group" aria-label="Select preferred stack">
+    <div className="my-8 rounded-2xl bg-surface/75 p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <span className="font-display text-sm font-bold text-foreground">{title}</span>
+          <p className="text-xs text-muted-foreground">
+            Showing examples for <span className="font-semibold text-foreground">{activeLabel}</span>
+          </p>
+        </div>
+
+        <div
+          className="inline-flex items-center gap-1 rounded-full bg-background/80 p-1"
+          role="group"
+          aria-label="Select stack examples"
+        >
           {STACK_LABELS.map((item) => (
             <button
               key={item.id}
               type="button"
               onClick={() => setPreferredStack(item.id)}
               className={cn(
-                'rounded px-2.5 py-1 font-mono text-xs font-medium transition-colors cursor-pointer',
+                'min-h-[32px] rounded-full px-3 py-1 font-mono text-xs font-medium transition-colors cursor-pointer',
                 preferredStack === item.id
                   ? 'bg-brand text-brand-foreground'
-                  : 'border border-border bg-background text-muted-foreground hover:text-foreground'
+                  : 'text-muted-foreground hover:text-foreground'
               )}
             >
               {item.label}
@@ -58,10 +67,17 @@ export function StackExamples({
         </div>
       </div>
 
-      <div className="p-4 space-y-2">
-        {active.note && <p className="text-xs text-muted-foreground">{active.note}</p>}
-        <CodeBlock filename={active.filename} language={active.language} code={active.code} />
-      </div>
+      {active.note && (
+        <p className="mt-3 text-sm leading-relaxed text-prose">{active.note}</p>
+      )}
+
+      <CodeBlock
+        filename={active.filename}
+        language={active.language}
+        code={active.code}
+        highlightLines={active.highlightLines}
+        className="mb-0 mt-3"
+      />
     </div>
   );
 }

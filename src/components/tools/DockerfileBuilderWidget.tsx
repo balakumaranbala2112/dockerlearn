@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import {
   Check,
   CheckCircle2,
@@ -44,6 +44,13 @@ export function DockerfileBuilderWidget({
   const [showBadVsGood, setShowBadVsGood] = useState(false);
   const [selectedLineIdx, setSelectedLineIdx] = useState<number>(0);
   const [copiedTab, setCopiedTab] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!defaultLanguage) {
+      setConfig(getDefaultBuilderConfig(preferredStack));
+      setSelectedLineIdx(0);
+    }
+  }, [defaultLanguage, preferredStack]);
 
   const langMeta = BUILDER_LANGUAGES[config.language];
   const output = useMemo(() => generateBuilderOutputs(config), [config]);
@@ -106,7 +113,7 @@ export function DockerfileBuilderWidget({
     <div className={cn('my-6 space-y-4', compact && 'rounded-2xl border border-border bg-surface/40 p-4 sm:p-5')}>
       {/* Controls Bar */}
       <Card>
-        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 border-b border-border bg-surface/60 py-3">
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 bg-surface/60 py-3">
           <CardTitle className="flex items-center gap-2 text-sm font-bold">
             <FileCode2 className="h-4 w-4 text-brand" />
             <span>Interactive Dockerfile Builder</span>
@@ -289,7 +296,7 @@ export function DockerfileBuilderWidget({
         <div className="space-y-4">
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <Card className="border-danger/40">
-              <CardHeader className="border-b border-border bg-danger-subtle/30 py-3">
+              <CardHeader className=" bg-danger-subtle/30 py-3">
                 <CardTitle className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-danger">
                   <span>Naive (&ldquo;Bad&rdquo;) Single-Stage Dockerfile</span>
                   <span className="font-mono">~{output.comparison.badSizeMb} MB</span>
@@ -309,7 +316,7 @@ export function DockerfileBuilderWidget({
             </Card>
 
             <Card className="border-success/40">
-              <CardHeader className="border-b border-border bg-success-subtle/30 py-3">
+              <CardHeader className=" bg-success-subtle/30 py-3">
                 <CardTitle className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-success">
                   <span>Optimized (&ldquo;Good&rdquo;) Production Dockerfile</span>
                   <span className="font-mono">~{output.comparison.goodSizeMb} MB</span>
@@ -350,7 +357,7 @@ export function DockerfileBuilderWidget({
         </div>
       ) : (
         <Card>
-          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 border-b border-border bg-surface/60 py-2.5">
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 bg-surface/60 py-2.5">
             <div className="flex items-center gap-1">
               {(
                 [
@@ -399,7 +406,7 @@ export function DockerfileBuilderWidget({
           <CardContent className="p-0">
             {activeTab === 'dockerfile' ? (
               <div className="grid grid-cols-1 lg:grid-cols-12">
-                <div className="overflow-x-auto border-b border-border bg-code-bg p-3 font-mono text-xs sm:text-sm lg:col-span-8 lg:border-b-0 lg:border-r">
+                <div className="overflow-x-auto bg-code-bg p-3 font-mono text-xs sm:text-sm lg:col-span-8">
                   {output.optimizedLines.map((line, idx) => (
                     <button
                       key={`${idx}-${line.text}`}

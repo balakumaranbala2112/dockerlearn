@@ -153,7 +153,7 @@ export function KnowledgeCheck({
   return (
     <section id={id} className="my-8 scroll-mt-20">
       <Card>
-        <CardHeader className="flex flex-row items-center justify-between gap-2 border-b border-border bg-surface/70 py-3">
+        <CardHeader className="flex flex-row items-center justify-between gap-2 bg-surface/70 py-3">
           <CardTitle className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-foreground">
             <HelpCircle className="h-4 w-4 text-brand" />
             <span>{title}</span>
@@ -179,7 +179,7 @@ export function KnowledgeCheck({
           </div>
         </CardHeader>
 
-        <CardContent className="divide-y divide-border p-0">
+        <CardContent className="p-0">
           {questions.map((q, qIdx) => {
             const qType = getQuestionType(q);
             const rawAnswer = selectedAnswers[qIdx];

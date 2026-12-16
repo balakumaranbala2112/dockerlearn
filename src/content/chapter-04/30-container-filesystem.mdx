@@ -10,13 +10,13 @@ export const sections = [
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
-<StoryHook id="the-problem" title="Story: 20 Containers From One 400 MB Image—Zero Gigabytes Wasted">
+<StoryHook id="the-problem" title="Story: 20 Containers From One 400 MB Image: Zero Gigabytes Wasted">
   <p>
     You start 20 separate containers from a 400 MB <code>node:22</code> image. If Docker copied the
     entire filesystem for every container, you would burn 8 GB of disk space immediately!
   </p>
   <p>
-    Instead, your hard drive barely moves by a few megabytes—yet each container can still edit its
+    Instead, your hard drive barely moves by a few megabytes, yet each container can still edit its
     own config files and write logs without ever touching its neighbors.
   </p>
 </StoryHook>
@@ -106,10 +106,42 @@ export const sections = [
   <p>
     To delete a read-only image file like <code>config.yaml</code> without changing lower layers,
     OverlayFS creates a special zero-byte marker (character device <code>0/0</code>) named{' '}
-    <code>.wh.config.yaml</code> inside <code>upperdir</code>—and marks recreated directories with{' '}
-    <code>trusted.overlay.opaque=&quot;y&quot;</code>—so the merged view hides the old files.
+    <code>.wh.config.yaml</code> inside <code>upperdir</code>, and marks recreated directories with{' '}
+    <code>trusted.overlay.opaque=&quot;y&quot;</code>, so the merged view hides the old files.
   </p>
 </GoDeeper>
+
+
+<StackExamples
+  title="Inspecting Upperdir Changes With docker diff"
+  node={{
+    filename: 'Track Node Runtime Writes',
+    language: 'bash',
+    note: 'Shows Added (A) and Changed (C) files inside the container writable layer.',
+    code: `docker run -d --name n-fs node:22-alpine sleep 300
+docker exec n-fs sh -c "echo ok > /tmp/cache.json"
+docker diff n-fs`,
+  }}
+  python={{
+    filename: 'Track Python __pycache__ Writes',
+    language: 'bash',
+    note: 'Notice .pyc files written into upperdir unless PYTHONDONTWRITEBYTECODE=1 is set.',
+    code: `docker run --rm -e PYTHONDONTWRITEBYTECODE=1 python:3.12-slim python -c "print('clean upperdir')"`,
+  }}
+  go={{
+    filename: 'Run Read-Only Rootfs Go Container',
+    language: 'bash',
+    note: 'Static Go apps often need zero writes to /, allowing --read-only safely.',
+    code: `docker run -d --read-only --tmpfs /tmp --name go-ro myorg/go-api:1.0`,
+  }}
+/>
+
+<PlaygroundCallout
+  title="Test OverlayFS copy-up and whiteout markers interactively"
+  description="Run touch, echo >, and rm commands inside the simulated container shell to see upperdir files and .wh. entries live."
+  to="/tools/visualizer?mode=run"
+  buttonLabel="Try it in Run Visualizer"
+/>
 
 <RecapCard
   items={[

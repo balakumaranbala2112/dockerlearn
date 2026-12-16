@@ -15,7 +15,7 @@ export const sections = [
     check <code>docker ps</code> a second later, and nothing is running!
   </p>
   <p>
-    Did Ubuntu crash? No—when you ran <code>docker ps -a</code>, it showed{' '}
+    Did Ubuntu crash? No. When you ran <code>docker ps -a</code>, it showed{' '}
     <code>Exited (0)</code>. A container is not an always-on mini virtual machine waiting around;
     it only stays alive as long as its one main program (<GlossaryTerm term="pid-1">PID 1</GlossaryTerm>) stays busy
     in the foreground.
@@ -34,7 +34,7 @@ export const sections = [
   <p>
     With <code>ubuntu</code> alone, the default command is an interactive shell (<code>bash</code>). Since
     you ran it in the background (<code>-d</code>) with nobody typing into the terminal, <code>bash</code> immediately
-    saw there was nothing to read and exited cleanly—taking the container down with it. The same
+    saw there was nothing to read and exited cleanly, taking the container down with it. The same
     thing happens if you configure Nginx to &ldquo;run in the background&rdquo; instead of staying
     in the foreground (<code>daemon off;</code>).
   </p>
@@ -70,7 +70,7 @@ export const sections = [
 <GoDeeper
   id="under-the-hood"
   title="Under the Hood: SIGTERM, the 10-Second Clock, and SIGKILL"
-  summary="How docker stop asks nicely before pulling the plug—and how shell form can break it"
+  summary="How docker stop asks nicely before pulling the plug, and how shell form can break it"
 >
   <p>
     When you run <code>docker stop</code>, Docker sends <GlossaryTerm term="sigterm">SIGTERM</GlossaryTerm>{' '}
@@ -82,7 +82,7 @@ export const sections = [
     If PID 1 ignores <code>SIGTERM</code> (which frequently happens if a{' '}
     <GlossaryTerm term="dockerfile" /> accidentally wraps your app inside <code>/bin/sh -c</code>{' '}
     instead of using JSON exec array form), the 10-second clock expires and Docker sends{' '}
-    <code>SIGKILL</code> (signal 9)—terminating the app instantly with exit code <code>137</code>{' '}
+    <code>SIGKILL</code> (signal 9), terminating the app instantly with exit code <code>137</code>{' '}
     (<code>128 + 9</code>).
   </p>
 </GoDeeper>
@@ -92,6 +92,45 @@ export const sections = [
   time to save work or close sockets cleanly. Always run <code>docker stop</code> first on
   databases or job queues so data flushes safely to disk before removal.
 </WarningCallout>
+
+
+<StackExamples
+  title="Foreground PID 1 Command Forms by Stack"
+  node={{
+    filename: 'Dockerfile (Node Exec Form)',
+    language: 'dockerfile',
+    note: 'Exec form runs node directly as PID 1 so SIGTERM triggers clean HTTP shutdown.',
+    code: `FROM node:22-alpine
+WORKDIR /app
+COPY server.js .
+CMD ["node", "server.js"]`,
+  }}
+  python={{
+    filename: 'Dockerfile (Python Unbuffered PID 1)',
+    language: 'dockerfile',
+    note: 'Use -u or PYTHONUNBUFFERED=1 and exec form so uvicorn receives SIGTERM directly.',
+    code: `FROM python:3.12-slim
+WORKDIR /app
+ENV PYTHONUNBUFFERED=1
+COPY main.py .
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]`,
+  }}
+  go={{
+    filename: 'Dockerfile (Go Binary PID 1)',
+    language: 'dockerfile',
+    note: 'Compiled Go binary starts as PID 1 directly without any shell wrapper.',
+    code: `FROM alpine:3.20
+COPY --from=builder /server /server
+CMD ["/server"]`,
+  }}
+/>
+
+<PlaygroundCallout
+  title="Practice starting, inspecting, and removing containers"
+  description="Test docker run, ps, logs, stop, and rm commands inside the simulated terminal and watch containers transition live."
+  to="/tools/terminal"
+  buttonLabel="Try it in Terminal"
+/>
 
 <RecapCard
   items={[

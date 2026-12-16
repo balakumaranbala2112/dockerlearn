@@ -20,7 +20,7 @@ export const sections = [
     <code>--read-only</code> filesystems, resource limits, and restart policies.
   </p>
   <p>
-    Instead of duplicating two huge files—or leaking dev tools into production—Compose merges a
+    Instead of duplicating two huge files (or leaking dev tools into production), Compose merges a
     shared base file (<code>compose.yaml</code>) with environment-specific overlays (
     <code>compose.override.yaml</code> locally, or <code>compose.prod.yaml</code> on servers), and
     even supports <GlossaryTerm term="compose-watch" /> for instant source syncs.
@@ -179,12 +179,47 @@ services:
 <div id="override-warning" className="scroll-mt-20">
   <WarningCallout title="Don’t Accidentally Load compose.override.yaml in Production">
     Running plain <code>docker compose up -d</code> inside a directory that contains{' '}
-    <code>compose.override.yaml</code> automatically merges the override file—potentially exposing
+    <code>compose.override.yaml</code> automatically merges the override file, potentially exposing
     database ports on your production server! In production CI/CD scripts, always pass explicit{' '}
     <code>-f compose.yaml -f compose.prod.yaml</code> flags (and keep dev overrides out of deploy
     bundles).
   </WarningCallout>
 </div>
+
+
+<StackExamples
+  title="Base + Override Pattern for Dev vs Prod"
+  node={{
+    filename: 'compose.prod.yaml (Node Prod Override)',
+    language: 'yaml',
+    note: 'Explicit -f files strip local bind mounts and enable restart + log limits.',
+    code: `services:
+  api:
+    image: ghcr.io/acme/node-api:\${RELEASE_SHA}
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"`,
+  }}
+  python={{
+    filename: 'compose.override.yaml (Python Dev Only)',
+    language: 'yaml',
+    note: 'Used locally by docker compose up; skipped in prod with -f compose.yaml -f compose.prod.yaml.',
+    code: `services:
+  api:
+    command: uvicorn app.main:app --host 0.0.0.0 --reload
+    volumes:
+      - ./app:/app/app`,
+  }}
+  go={{
+    filename: 'Deploy Production Override Cleanly',
+    language: 'bash',
+    note: 'Always specify -f explicitly in CI/CD so compose.override.yaml never merges in prod.',
+    code: `docker compose -f compose.yaml -f compose.prod.yaml up -d`,
+  }}
+/>
 
 <RecapCard
   items={[

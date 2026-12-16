@@ -159,7 +159,7 @@ export const GLOSSARY: Record<string, GlossaryEntry> = {
   wsl2: {
     term: 'wsl2',
     label: 'WSL 2',
-    short: 'Windows Subsystem for Linux 2 — a lightweight Linux kernel utility VM built into Windows so Docker can run Linux containers smoothly.',
+    short: 'Windows Subsystem for Linux 2: a lightweight Linux kernel utility VM built into Windows so Docker can run Linux containers smoothly.',
     category: 'Fundamentals',
   },
   'build-context': {
@@ -177,7 +177,7 @@ export const GLOSSARY: Record<string, GlossaryEntry> = {
   'cache-invalidation': {
     term: 'cache-invalidation',
     label: 'Cache Invalidation',
-    short: 'When a modified line or changed file forces Docker to re-run that Dockerfile step—and every single instruction written below it.',
+    short: 'When a modified line or changed file forces Docker to re-run that Dockerfile step, and every single instruction written below it.',
     category: 'Images',
   },
   'multi-stage': {
@@ -303,7 +303,7 @@ export const GLOSSARY: Record<string, GlossaryEntry> = {
   'anonymous-volume': {
     term: 'anonymous-volume',
     label: 'Anonymous Volume',
-    short: 'A Docker volume given a random 64-character ID instead of a readable name—commonly created automatically when images declare `VOLUME` and you forget `-v name:/path`.',
+    short: 'A Docker volume given a random 64-character ID instead of a readable name, commonly created automatically when images declare `VOLUME` and you forget `-v name:/path`.',
     category: 'Storage',
   },
   'mount-shadowing': {
@@ -345,7 +345,7 @@ export const GLOSSARY: Record<string, GlossaryEntry> = {
   'compose-watch': {
     term: 'compose-watch',
     label: 'Compose Watch (develop.watch)',
-    short: 'A modern dev workflow that syncs edited code or triggers rebuilds when dependencies change—often faster and cleaner than whole-folder bind mounts.',
+    short: 'A modern dev workflow that syncs edited code or triggers rebuilds when dependencies change, often faster and cleaner than whole-folder bind mounts.',
     category: 'Production',
   },
   'capability': {
@@ -381,7 +381,7 @@ export const GLOSSARY: Record<string, GlossaryEntry> = {
   'least-privilege': {
     term: 'least-privilege',
     label: 'Least Privilege',
-    short: 'Giving a container only the minimum user rights, kernel capabilities, files, and network paths required for its job—nothing extra.',
+    short: 'Giving a container only the minimum user rights, kernel capabilities, files, and network paths required for its job and nothing extra.',
     category: 'Security',
   },
   'reverse-proxy': {

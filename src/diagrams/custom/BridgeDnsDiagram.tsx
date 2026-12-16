@@ -108,7 +108,7 @@ export function BridgeDnsDiagram() {
 
         <div className="lg:col-span-4">
           <Card>
-            <CardHeader className="border-b border-border bg-surface/60 pb-3">
+            <CardHeader className=" bg-surface/60 pb-3">
               <Badge variant={networkType === 'custom' ? 'brand' : 'warning'} className="w-fit text-xs">
                 {networkType === 'custom' ? 'Recommended' : 'Legacy Default'}
               </Badge>
@@ -120,7 +120,7 @@ export function BridgeDnsDiagram() {
               <p>
                 {networkType === 'custom'
                   ? 'Every container on a user-defined bridge receives /etc/resolv.conf pointing to 127.0.0.11, resolving container names and network aliases automatically.'
-                  : 'Containers on the default docker0 bridge can only reach each other by unstable container IP addresses—not by container name.'}
+                  : 'Containers on the default docker0 bridge can only reach each other by unstable container IP addresses, not by container name.'}
               </p>
               <pre className="overflow-x-auto rounded border border-code-border bg-code-bg p-2.5 font-mono text-xs text-foreground">
                 {networkType === 'custom'

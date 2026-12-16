@@ -1,7 +1,7 @@
 export const meta = {
   id: 'docker-security-architecture',
   title: 'Docker Security Architecture',
-  chapter: 'Chapter 08 — Docker Security',
+  chapter: 'Chapter 08: Docker Security',
   estimatedTime: '9 min read',
   difficulty: 'Intermediate',
   description:
@@ -19,7 +19,7 @@ export const sections = [
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
-<StoryHook id="the-problem" title="Containers Isolate by Default—Not Fortify by Default">
+<StoryHook id="the-problem" title="Containers Isolate by Default, Not Fortify by Default">
   <p>
     A developer hears &ldquo;containers are isolated&rdquo; and deploys a third-party Node.js app
     without touching any security flags. Inside, the app runs as UID 0, writes freely to system
@@ -29,7 +29,7 @@ export const sections = [
   </p>
   <p>
     Unlike virtual machines, containers do not boot a private operating system kernel. Every
-    container on a host shares one Linux kernel—so real container security comes from layering
+    container on a host shares one Linux kernel, so real container security comes from layering
     independent guardrails around it, a strategy called{' '}
     <GlossaryTerm term="least-privilege">least privilege</GlossaryTerm>.
   </p>
@@ -42,7 +42,7 @@ export const sections = [
 >
   <p>
     Imagine every container as a room inside a single submarine sharing the same steel hull (the
-    Linux kernel). A virtual machine gives each app its own tiny boat—heavy, slow to start, but
+    Linux kernel). A virtual machine gives each app its own tiny boat (heavy, slow to start, but
     physically separated.
   </p>
   <p>
@@ -149,7 +149,7 @@ export const sections = [
   <p>
     Running <code>docker run --privileged</code> disables <GlossaryTerm term="seccomp">seccomp</GlossaryTerm>,
     removes AppArmor confinement, restores every kernel capability, and exposes host hardware devices
-    under <code>/dev</code>. Escape from a privileged container to host root takes seconds—reserve
+    under <code>/dev</code>. Escape from a privileged container to host root takes seconds, so reserve
     it strictly for isolated lab testing, or choose granular flags instead.
   </p>
 </WarningCallout>
@@ -158,7 +158,7 @@ export const sections = [
   <p>
     On macOS and Windows, Docker Desktop automatically runs containers inside a lightweight Linux
     virtual machine managed by the desktop app. That adds a hidden hypervisor layer during local
-    development—whereas on production Linux VMs (like AWS EC2), containers talk directly to the host
+    development, whereas on production Linux VMs (like AWS EC2), containers talk directly to the host
     Linux kernel unless you enable a sandboxed runtime such as Kata Containers or gVisor.
   </p>
   <p>
@@ -168,11 +168,54 @@ export const sections = [
   </p>
 </GoDeeper>
 
+
+<StackExamples
+  title="Defense-in-Depth Hardening Checklist in Compose"
+  node={{
+    filename: 'compose.yaml (Hardened Node Service)',
+    language: 'yaml',
+    note: 'Drops all capabilities, locks rootfs read-only, and runs as unprivileged user 1000.',
+    code: `services:
+  api:
+    image: myorg/node-api:1.0
+    user: "1000:1000"
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]`,
+  }}
+  python={{
+    filename: 'compose.yaml (Hardened Python Service)',
+    language: 'yaml',
+    note: 'Runs Python unprivileged with zero Linux capabilities and read-only container layers.',
+    code: `services:
+  api:
+    image: myorg/py-api:1.0
+    user: "10001:10001"
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]`,
+  }}
+  go={{
+    filename: 'compose.yaml (Hardened Go Service)',
+    language: 'yaml',
+    note: 'Static Go binaries run cleanly with cap_drop ALL and read_only: true.',
+    code: `services:
+  api:
+    image: myorg/go-api:1.0
+    user: "65532:65532"
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]`,
+  }}
+/>
+
 <RecapCard
   items={[
     'Containers share the host Linux kernel, making kernel syscall filtering and capability reduction essential.',
     'Defense in depth stacks namespaces, cgroups, non-root users, capability drops, seccomp, and MAC profiles.',
-    'Four Compose settings—non-root user, read_only rootfs, cap_drop ALL, and no-new-privileges—harden most apps immediately.',
+    'Four Compose settings (non-root user, read_only rootfs, cap_drop ALL, and no-new-privileges) harden most apps immediately.',
     'Avoid --privileged in production because it switches off nearly every container guardrail at once.',
   ]}
 />
@@ -242,7 +285,7 @@ export const sections = [
       ],
       correctIndices: [0, 1, 2],
       explanation:
-        'Running non-root, making the root filesystem read-only, dropping all capabilities, and blocking privilege escalation harden the container—whereas `privileged: true` disables nearly every guardrail.',
+        'Running non-root, making the root filesystem read-only, dropping all capabilities, and blocking privilege escalation harden the container, whereas `privileged: true` disables nearly every guardrail.',
     },
   ]}
 />

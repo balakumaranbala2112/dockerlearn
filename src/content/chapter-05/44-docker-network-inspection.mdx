@@ -10,7 +10,7 @@ export const sections = [
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
-<StoryHook id="the-problem" title="Story: My Container Works Locally—Why Does Every Request Time Out Inside Docker?">
+<StoryHook id="the-problem" title="Story: My Container Works Locally, Why Does Every Request Time Out Inside Docker?">
   <p>
     Your app starts cleanly inside a container, yet curling it returns{' '}
     <em>Connection reset</em>, or two containers insist they can&apos;t find each other. Instead of
@@ -94,7 +94,7 @@ export const sections = [
 <TryItBlock
   id="try-it"
   title="Attach netshoot to Inspect Distroless or Alpine Containers"
-  goal="Production images leave out curl, dig, and ss—temporarily share your target container's network stack with nicolaka/netshoot instead!"
+  goal="Production images leave out curl, dig, and ss, so temporarily share your target container's network stack with nicolaka/netshoot instead!"
   command="docker run --rm -it --network container:api nicolaka/netshoot ss -tlnp && dig db"
   output={`State   Recv-Q  Send-Q   Local Address:Port   Peer Address:Port
 LISTEN  0       511            0.0.0.0:3000        0.0.0.0:*
@@ -106,7 +106,7 @@ db.                     600     IN      A       172.20.0.2`}
 <div id="localhost-binding-trap" className="scroll-mt-20">
   <WarningCallout title="The #1 Beginner Bug: Dev Server Listening on 127.0.0.1">
     Many dev servers (Vite, Flask, Rails, Next.js) bind strictly to <code>127.0.0.1</code> by
-    default. Outside Docker that works—inside a container, traffic from <code>-p 3000:3000</code>{' '}
+    default. Outside Docker that works; inside a container, traffic from <code>-p 3000:3000</code>{' '}
     or other containers enters through <code>eth0</code>, not <GlossaryTerm term="loopback">lo</GlossaryTerm>,
     so binding to <code>127.0.0.1</code> drops every connection! Always pass <code>--host 0.0.0.0</code>{' '}
     (or bind to <code>0.0.0.0</code> in config).
@@ -135,6 +135,29 @@ db.                     600     IN      A       172.20.0.2`}
   />
 </GoDeeper>
 
+
+<StackExamples
+  title="Debugging Container Networking Live With Ephemeral Tools"
+  node={{
+    filename: 'Verify Node Listening Socket & DNS',
+    language: 'bash',
+    note: 'Attach netshoot to inspect listening ports (0.0.0.0:3000) without bloating your Node image.',
+    code: `docker run --rm --network container:node-api nicolaka/netshoot ss -tlnp`,
+  }}
+  python={{
+    filename: 'Debug Python DNS Lookup',
+    language: 'bash',
+    note: 'Share the Python container NET namespace to verify 127.0.0.11 DNS answers.',
+    code: `docker run --rm --network container:py-api nicolaka/netshoot dig db`,
+  }}
+  go={{
+    filename: 'Capture Live TCP Packets for Go API',
+    language: 'bash',
+    note: 'Inspect traffic arriving at eth0 without installing tcpdump inside distroless Go.',
+    code: `docker run --rm --network container:go-api nicolaka/netshoot tcpdump -i eth0 port 8080`,
+  }}
+/>
+
 <RecapCard
   items={[
     'docker network inspect shows subnets, gateway IPs, and every connected container’s name, IP, and MAC.',
@@ -149,7 +172,7 @@ db.                     600     IN      A       172.20.0.2`}
       question: 'Your Python Flask container runs with -p 5000:5000, logs show Running on http://127.0.0.1:5000, yet curl http://localhost:5000 returns "Empty reply" or "Connection reset". Why?',
       options: [
         'Port 5000 is blocked on all Linux bridges.',
-        'Flask bound strictly to container loopback 127.0.0.1, so NAT traffic arriving on eth0 cannot reach it—Flask must bind to 0.0.0.0.',
+        'Flask bound strictly to container loopback 127.0.0.1, so NAT traffic arriving on eth0 cannot reach it: Flask must bind to 0.0.0.0.',
         'Python requires --network host for TCP.',
         'Docker Compose disables TCP port 5000 automatically.',
       ],
@@ -194,7 +217,7 @@ db.                     600     IN      A       172.20.0.2`}
       ],
       correctIndices: [0, 1, 2],
       explanation:
-        'docker network inspect shows driver, Internal status, IPAM subnet/gateway, and connected container names, MACs, and IPs—never environment secrets.',
+        'docker network inspect shows driver, Internal status, IPAM subnet/gateway, and connected container names, MACs, and IPs, never environment secrets.',
     },
     {
       question: 'What usually causes small HTTP healthchecks to work over Docker yet larger JSON downloads to hang when a corporate VPN is active?',

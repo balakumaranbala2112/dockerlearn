@@ -16,7 +16,7 @@ export const sections = [
   metaphor="Memory-Only Scratchpad"
 >
   <p>
-    Sometimes you want files to <strong>never touch a hard drive at all</strong>—for example,
+    Sometimes you want files to <strong>never touch a hard drive at all</strong>, for example
     short-lived decrypted API tokens or temporary scratch files inside a locked-down container.
   </p>
   <p>
@@ -32,7 +32,7 @@ export const sections = [
 >
   <p>
     Unlike volumes or bind mounts, a <code>tmpfs</code> mount cannot be shared across containers
-    and never leaves anything behind in <code>/var/lib/docker</code> or on host disks—not even when
+    and never leaves anything behind in <code>/var/lib/docker</code> or on host disks, not even when
     a container restarts or crashes.
   </p>
   <p>
@@ -107,9 +107,32 @@ docker run -d \\
   </p>
 </GoDeeper>
 
+
+<StackExamples
+  title="In-Memory tmpfs Scratch Storage"
+  node={{
+    filename: 'Hardened Node Run With tmpfs',
+    language: 'bash',
+    note: 'Keep temporary file parsing strictly in volatile RAM on --read-only containers.',
+    code: `docker run -d --read-only --mount type=tmpfs,dst=/tmp,tmpfs-size=64m myorg/node-api:1.0`,
+  }}
+  python={{
+    filename: 'Python Ephemeral Token Cache in RAM',
+    language: 'bash',
+    note: 'Stores short-lived session artifacts in memory without touching disk.',
+    code: `docker run -d --read-only --mount type=tmpfs,dst=/run/cache,tmpfs-mode=1777 myorg/py-api:1.0`,
+  }}
+  go={{
+    filename: 'Read-Only Go Worker With tmpfs',
+    language: 'bash',
+    note: 'Combines immutable rootfs with fast volatile /tmp RAM scratch.',
+    code: `docker run -d --read-only --mount type=tmpfs,dst=/tmp myorg/go-worker:1.0`,
+  }}
+/>
+
 <RecapCard
   items={[
-    'tmpfs mounts keep temporary files strictly in volatile RAM memory—leaving zero traces on disk.',
+    'tmpfs mounts keep temporary files strictly in volatile RAM memory, leaving zero traces on disk.',
     'All data inside a tmpfs mount disappears immediately the moment the container stops.',
     'Always specify tmpfs-size (and noexec/nosuid where possible) because tmpfs bytes count toward --memory limits.',
   ]}
@@ -122,7 +145,7 @@ docker run -d \\
       options: [
         'Immediately when the container stops.',
         'Only after running docker volume prune.',
-        'Never—they stay on disk inside /var/lib/docker/volumes.',
+        'Never: they stay on disk inside /var/lib/docker/volumes.',
         'Only when the entire host server reboots.',
       ],
       correctIndex: 0,
@@ -167,7 +190,7 @@ docker run -d \\
       ],
       correctIndices: [0, 1, 2],
       explanation:
-        'tmpfs is memory-only, charged to memory cgroups, and supports noexec/nosuid hardening—but unlike named volumes, tmpfs cannot be shared across containers.',
+        'tmpfs is memory-only, charged to memory cgroups, and supports noexec/nosuid hardening, but unlike named volumes, tmpfs cannot be shared across containers.',
     },
   ]}
 />

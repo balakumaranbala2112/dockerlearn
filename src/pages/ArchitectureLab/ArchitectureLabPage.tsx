@@ -1,22 +1,13 @@
-import { useState, useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowRight, BookOpen } from 'lucide-react';
 import { PageContainer } from '@/components/layout/PageContainer';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
-import { FlowDiagramCanvas } from '@/components/diagrams/engine/FlowDiagramCanvas';
-import { ContainerVsVmDiagram } from '@/diagrams/chapter-01/ContainerVsVmDiagram';
-import { ImageLayersDiagram } from '@/diagrams/chapter-03/ImageLayersDiagram';
-import { PortMappingDiagram } from '@/diagrams/custom/PortMappingDiagram';
-import { BridgeDnsDiagram } from '@/diagrams/custom/BridgeDnsDiagram';
-import { StorageMountsDiagram } from '@/diagrams/custom/StorageMountsDiagram';
-import { ComposeStartupDiagram } from '@/diagrams/custom/ComposeStartupDiagram';
-import { MultiStageBuildDiagram } from '@/diagrams/custom/MultiStageBuildDiagram';
+import { IllustratedSpecCanvas } from '@/components/illustrations/IllustratedSpecCanvas';
+import { CUSTOM_ILLUSTRATION_COMPONENTS } from '@/components/illustrations/diagrams';
+import { Diagram3DOrSvgSwitch } from '@/components/three/Diagram3DOrSvgSwitch';
 import {
   ARCHITECTURE_DIAGRAMS,
   CUSTOM_ILLUSTRATED_DIAGRAMS,
-  LAB_FEATURED_DIAGRAMS,
   getDiagramById,
 } from '@/diagrams/registry';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
@@ -24,54 +15,84 @@ import { cn } from '@/lib/utils';
 
 type LabFilter = 'featured' | 'illustrated' | 'all';
 
+const FEATURED_LAB_IDS = [
+  'docker-architecture',
+  'docker-image-layers',
+  'container-vs-vm',
+  'image-build-process',
+  'docker-hub-workflow',
+  'container-lifecycle-cycle',
+  'container-isolation',
+  'port-mapping',
+  'bridge-dns',
+  'docker-networking',
+  'storage-mounts',
+  'multi-stage-build',
+  'compose-startup',
+  'healthcheck-lifecycle',
+  'cicd-docker-pipeline',
+];
+
 export function ArchitectureLabPage() {
   useDocumentTitle('Visual Architecture Lab | DockerLearn');
   const [searchParams, setSearchParams] = useSearchParams();
   const [filter, setFilter] = useState<LabFilter>('featured');
-  const activeId = searchParams.get('diagram') ?? LAB_FEATURED_DIAGRAMS[0].id;
-  const activeDiagram = getDiagramById(activeId) ?? LAB_FEATURED_DIAGRAMS[0];
+
+  const featuredDiagrams = useMemo(
+    () =>
+      FEATURED_LAB_IDS.map((id) => getDiagramById(id)).filter(
+        (d): d is NonNullable<typeof d> => Boolean(d)
+      ),
+    []
+  );
+
+  const activeId = searchParams.get('diagram') ?? featuredDiagrams[0]?.id ?? 'docker-architecture';
+  const activeDiagram = getDiagramById(activeId) ?? featuredDiagrams[0] ?? ARCHITECTURE_DIAGRAMS[0];
 
   const visibleDiagrams = useMemo(() => {
     if (filter === 'illustrated') return CUSTOM_ILLUSTRATED_DIAGRAMS;
     if (filter === 'all') return ARCHITECTURE_DIAGRAMS;
-    return LAB_FEATURED_DIAGRAMS;
-  }, [filter]);
+    return featuredDiagrams;
+  }, [featuredDiagrams, filter]);
 
   const handleSelectDiagram = (id: string) => {
     setSearchParams({ diagram: id });
   };
 
+  const CustomComponent = CUSTOM_ILLUSTRATION_COMPONENTS[activeDiagram.id];
+
   return (
-    <PageContainer>
-      <div className="mb-6 flex flex-col justify-between gap-4 border-b border-border pb-6 lg:flex-row lg:items-end">
-        <div className="space-y-1.5">
-          <Badge variant="brand" className="font-mono text-xs">
-            Visual Architecture Lab · {ARCHITECTURE_DIAGRAMS.length} Interactive Diagrams
-          </Badge>
-          <h1 className="font-display text-2xl font-extrabold tracking-tight sm:text-3xl">
+    <PageContainer className="py-14 lg:py-20">
+      <div className="mb-10 flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
+        <div className="max-w-2xl space-y-3">
+          <p className="font-mono text-xs font-semibold uppercase tracking-widest text-brand">
+            Visual Architecture Lab · {ARCHITECTURE_DIAGRAMS.length} Diagrams
+          </p>
+          <h1 className="type-h1 text-foreground">
             Interactive Docker Architecture Explorer
           </h1>
-          <p className="max-w-2xl text-sm text-prose">
-            Explore auto-laid-out execution flows, animated packet journeys, and illustrated
-            internal comparisons across every chapter.
+          <p className="lesson-prose text-prose">
+            Inspect container runtimes, Copy-on-Write image layers, bridge DNS resolution,
+            storage tiers, and CI/CD pipelines through interactive horizontal illustrations.
           </p>
         </div>
 
-        <Button asChild variant="outline" size="sm">
-          <Link to={activeDiagram.lessonUrl}>
-            <BookOpen className="h-3.5 w-3.5" />
-            Read Lesson
-            <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
-        </Button>
+        <Link
+          to={activeDiagram.lessonUrl}
+          className="inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-full bg-surface px-5 py-2.5 text-sm font-semibold text-foreground transition-colors hover:bg-accent"
+        >
+          <BookOpen className="h-4 w-4 text-brand" />
+          <span>Read Matching Lesson</span>
+          <ArrowRight className="h-4 w-4" />
+        </Link>
       </div>
 
-      {/* Filter Tabs */}
-      <div className="mb-4 flex flex-wrap items-center gap-2">
+      {/* Filter Pills (No Borders) */}
+      <div className="mb-6 flex flex-wrap items-center gap-2">
         {(
           [
-            { id: 'featured', label: `Featured (${LAB_FEATURED_DIAGRAMS.length})` },
-            { id: 'illustrated', label: `Custom Illustrated (${CUSTOM_ILLUSTRATED_DIAGRAMS.length})` },
+            { id: 'featured', label: `Core Architectures (${featuredDiagrams.length})` },
+            { id: 'illustrated', label: `Interactive Specials (${CUSTOM_ILLUSTRATED_DIAGRAMS.length})` },
             { id: 'all', label: `All Curriculum (${ARCHITECTURE_DIAGRAMS.length})` },
           ] as const
         ).map((tab) => (
@@ -80,10 +101,10 @@ export function ArchitectureLabPage() {
             type="button"
             onClick={() => setFilter(tab.id)}
             className={cn(
-              'rounded-md border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer',
+              'min-h-[40px] rounded-full px-4 py-1.5 text-xs font-semibold transition-colors cursor-pointer',
               filter === tab.id
-                ? 'border-brand bg-brand-subtle text-brand font-semibold'
-                : 'border-border bg-surface text-muted-foreground hover:text-foreground'
+                ? 'bg-brand text-brand-foreground'
+                : 'bg-surface text-muted-foreground hover:bg-accent hover:text-foreground'
             )}
           >
             {tab.label}
@@ -91,8 +112,8 @@ export function ArchitectureLabPage() {
         ))}
       </div>
 
-      {/* Diagram Selector Strip */}
-      <div className="mb-6 grid max-h-72 grid-cols-1 gap-2.5 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3 docs-scrollbar">
+      {/* Tonal Diagram Selector Grid */}
+      <div className="mb-10 grid max-h-72 grid-cols-1 gap-3 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3 docs-scrollbar">
         {visibleDiagrams.map((diagram) => {
           const isSelected = diagram.id === activeDiagram.id;
           return (
@@ -101,16 +122,16 @@ export function ArchitectureLabPage() {
               type="button"
               onClick={() => handleSelectDiagram(diagram.id)}
               className={cn(
-                'flex flex-col rounded-lg border p-3.5 text-left transition-colors cursor-pointer',
+                'flex flex-col rounded-2xl p-4 text-left transition-colors cursor-pointer',
                 isSelected
-                  ? 'border-brand bg-brand-subtle/35 ring-1 ring-brand/30'
-                  : 'border-border bg-card hover:border-foreground/25'
+                  ? 'bg-brand-subtle ring-2 ring-brand/40'
+                  : 'bg-surface hover:bg-accent'
               )}
             >
-              <span className="font-mono text-xs font-medium text-brand">
+              <span className="font-mono text-xs font-semibold text-brand">
                 {diagram.chapterLabel}
               </span>
-              <span className="mt-0.5 text-sm font-semibold text-foreground">
+              <span className="mt-1 font-display text-base font-bold text-foreground">
                 {diagram.title}
               </span>
               <span className="mt-1 line-clamp-2 text-xs text-muted-foreground">
@@ -121,42 +142,27 @@ export function ArchitectureLabPage() {
         })}
       </div>
 
-      {/* Active Diagram Explanation Banner */}
-      <Card className="mb-5">
-        <CardContent className="flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center">
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-mono text-xs font-semibold text-brand">
-                {activeDiagram.chapterLabel}
-              </span>
-              <span className="text-muted-foreground">·</span>
-              <h2 className="font-display text-base font-bold text-foreground">
-                {activeDiagram.title}
-              </h2>
-            </div>
-            <p className="text-sm leading-relaxed text-prose">{activeDiagram.explanation}</p>
-          </div>
-        </CardContent>
-      </Card>
+      {/* Frameless Active Diagram Canvas + Caption */}
+      <section aria-label={activeDiagram.title} className="rounded-3xl bg-surface/60 p-6 sm:p-8 lg:p-10">
+        <div className="mb-6 max-w-3xl space-y-1.5">
+          <span className="font-mono text-xs font-semibold uppercase tracking-wider text-brand">
+            {activeDiagram.chapterLabel}
+          </span>
+          <h2 className="type-h2 text-foreground">{activeDiagram.title}</h2>
+          <p className="text-sm leading-relaxed text-prose">{activeDiagram.explanation}</p>
+        </div>
 
-      {/* Active Diagram Canvas */}
-      {activeDiagram.kind === 'flow' ? (
-        <FlowDiagramCanvas definition={activeDiagram} height={540} compact={false} />
-      ) : activeDiagram.id === 'container-vs-vm' ? (
-        <ContainerVsVmDiagram />
-      ) : activeDiagram.id === 'docker-image-layers' ? (
-        <ImageLayersDiagram />
-      ) : activeDiagram.id === 'port-mapping' ? (
-        <PortMappingDiagram />
-      ) : activeDiagram.id === 'bridge-dns' ? (
-        <BridgeDnsDiagram />
-      ) : activeDiagram.id === 'storage-mounts' ? (
-        <StorageMountsDiagram />
-      ) : activeDiagram.id === 'compose-startup' ? (
-        <ComposeStartupDiagram />
-      ) : activeDiagram.id === 'multi-stage-build' ? (
-        <MultiStageBuildDiagram />
-      ) : null}
+        <Diagram3DOrSvgSwitch
+          diagramId={activeDiagram.id}
+          svgFallback={
+            CustomComponent ? (
+              <CustomComponent />
+            ) : activeDiagram.kind === 'flow' ? (
+              <IllustratedSpecCanvas definition={activeDiagram} />
+            ) : null
+          }
+        />
+      </section>
     </PageContainer>
   );
 }

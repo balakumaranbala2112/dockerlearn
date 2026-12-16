@@ -29,12 +29,12 @@ export const sections = [
 
 <ConceptExplanation id="plain-difference" title="Why Containers Start in Milliseconds">
   <p>
-    When you turn on a Virtual Machine, it boots an entire operating system from scratch—checking
+    When you turn on a Virtual Machine, it boots an entire operating system from scratch, checking
     virtual disks, loading drivers, and starting system services. That takes 15 to 60 seconds.
   </p>
   <p>
     When you start a <GlossaryTerm term="container" />, the host computer is already booted. Docker
-    simply puts a lock around one isolated process and launches your app immediately—often in
+    simply puts a lock around one isolated process and launches your app immediately, often in
     under half a second.
   </p>
 </ConceptExplanation>
@@ -87,7 +87,7 @@ export const sections = [
       ],
       correctIndex: 1,
       explanation:
-        'Containers avoid booting hardware and a separate Guest OS—they start as isolated processes on the already-running kernel.',
+        'Containers avoid booting hardware and a separate Guest OS; they start as isolated processes on the already-running kernel.',
     },
     {
       type: 'multi-select',

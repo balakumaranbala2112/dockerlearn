@@ -51,7 +51,7 @@ export const chapter04Specs: FlowDiagramDefinition[] = [
     summary: 'Separates Dockerfile build-time ARG values from runtime ENV configuration injected via -e or --env-file.',
     nodes: [
       { id: 'arg', lane: 'left', label: 'Dockerfile ARG', sublabel: 'Available During docker build Only', category: 'daemon', description: 'Used for base image versions or build flags; vanishes in running container.' },
-      { id: 'df-env', lane: 'left', label: 'Dockerfile ENV', sublabel: 'Baked Into Image Config', category: 'problem', description: 'Persists in image history—never store secrets in ENV!' },
+      { id: 'df-env', lane: 'left', label: 'Dockerfile ENV', sublabel: 'Baked Into Image Config', category: 'problem', description: 'Persists in image history: never store secrets in ENV!' },
       { id: 'env-file', lane: 'right', label: '--env-file .env', sublabel: 'Runtime Defaults', category: 'client', description: 'Injects environment configuration at container startup.' },
       { id: 'flag-e', lane: 'right', label: '-e KEY=VAL Override', sublabel: 'Highest Precedence', category: 'solution', description: 'Overrides both Dockerfile ENV and --env-file values.', cliCommand: 'docker run --env-file .env -e PORT=4000 api' },
     ],
