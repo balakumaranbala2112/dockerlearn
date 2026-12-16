@@ -18,14 +18,14 @@ export function ArchitectureDiagram({
   className,
 }: ArchitectureDiagramProps) {
   return (
-    <figure className={cn('my-6 overflow-hidden rounded-lg border border-border bg-card', className)}>
+    <figure className={cn('my-6 overflow-hidden rounded-xl border border-border bg-card', className)}>
       <div className="flex items-center justify-between border-b border-border bg-surface px-4 py-2.5">
-        <div className="flex items-center gap-2 text-xs font-medium text-foreground">
-          <Layers className="h-3.5 w-3.5 text-brand" />
+        <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+          <Layers className="h-4 w-4 text-brand" />
           <span>{title}</span>
         </div>
         {filename && (
-          <span className="font-mono text-[11px] text-muted-foreground">{filename}</span>
+          <span className="font-mono text-xs text-muted-foreground">{filename}</span>
         )}
       </div>
       <div className="bg-diagram-grid p-4 sm:p-6">{children}</div>

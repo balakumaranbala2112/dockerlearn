@@ -4,9 +4,11 @@ import { PanelLeft } from 'lucide-react';
 import { ChapterSidebar } from '@/components/navigation/ChapterSidebar';
 import { MobileDocsDrawer } from '@/components/navigation/MobileDocsDrawer';
 import { TableOfContents, type TocSection } from '@/components/navigation/TableOfContents';
+import { getChapterTheme } from '@/lib/chapterThemes';
 
 interface DocsLayoutProps {
   currentLessonId: string;
+  chapterNumber: string;
   chapterTitle: string;
   lessonTitle: string;
   tocSections: TocSection[];
@@ -16,6 +18,7 @@ interface DocsLayoutProps {
 
 export function DocsLayout({
   currentLessonId,
+  chapterNumber,
   chapterTitle,
   lessonTitle,
   tocSections,
@@ -24,6 +27,7 @@ export function DocsLayout({
 }: DocsLayoutProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [readingProgress, setReadingProgress] = useState(0);
+  const chapterTheme = getChapterTheme(chapterNumber);
 
   useEffect(() => {
     const updateScroll = () => {
@@ -42,15 +46,24 @@ export function DocsLayout({
   }, [currentLessonId]);
 
   return (
-    <div className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col">
+    <div
+      className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col"
+      style={
+        {
+          '--chapter-accent': chapterTheme.accentVar,
+          '--chapter-subtle': chapterTheme.subtleVar,
+        } as React.CSSProperties
+      }
+    >
       {/* Mobile documentation bar */}
-      <div className="sticky top-14 z-30 flex items-center justify-between border-b border-border bg-background/95 px-4 py-2.5 backdrop-blur-sm lg:hidden">
+      <div className="sticky top-14 z-30 flex items-center justify-between border-b border-border bg-background/95 px-4 py-2 backdrop-blur-sm lg:hidden">
         <button
           type="button"
           onClick={() => setDrawerOpen(true)}
-          className="inline-flex items-center gap-2 rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-accent cursor-pointer"
+          aria-label="Open curriculum navigation drawer"
+          className="inline-flex min-h-[44px] items-center gap-2 rounded-md border border-border bg-surface px-3 py-2 text-xs font-medium text-foreground hover:bg-accent cursor-pointer"
         >
-          <PanelLeft className="h-3.5 w-3.5" />
+          <PanelLeft className="h-4 w-4" />
           <span>Curriculum</span>
         </button>
         <div className="min-w-0 truncate pl-3 text-xs text-muted-foreground">
@@ -62,22 +75,31 @@ export function DocsLayout({
 
       <div className="flex flex-1">
         {/* Left Sidebar */}
-        <aside className="hidden w-72 shrink-0 border-r border-border bg-surface/40 lg:block">
+        <aside
+          aria-label="Curriculum chapters"
+          className="hidden w-76 shrink-0 border-r border-border bg-surface/50 lg:block"
+        >
           <div className="sticky top-14 h-[calc(100vh-3.5rem)]">
             <ChapterSidebar currentLessonId={currentLessonId} />
           </div>
         </aside>
 
-        {/* Center Content */}
-        <main className="min-w-0 flex-1">
-          <div className="mx-auto max-w-3xl px-4 py-8 sm:px-8 lg:py-10">{children}</div>
-        </main>
+        {/* Center Content (~68-72ch comfortable reading column) */}
+        <div className="min-w-0 flex-1">
+          <div className="mx-auto w-full max-w-[46rem] px-5 py-8 sm:px-8 lg:py-10">
+            {children}
+          </div>
+        </div>
 
         {/* Right Sidebar */}
-        <aside className="hidden w-64 shrink-0 border-l border-border xl:block">
+        <aside
+          aria-label="On this page"
+          className="hidden w-68 shrink-0 border-l border-border bg-surface/25 xl:block"
+        >
           <div className="sticky top-14 h-[calc(100vh-3.5rem)] overflow-y-auto docs-scrollbar">
             <TableOfContents
               lessonId={currentLessonId}
+              chapterNumber={chapterNumber}
               sections={tocSections}
               keyConcepts={keyConcepts}
               readingProgress={readingProgress}

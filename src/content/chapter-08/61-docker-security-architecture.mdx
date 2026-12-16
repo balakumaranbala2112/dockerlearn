@@ -1,255 +1,248 @@
+export const meta = {
+  id: 'docker-security-architecture',
+  title: 'Docker Security Architecture',
+  chapter: 'Chapter 08 — Docker Security',
+  estimatedTime: '9 min read',
+  difficulty: 'Intermediate',
+  description:
+    'Understand the shared-kernel threat model and how namespaces, capabilities, seccomp, and read-only filesystems form defense in depth.',
+};
+
 export const sections = [
-  { id: 'learning-objectives', label: 'Learning Objectives' },
-  { id: 'shared-kernel-reality', label: 'The Shared Kernel Security Boundary' },
-  { id: 'security-architecture-diagram', label: 'Defense-in-Depth Architecture' },
-  { id: 'defense-layers', label: 'Layered Isolation Mechanisms' },
-  { id: 'linux-security-modules', label: 'Seccomp, AppArmor, and SELinux' },
-  { id: 'platform-security-differences', label: 'Linux vs Docker Desktop Security' },
-  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'the-problem', label: 'Why One Shared Kernel Changes Everything' },
+  { id: 'analogy', label: 'The Submarine Bulkhead Model' },
+  { id: 'architecture-diagram', label: 'Defense-in-Depth Architecture' },
+  { id: 'defense-layers', label: 'Six Defensive Layers' },
+  { id: 'baseline-comparison', label: 'VM vs Default vs Hardened' },
+  { id: 'try-it', label: 'Try It: Inspect Host Protections' },
+  { id: 'recap', label: 'Recap' },
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
-<LearningObjectives
-  objectives={[
-    'Explain why Docker containers share the host Linux kernel and what that implies for threat modeling.',
-    'Trace the five defense-in-depth layers in Docker security: user isolation, capabilities, filesystem immutability, kernel MAC/seccomp, and daemon socket protection.',
-    'Inspect active kernel security modules (seccomp, AppArmor, SELinux, userns) on a Docker host.',
-    'Distinguish container security boundaries on native Linux servers from macOS/Windows Docker Desktop VMs.',
-  ]}
-/>
+<StoryHook id="the-problem" title="Containers Isolate by Default—Not Fortify by Default">
+  <p>
+    A developer hears &ldquo;containers are isolated&rdquo; and deploys a third-party Node.js app
+    without touching any security flags. Inside, the app runs as UID 0, writes freely to system
+    folders, and holds dozens of kernel permissions it will never use. When an attacker exploits a
+    library bug, they land in a quiet sandbox with far more power than an API server should ever
+    hold.
+  </p>
+  <p>
+    Unlike virtual machines, containers do not boot a private operating system kernel. Every
+    container on a host shares one Linux kernel—so real container security comes from layering
+    independent guardrails around it, a strategy called{' '}
+    <GlossaryTerm term="least-privilege">least privilege</GlossaryTerm>.
+  </p>
+</StoryHook>
 
-<ConceptExplanation
-  id="shared-kernel-reality"
-  title="The Shared Kernel Security Boundary"
-  kind="mental-model"
+<AnalogyCard
+  id="analogy"
+  title="Watertight Bulkheads in a Submarine"
+  metaphor="One outer hull, many sealed compartments"
 >
   <p>
-    A common mental shortcut treats a container like a lightweight Virtual Machine. That mental
-    model breaks down during security architecture design: a VM isolates workloads behind hardware
-    virtualization and boots an independent Guest OS kernel, whereas a Linux container is a{' '}
-    <strong>regular Linux process</strong> confined by kernel primitives (namespaces and cgroups).
+    Imagine every container as a room inside a single submarine sharing the same steel hull (the
+    Linux kernel). A virtual machine gives each app its own tiny boat—heavy, slow to start, but
+    physically separated.
   </p>
   <p>
-    Every container on a host sends system calls (<code>read</code>, <code>openat</code>,{' '}
-    <code>socket</code>, <code>clone</code>) directly to the <strong>same host Linux kernel</strong>.
-    If an attacker compromises a process inside a container and finds an unpatched kernel privilege
-    escalation vulnerability—or abuses an overly permissive container configuration—they can break
-    out to the host.
+    Docker security locks internal doors between compartments so that even if a pipe bursts in one
+    room (an app exploit), the crew cannot reach the steering wheel, open neighboring doors, or
+    flood the engine room.
   </p>
-</ConceptExplanation>
+</AnalogyCard>
 
-<div id="security-architecture-diagram" className="scroll-mt-20">
+<div id="architecture-diagram">
   <LessonDiagram diagramId="docker-security" />
 </div>
 
-<ConceptExplanation
-  id="defense-layers"
-  title="Layered Isolation Mechanisms"
-  kind="implementation"
->
-  <p>
-    Because no single kernel boundary is infallible, production Docker security relies on{' '}
-    <strong>defense-in-depth</strong>: stacking independent controls so that compromising an
-    application process still leaves an attacker trapped without root privileges, writable binaries,
-    or dangerous syscalls.
-  </p>
-</ConceptExplanation>
+<div id="defense-layers">
+  <ComponentDetails
+    title="Six Defensive Layers Around Every Container"
+    items={[
+      {
+        name: 'Namespaces',
+        mechanism: 'Visibility boundary',
+        role: 'Hides other processes, network interfaces, and host mounts so a compromised app only sees its own room.',
+      },
+      {
+        name: 'Cgroups (Control Groups)',
+        mechanism: 'Resource ceiling',
+        role: 'Caps CPU, RAM, and max PIDs so a fork bomb or memory leak inside one container cannot starve the entire host.',
+      },
+      {
+        name: 'Non-Root User (UID > 0)',
+        mechanism: 'Filesystem identity',
+        role: 'Ensures the process lacks UID 0 inside the container and cannot write to OS directories or root-owned sockets.',
+      },
+      {
+        name: 'Linux Capabilities',
+        mechanism: 'Kernel power slicer',
+        role: 'Breaks superuser power into small pieces and drops unneeded rights like raw packet crafting or mounting drives.',
+      },
+      {
+        name: 'Seccomp-BPF Profile',
+        mechanism: 'Syscall firewall',
+        role: 'Docker blocks around 44 dangerous system calls out of 300+ (such as loading kernel modules or rebooting the host).',
+      },
+      {
+        name: 'AppArmor / SELinux',
+        mechanism: 'Mandatory access control',
+        role: 'Enforces kernel-level file and socket rules even if a process holds elevated rights inside its container.',
+      },
+    ]}
+  />
+</div>
 
-<ComponentDetails
-  title="Core Layers of Docker Security Architecture"
-  items={[
-    {
-      name: 'Namespaces & Cgroups',
-      mechanism: 'pid · net · mnt · ipc · uts · user + cgroup v2',
-      role: 'Namespaces restrict what a process can see (process tree, network interfaces, mounts). Cgroups enforce CPU, memory, and PID quotas to stop noisy-neighbor and fork-bomb DoS attacks.',
-    },
-    {
-      name: 'Non-Root User & Minimal Base',
-      mechanism: 'USER 10001:10001 · Distroless / Scratch',
-      role: 'Removes UID 0 inside the container and eliminates shells (sh, bash), package managers (apt, apk), and network tools (curl) that attackers rely on post-exploitation.',
-    },
-    {
-      name: 'Linux Capabilities',
-      mechanism: '--cap-drop=ALL · no-new-privileges',
-      role: 'Deconstructs traditional root omnipotence into granular privileges. Dropping all capabilities and blocking setuid transitions prevents privilege escalation even if a root-owned binary exists.',
-    },
-    {
-      name: 'Read-Only Root Filesystem',
-      mechanism: '--read-only · tmpfs /tmp',
-      role: 'Mounts the container rootfs immutable so attackers cannot overwrite binaries, drop persistence scripts, or tamper with application code at runtime.',
-    },
-    {
-      name: 'Seccomp & MAC (AppArmor/SELinux)',
-      mechanism: 'BPF Syscall Filter · Mandatory Access Control',
-      role: 'Docker’s default seccomp profile blocks ~44 hazardous syscalls (such as kexec_load, reboot, keyctl, and mount) while AppArmor or SELinux restricts filesystem and socket access per profile.',
-    },
-    {
-      name: 'Daemon & Socket Protection',
-      mechanism: '/var/run/docker.sock · Rootless / TLS',
-      role: 'The Docker daemon runs as root by default. Anyone with access to the Docker socket can mount the host root filesystem into a privileged container and take full control of the server.',
-    },
-  ]}
-/>
+<div id="baseline-comparison">
+  <ComparisonTable
+    caption="Isolation Strength Across Runtime Setups"
+    headers={['Security Property', 'Virtual Machine', 'Default Docker Container', 'Hardened Container']}
+    rows={[
+      ['Kernel boundary', 'Dedicated guest OS kernel', 'Shared host Linux kernel', 'Shared host kernel + seccomp/MAC'],
+      ['Default process UID', 'Configured per VM service', 'Usually UID 0 (root)', 'Non-root (e.g. UID 10001)'],
+      ['Root filesystem', 'Writable virtual disk', 'Writable thin layer', 'Read-only rootfs + tmpfs scratch'],
+      ['Kernel capabilities', 'Full guest privileges', '14 default capabilities', 'All dropped (cap_drop: ALL)'],
+      ['Privilege escalation', 'Allowed inside guest OS', 'Allowed via setuid binaries', 'Blocked via no-new-privileges'],
+    ]}
+  />
+</div>
 
-<ComparisonTable
-  caption="Isolation Boundaries: VM vs Default Docker Container vs Hardened Container"
-  headers={['Boundary Layer', 'Virtual Machine', 'Default Docker Run', 'Hardened Production Container']}
-  highlightColumn={3}
-  rows={[
-    [
-      'Kernel Separation',
-      'Separate Guest OS kernel per VM',
-      'Shared host Linux kernel',
-      'Shared host kernel + strict seccomp allowlist',
-    ],
-    [
-      'Process User',
-      'Isolated inside Guest OS',
-      'Often UID 0 (root) unless image sets USER',
-      'Dedicated non-root UID (e.g., 10001) + userns',
-    ],
-    [
-      'Linux Capabilities',
-      'Full root inside guest VM',
-      '14 default capabilities retained',
-      '--cap-drop=ALL + only explicitly needed caps',
-    ],
-    [
-      'Root Filesystem',
-      'Writable virtual disk',
-      'Writable overlayfs upperdir',
-      '--read-only rootfs + bounded noexec tmpfs',
-    ],
-    [
-      'Resource DoS Protection',
-      'Fixed vCPU and RAM allocation',
-      'Unbounded host CPU/RAM/PIDs by default',
-      'Explicit memory, CPU, and pids_limit budgets',
-    ],
-  ]}
-/>
-
-<ConceptExplanation
-  id="linux-security-modules"
-  title="Seccomp, AppArmor, and SELinux"
-  kind="implementation"
->
-  <p>
-    When a containerized process invokes a system call, the Linux kernel evaluates multiple
-    checkpoints before executing it. First, <strong>seccomp-bpf</strong> inspects the syscall
-    number and arguments; Docker’s built-in <code>default</code> seccomp profile allows roughly 300+
-    safe syscalls and returns <code>EPERM</code> for dangerous ones unless overridden.
-  </p>
-  <p>
-    Second, a <strong>Linux Security Module (LSM)</strong>—typically <strong>AppArmor</strong> on
-    Ubuntu/Debian or <strong>SELinux</strong> on RHEL/Fedora/Amazon Linux—enforces Mandatory Access
-    Control (MAC). Even if a process somehow holds UID 0, Docker’s default{' '}
-    <code>docker-default</code> AppArmor profile blocks writes to sensitive <code>/proc</code> and{' '}
-    <code>/sys</code> paths and denies arbitrary kernel mounts.
-  </p>
-</ConceptExplanation>
-
-<TerminalBlock
-  title="Inspect active security modules on your Docker host"
-  command="docker info --format '{{json .SecurityOptions}}'"
+<TryItBlock
+  id="try-it"
+  title="Check Active Kernel Protections on Your Docker Host"
+  goal="Verify whether seccomp and a Linux Security Module (AppArmor or SELinux) are active on your engine."
+  command={`docker info --format '{{json .SecurityOptions}}'`}
   output={`["name=apparmor","name=seccomp,profile=builtin","name=cgroupns"]`}
 />
+
+<ConceptExplanation title="A Production Security Baseline in Compose">
+  <p>
+    You do not need exotic tooling to raise container security dramatically. Four standard fields in{' '}
+    <code>compose.yaml</code> eliminate entire classes of container breakout and persistence bugs:
+  </p>
+</ConceptExplanation>
 
 <CodeBlock
   language="yaml"
   filename="compose.security-baseline.yaml"
   code={`services:
   api:
-    image: ghcr.io/acme/orders-api:1.4.2
+    image: myorg/orders-api:1.4.2
     user: "10001:10001"
     read_only: true
     tmpfs:
-      - /tmp:rw,noexec,nosuid,size=64m
+      - /tmp:noexec,nosuid,size=64m
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
-    pids_limit: 128
-    mem_limit: 512m
-    cpus: "1.0"`}
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+          pids: 128`}
 />
 
-<ConceptExplanation
-  id="platform-security-differences"
-  title="Linux vs Docker Desktop Security"
-  kind="platform"
->
+<WarningCallout title="Never Pass --privileged in Production">
   <p>
-    On a native Linux production server, containers share the host kernel directly, so host kernel
-    patching, AppArmor/SELinux enforcement, and user namespace configuration immediately affect
-    host security.
+    Running <code>docker run --privileged</code> disables <GlossaryTerm term="seccomp">seccomp</GlossaryTerm>,
+    removes AppArmor confinement, restores every kernel capability, and exposes host hardware devices
+    under <code>/dev</code>. Escape from a privileged container to host root takes seconds—reserve
+    it strictly for isolated lab testing, or choose granular flags instead.
   </p>
-  <p>
-    On macOS and Windows, Docker Desktop runs containers inside a lightweight Linux VM managed by
-    the hypervisor (Apple Virtualization framework or WSL 2 / Hyper-V). While that VM adds an
-    extra boundary between containers and your macOS/Windows OS, <strong>host file sharing</strong>{' '}
-    and forwarded sockets still expose mounted project directories and daemon access to
-    compromised containers. Never rely on Docker Desktop behavior to verify Linux host LSM
-    policies—always validate AppArmor/SELinux profiles on your target Linux CI or staging nodes.
-  </p>
-</ConceptExplanation>
-
-<WarningCallout title="Never Disable Security Layers with --privileged">
-  Running <code>docker run --privileged</code> disables seccomp, turns off AppArmor/SELinux
-  confinement, grants all Linux capabilities, and exposes host device nodes under{' '}
-  <code>/dev</code>. A single remote code execution bug inside a privileged container grants
-  trivial host takeover.
 </WarningCallout>
 
-<InfoCallout title="Verify Kernel Updates and Runtime Hardening">
-  Container hardening reduces blast radius, but it does not replace patching the host Linux
-  kernel and container runtime (<code>runc</code> / <code>containerd</code>). Track kernel CVEs
-  and automate host security updates alongside image scanning.
-</InfoCallout>
+<GoDeeper title="Under the Hood: Docker Desktop vs Linux Servers">
+  <p>
+    On macOS and Windows, Docker Desktop automatically runs containers inside a lightweight Linux
+    virtual machine managed by the desktop app. That adds a hidden hypervisor layer during local
+    development—whereas on production Linux VMs (like AWS EC2), containers talk directly to the host
+    Linux kernel unless you enable a sandboxed runtime such as Kata Containers or gVisor.
+  </p>
+  <p>
+    If you also need daemon-level isolation on multi-tenant hosts, consider{' '}
+    <GlossaryTerm term="rootless">Rootless Docker</GlossaryTerm> so even the Docker engine runs as
+    an unprivileged host user.
+  </p>
+</GoDeeper>
 
-<KeyTakeaways
+<RecapCard
   items={[
-    'Containers share the host Linux kernel; security depends on layered confinement rather than hardware virtualization.',
-    'Effective container defense-in-depth combines non-root users, --cap-drop=ALL, no-new-privileges, --read-only rootfs, seccomp, and LSM policies.',
-    'Docker’s default seccomp and AppArmor/SELinux profiles block dozens of dangerous syscalls and sensitive host paths out of the box.',
-    'Access to /var/run/docker.sock is equivalent to root access on the host and must never be casually mounted into application containers.',
+    'Containers share the host Linux kernel, making kernel syscall filtering and capability reduction essential.',
+    'Defense in depth stacks namespaces, cgroups, non-root users, capability drops, seccomp, and MAC profiles.',
+    'Four Compose settings—non-root user, read_only rootfs, cap_drop ALL, and no-new-privileges—harden most apps immediately.',
+    'Avoid --privileged in production because it switches off nearly every container guardrail at once.',
   ]}
 />
 
 <KnowledgeCheck
   questions={[
     {
-      question: 'Why does a container vulnerability carry different risk than a VM vulnerability?',
+      question:
+        'Why does sharing the host kernel change how you design container security compared to a VM?',
       options: [
-        'Containers share the host Linux kernel directly, whereas VMs run separate Guest OS kernels behind a hypervisor.',
-        'Containers cannot use network namespaces.',
-        'VMs do not allow root users inside the guest.',
-      ],
-      correctIndex: 0,
-      explanation:
-        'All containers on a host issue syscalls to the same host kernel, making syscall filtering, capability dropping, and non-root execution critical.',
-    },
-    {
-      question: 'What does Docker’s default seccomp profile protect against?',
-      options: [
-        'Weak application passwords stored in environment variables.',
-        'Hazardous kernel system calls such as kexec_load, reboot, and unprivileged mount operations.',
-        'Cross-site scripting (XSS) in frontend JavaScript bundles.',
+        'Containers cannot use TCP ports below 1024 without a hypervisor',
+        'A kernel bug or privileged syscall inside one container threatens the host and every sibling container',
+        'Containers store environment variables inside the host BIOS',
+        'Virtual machines cannot run Linux applications reliably',
       ],
       correctIndex: 1,
       explanation:
-        'Seccomp filters system calls at the kernel boundary using BPF, blocking ~44 dangerous syscalls by default.',
+        'Because all containers on a host invoke the same kernel, restricting syscalls (seccomp), capabilities, and UIDs is critical to prevent host compromise.',
     },
     {
-      question: 'Which flag immediately strips seccomp, AppArmor/SELinux confinement, and capability restrictions?',
+      question:
+        'Which single Compose setting stops a process from gaining elevated permissions via setuid binaries?',
       options: [
-        '--read-only',
-        '--cap-drop=ALL',
-        '--privileged',
+        'read_only: true',
+        'restart: unless-stopped',
+        'security_opt: ["no-new-privileges:true"]',
+        'tty: false',
       ],
       correctIndex: 2,
       explanation:
-        'The --privileged flag disables most container isolation boundaries and exposes host devices, enabling trivial container escape.',
+        'no-new-privileges tells the Linux kernel to ignore setuid/setgid bits and ambient capability escalations during execve.',
+    },
+    {
+      question:
+        'If your hardened container uses read_only: true and crashes when writing temp cache files, what is the cleanest fix?',
+      options: [
+        'Mount an in-memory tmpfs volume on /tmp with noexec,nosuid flags',
+        'Switch the container to --privileged mode',
+        'Delete read_only: true from every service',
+        'chmod 777 the host root folder',
+      ],
+      correctIndex: 0,
+      explanation:
+        'A bounded tmpfs mount lets the app write ephemeral runtime scratch data while keeping executable binaries and OS files immutable.',
+    },
+    {
+      type: 'fill-command',
+      question:
+        'Complete the command to inspect which kernel security modules (seccomp, AppArmor/SELinux, cgroupns) are active on your Docker host:',
+      template: "docker ____ --format '{{json .SecurityOptions}}'",
+      answer: 'info',
+      acceptableAnswers: ['info'],
+      placeholder: 'subcommand',
+      hint: 'Use the Docker CLI subcommand that prints daemon-wide system and security details.',
+      explanation:
+        '`docker info` reports daemon-wide SecurityOptions including builtin seccomp, AppArmor/SELinux, and cgroupns.',
+    },
+    {
+      type: 'multi-select',
+      question:
+        'Which Compose baseline settings harden an application container with defense in depth? Select all that apply.',
+      options: [
+        '`user: "10001:10001"` to run as a non-root UID/GID',
+        '`read_only: true` paired with a bounded `tmpfs` scratch mount',
+        '`cap_drop: [ALL]` and `security_opt: ["no-new-privileges:true"]`',
+        '`privileged: true` to enable kernel-level sandboxing',
+      ],
+      correctIndices: [0, 1, 2],
+      explanation:
+        'Running non-root, making the root filesystem read-only, dropping all capabilities, and blocking privilege escalation harden the container—whereas `privileged: true` disables nearly every guardrail.',
     },
   ]}
 />

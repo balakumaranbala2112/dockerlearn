@@ -42,7 +42,10 @@ export function DocumentationPage() {
   useDocumentTitle(
     resolved
       ? `${resolved.lesson.title} — Chapter ${resolved.chapter.number} | DockerLearn`
-      : 'Topic Not Found | DockerLearn'
+      : 'Topic Not Found | DockerLearn',
+    resolved
+      ? `${resolved.lesson.summary} Learn ${resolved.lesson.title} with interactive architecture diagrams and hands-on examples.`
+      : 'Documentation topic could not be found.'
   );
 
   useEffect(() => {
@@ -119,6 +122,7 @@ export function DocumentationPage() {
   return (
     <DocsLayout
       currentLessonId={lesson.id}
+      chapterNumber={chapter.number}
       chapterTitle={`Ch ${chapter.number} · ${chapter.shortTitle}`}
       lessonTitle={lesson.title}
       tocSections={tocSections}
@@ -155,7 +159,16 @@ export function DocumentationPage() {
         </LessonProvider>
       </article>
 
-      <PreviousNextNavigation previous={previous} next={next} />
+      <PreviousNextNavigation
+        previous={previous}
+        next={next}
+        currentChapter={{
+          id: chapter.id,
+          number: chapter.number,
+          slug: chapter.slug,
+          shortTitle: chapter.shortTitle,
+        }}
+      />
     </DocsLayout>
   );
 }

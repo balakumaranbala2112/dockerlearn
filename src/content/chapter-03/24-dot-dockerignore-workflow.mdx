@@ -1,38 +1,52 @@
 export const sections = [
-  { id: 'learning-objectives', label: 'Learning Objectives' },
-  { id: 'why-dockerignore', label: 'Why `.dockerignore` Is Mandatory' },
-  { id: 'dockerignore-example', label: 'Production `.dockerignore` Template' },
-  { id: 'pattern-rules', label: 'Pattern Matching & Negation Rules' },
-  { id: 'hidden-hazards', label: 'Security & Cache Hazards Without It' },
-  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'analogy', label: 'Analogy: Packing Only Essentials' },
+  { id: 'why-dockerignore', label: 'Why .dockerignore Is Essential' },
+  { id: 'visual-architecture', label: 'Visual Architecture' },
+  { id: 'dockerignore-example', label: 'Starter .dockerignore Template' },
+  { id: 'pattern-rules', label: 'Pattern Rules Reference' },
+  { id: 'hidden-hazards', label: 'Three Problems Stopped Instantly' },
+  { id: 'try-it', label: 'Inspect Your Filtered Context' },
+  { id: 'under-the-hood', label: 'Under the Hood (Go Deeper)' },
+  { id: 'recap', label: 'Quick Recap' },
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
-<LearningObjectives
-  objectives={[
-    'Prevent huge local folders (`node_modules`, `.git`, `target/`, `venv`) from slowing down builds or polluting image layers.',
-    'Stop accidental secret leaks (`.env`, `.npmrc`, SSH keys) caused by `COPY . .`.',
-    'Write precise `.dockerignore` glob patterns, including `**` wildcards and `!` allow-list exceptions.',
-  ]}
-/>
+<AnalogyCard
+  id="analogy"
+  title="Packing Carry-On Luggage Instead of Your Entire Closet"
+  metaphor="Airport Packing List"
+>
+  <p>
+    Running <code>COPY . .</code> without a <GlossaryTerm term="dockerignore" /> file is like
+    dumping your entire bedroom closet into a suitcase when flying for the weekend: old receipts (
+    <code>.git</code>), winter coats built for a different climate (Mac/Windows{' '}
+    <code>node_modules</code>), and even your house keys (<code>.env</code> secrets).
+  </p>
+  <p>
+    A <code>.dockerignore</code> file sits right next to your project root and filters out clutter{' '}
+    <em>before</em> Docker ever packs the context.
+  </p>
+</AnalogyCard>
 
 <ConceptExplanation
   id="why-dockerignore"
-  title="Your First Line of Defense for Speed, Cache, and Security"
-  kind="production"
+  title="Cleaner Speed, Safer Secrets, and Intact Build Caches"
 >
   <p>
-    Before the Docker CLI streams files to the builder, it checks the root of your build context
-    for a <code>.dockerignore</code> file (similar to <code>.gitignore</code>). Any file or
-    directory matched by <code>.dockerignore</code> is excluded from the build context completely—meaning{' '}
-    <code>COPY . .</code> will never see it, hash it, or bake it into an image layer.
+    Just like <code>.gitignore</code> tells Git what to leave out of commits,{' '}
+    <code>.dockerignore</code> tells the <GlossaryTerm term="cli" /> which folders and files to
+    hide from the <GlossaryTerm term="build-context">build context</GlossaryTerm>.
   </p>
   <p>
-    Without a <code>.dockerignore</code>, running <code>COPY . .</code> copies your host’s{' '}
-    <code>node_modules</code> (wrong OS native binaries!), your entire <code>.git</code> history,
-    and even local <code>.env</code> secret files straight into your image.
+    Any file matched by <code>.dockerignore</code> is completely invisible to <code>COPY . .</code>—so
+    it cannot bloat your image, break your build cache whenever you make a Git commit, or leak local{' '}
+    <code>.env</code> passwords onto Docker Hub.
   </p>
 </ConceptExplanation>
+
+<div id="visual-architecture" className="scroll-mt-20">
+  <LessonDiagram diagramId="dot-dockerignore-workflow" />
+</div>
 
 <div id="dockerignore-example" className="scroll-mt-20">
   <CodeBlock
@@ -45,8 +59,9 @@ export const sections = [
 .idea
 *.swp
 
-# Local dependencies & build artifacts (rebuilt cleanly inside container)
+# Local dependencies & build outputs (installed cleanly inside Linux image)
 node_modules
+**/node_modules
 dist
 build
 coverage
@@ -55,17 +70,16 @@ __pycache__
 *.pyc
 .venv
 
-# Secrets & local environment files (NEVER bake into images)
+# Local secrets (NEVER bake into images)
 .env
 .env.*
 *.pem
 *.key
 .npmrc
 
-# Docs, tests & Docker files themselves
+# Docs & Dockerfiles themselves
 README.md
 docs/
-tests/
 Dockerfile*
 docker-compose*.yml`}
   />
@@ -73,96 +87,137 @@ docker-compose*.yml`}
 
 <div id="pattern-rules" className="scroll-mt-20">
   <ComparisonTable
-    caption="`.dockerignore` Pattern Syntax Reference"
-    headers={['Pattern', 'Matches', 'Notes']}
+    caption=".dockerignore Glob Syntax"
+    headers={['Pattern', 'What It Excludes', 'Watch Out For']}
     highlightColumn={0}
     rows={[
-      ['node_modules', 'Top-level `node_modules` directory', 'Does NOT exclude `apps/web/node_modules`'],
-      ['**/node_modules', '`node_modules` at any depth', 'Essential for monorepos (`**` matches zero or more dirs)'],
-      ['*.log', 'Log files in context root only', 'Use `**/*.log` to exclude logs in all subdirectories'],
-      ['!README.md', 'Re-includes `README.md` after a wildcard exclusion', 'Evaluated top-to-bottom; last matching rule wins'],
-      ['.env*', '`.env`, `.env.local`, `.env.production` in root', 'Add `**/.env*` if subdirectories hold env files'],
+      ['node_modules', 'Top-level `node_modules` only', 'Does NOT catch nested `apps/web/node_modules`'],
+      ['**/node_modules', '`node_modules` at any folder depth', 'Essential for monorepos (`**` matches nested folders)'],
+      ['*.log', '`.log` files in root folder only', 'Use `**/*.log` to catch logs inside subfolders'],
+      ['!README.md', 'Brings `README.md` back after a wildcard rule', 'Evaluated top-to-bottom; last matching line wins'],
+      ['.env*', '`.env`, `.env.local`, `.env.production`', 'Add `**/.env*` if subfolders hold env files'],
     ]}
   />
 </div>
 
 <div id="hidden-hazards" className="scroll-mt-20">
   <StepByStep
-    title="Three Problems Solved Instantly by `.dockerignore`"
+    title="Three Mistakes .dockerignore Prevents Automatically"
     steps={[
       {
-        title: '1. Stops Cache Busting from `.git/` Edits',
+        title: '1. Keeps .git Changes From Busting Cache',
         description:
-          'Every `git commit` or branch switch updates files inside `.git/`. Excluding `.git` prevents `COPY . .` from missing cache even when source files didn’t change.',
+          'Every `git commit` changes files inside `.git/`. Excluding `.git` prevents `COPY . .` from missing cache when your app code didn’t change.',
       },
       {
-        title: '2. Prevents Host OS Binary Corruption',
+        title: '2. Blocks Broken macOS / Windows Native Binaries',
         description:
-          'Host `node_modules` built on macOS or Windows contains Darwin/PE `.node` addons that crash with `Exec format error` inside a Linux container.',
+          'Copying local macOS or Windows `node_modules` into a Linux container causes `Exec format error` crashes; ignoring it lets `npm ci` install Linux binaries cleanly.',
       },
       {
-        title: '3. Blocks Credential Leakage in Image Layers',
+        title: '3. Stops Accidental Secret Leaks',
         description:
-          'Excluding `.env*`, `*.pem`, and `.aws/` ensures a developer’s local API keys never end up pushed to a shared registry.',
+          'Ignoring `.env*`, `.npmrc`, and `*.key` ensures developer credentials never sneak into shared image layers.',
       },
     ]}
   />
 </div>
 
-<TerminalBlock
-  title="Verifying Exactly What Enters Your Build Context"
-  command="docker build --no-cache -f - . << 'EOF'
+<TryItBlock
+  id="try-it"
+  title="Verify Exactly Which Files Enter Your Build Context"
+  goal="Run a quick diagnostic build that prints every file Docker can see inside the build context."
+  command={`docker build --no-cache -f - . << 'EOF'
 FROM alpine:3.20
 WORKDIR /ctx
 COPY . .
 RUN find /ctx -maxdepth 3
-EOF"
-  output={`# Inspecting output confirms .git, node_modules, and .env are absent:
-/ctx
+EOF`}
+  output={`/ctx
 /ctx/package.json
 /ctx/package-lock.json
 /ctx/src
 /ctx/src/server.ts`}
 />
 
-<WarningCallout title="Allow-List Pattern (`*` + `!`) for High-Security Builds">
-  For maximum safety in sensitive repositories, start your <code>.dockerignore</code> with{' '}
-  <code>*</code> to ignore everything by default, then explicitly allow only required directories
-  with <code>!src/</code>, <code>!package.json</code>, and <code>!package-lock.json</code>. Note
-  that BuildKit always reads the Dockerfile itself even if <code>Dockerfile</code> is matched.
-</WarningCallout>
+<GoDeeper
+  id="under-the-hood"
+  title="Under the Hood: High-Security Allow-List Pattern (* + !)"
+  summary="Ignore everything by default and opt in only to explicit source folders"
+>
+  <p>
+    In security-critical repositories, teams flip <code>.dockerignore</code> into a strict{' '}
+    <strong>allow-list</strong>: put <code>*</code> on line 1 to ignore every single file, then add{' '}
+    <code>!src/</code>, <code>!package.json</code>, and <code>!package-lock.json</code> underneath.
+  </p>
+  <p>
+    That guarantees a brand-new secret file added by a teammate six months later can never slip into
+    an image by accident. And don’t worry: BuildKit always reads your <code>Dockerfile</code> even if{' '}
+    <code>*</code> excludes it from <code>COPY . .</code>.
+  </p>
+</GoDeeper>
 
-<KeyTakeaways
+<RecapCard
   items={[
-    '`.dockerignore` filters files on the client side before the build context reaches the builder.',
-    'Always ignore `.git`, local dependency folders (`node_modules`, `.venv`), build outputs, and secret files (`.env*`, `*.pem`).',
-    'Use `**/` prefixes in monorepos so nested `node_modules` or `.env` files are excluded at every depth.',
+    '.dockerignore runs on the client side before files reach the builder.',
+    'Always exclude .git, local dependency folders (**/node_modules, .venv), and secrets (.env*, *.pem).',
+    'Use **/ for monorepos so nested dependency folders are ignored at every depth.',
   ]}
 />
 
 <KnowledgeCheck
   questions={[
     {
-      question: 'In a monorepo with `services/api/node_modules`, which `.dockerignore` rule at the repo root ignores it?',
+      question: 'In a monorepo containing services/api/node_modules, which .dockerignore rule placed at the repo root ignores it properly?',
       options: [
-        '**/node_modules',
         'node_modules',
         '!node_modules',
+        'services/*/dist',
+        '**/node_modules',
       ],
-      correctIndex: 0,
+      correctIndex: 3,
       explanation:
-        'Without `**/`, `node_modules` only matches at the context root; `**/node_modules` matches at any nesting depth.',
+        'A plain node_modules entry only ignores top-level node_modules; **/node_modules matches node_modules at any subfolder depth.',
     },
     {
-      question: 'Why does excluding `.git` in `.dockerignore` improve Docker layer caching?',
-      options: [
-        'Git operations modify `.git/` files on every commit or checkout, which would otherwise change the checksum of `COPY . .` and bust the cache.',
-        '`.git` disables OverlayFS compression.',
-        'Docker refuses to run `FROM` if `.git` exists.',
+      type: 'spot-bug',
+      question: 'Click the line in this allow-list .dockerignore file that accidentally causes Docker to ignore EVERY file including src/ and package.json:',
+      lines: [
+        '!src/',
+        '!package.json',
+        '!package-lock.json',
+        '*',
       ],
-      correctIndex: 0,
+      buggyLineIndex: 3,
+      fixHint: 'Move * to line 1 before the ! negation rules so the allow-list entries override it.',
       explanation:
-        'Any file included in `COPY . .` participates in the step’s content checksum; excluding `.git` keeps unrelated Git metadata out of cache keys.',
+        '.dockerignore rules are evaluated top-to-bottom and the last matching rule wins. Placing * at the bottom overrides all earlier ! allow-list lines.',
+    },
+    {
+      type: 'multi-select',
+      question: 'Which problems are stopped immediately by excluding .git, **/node_modules, and .env* in .dockerignore?',
+      options: [
+        'Git commit metadata changes inside .git/ invalidating the cache of COPY . .',
+        'Local macOS or Windows native binaries in node_modules breaking Linux containers with Exec format error',
+        'Developer secrets in .env files leaking into published image layers',
+        'Docker defaulting container startup commands to shell form instead of exec form',
+      ],
+      correctIndices: [0, 1, 2],
+      explanation:
+        'Filtering out .git, local dependency directories, and secret files protects build cache stability, cross-OS binary compatibility, and credential security.',
+    },
+    {
+      type: 'order-steps',
+      question: 'Order how .dockerignore filters files during docker build:',
+      steps: [
+        'Dockerfile COPY . . sees only the filtered files remaining in the context',
+        'Docker CLI reads .dockerignore rules from the context root top-to-bottom',
+        'Matched clutter (.git, .env*, node_modules) is excluded before transfer to the builder',
+        'You run docker build -t my-app . from your project root',
+      ],
+      correctOrder: [3, 1, 2, 0],
+      explanation:
+        '.dockerignore runs on the client side before files are sent to the builder, so excluded paths never reach COPY . . inside the Dockerfile.',
     },
   ]}
 />

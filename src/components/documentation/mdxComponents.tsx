@@ -14,8 +14,34 @@ import {
   StepByStep,
   TerminalBlock,
   WarningCallout,
+  StoryHook,
+  AnalogyCard,
+  GoDeeper,
+  TryItBlock,
+  RecapCard,
+  GlossaryTerm,
 } from './index';
 import { LessonDiagram } from '@/components/diagrams/LessonDiagram';
+import { StackExamples } from '@/components/documentation/StackExamples';
+import type { BuilderLanguage } from '@/lib/dockerfileBuilder/generator';
+
+const LazyDockerfileBuilderWidget = React.lazy(() =>
+  import('@/components/tools/DockerfileBuilderWidget').then((m) => ({
+    default: m.DockerfileBuilderWidget,
+  }))
+);
+
+function DockerfileBuilderEmbed(props: { defaultLanguage?: BuilderLanguage; compact?: boolean }) {
+  return (
+    <React.Suspense
+      fallback={
+        <div className="my-6 h-48 animate-pulse rounded-xl border border-border bg-surface/50" />
+      }
+    >
+      <LazyDockerfileBuilderWidget {...props} />
+    </React.Suspense>
+  );
+}
 
 function slugifyHeading(children: React.ReactNode): string {
   const text = typeof children === 'string' ? children : '';
@@ -40,7 +66,7 @@ function MdxPre({ children, ...props }: MdxPreProps) {
   }
   return (
     <pre
-      className="my-5 overflow-x-auto rounded-lg border border-code-border bg-code-bg p-4 font-mono text-xs leading-6"
+      className="my-6 overflow-x-auto rounded-lg border border-code-border bg-code-bg p-4 font-mono text-sm leading-relaxed"
       {...props}
     >
       {children}
@@ -52,7 +78,7 @@ export const mdxComponents = {
   h2: ({ children, id, ...props }: React.HTMLAttributes<HTMLHeadingElement>) => (
     <h2
       id={id ?? slugifyHeading(children)}
-      className="mt-9 mb-3 scroll-mt-20 text-lg font-semibold tracking-tight text-foreground"
+      className="mt-10 mb-3.5 scroll-mt-20 font-display text-xl font-bold tracking-tight text-foreground sm:text-2xl"
       {...props}
     >
       {children}
@@ -61,23 +87,23 @@ export const mdxComponents = {
   h3: ({ children, id, ...props }: React.HTMLAttributes<HTMLHeadingElement>) => (
     <h3
       id={id ?? slugifyHeading(children)}
-      className="mt-6 mb-2 scroll-mt-20 text-base font-semibold tracking-tight text-foreground"
+      className="mt-7 mb-2.5 scroll-mt-20 font-display text-lg font-semibold tracking-tight text-foreground"
       {...props}
     >
       {children}
     </h3>
   ),
   p: (props: React.HTMLAttributes<HTMLParagraphElement>) => (
-    <p className="my-3 text-sm leading-7 text-muted-foreground" {...props} />
+    <p className="my-4 lesson-prose" {...props} />
   ),
   ul: (props: React.HTMLAttributes<HTMLUListElement>) => (
-    <ul className="my-3 list-disc space-y-1.5 pl-5 text-sm leading-7 text-muted-foreground" {...props} />
+    <ul className="my-4 list-disc space-y-2 pl-6 lesson-prose" {...props} />
   ),
   ol: (props: React.HTMLAttributes<HTMLOListElement>) => (
-    <ol className="my-3 list-decimal space-y-1.5 pl-5 text-sm leading-7 text-muted-foreground" {...props} />
+    <ol className="my-4 list-decimal space-y-2 pl-6 lesson-prose" {...props} />
   ),
   li: (props: React.HTMLAttributes<HTMLLIElement>) => (
-    <li className="leading-relaxed" {...props} />
+    <li className="leading-[1.75]" {...props} />
   ),
   strong: (props: React.HTMLAttributes<HTMLElement>) => (
     <strong className="font-semibold text-foreground" {...props} />
@@ -88,7 +114,7 @@ export const mdxComponents = {
     }
     return (
       <code
-        className="rounded border border-code-border bg-code-bg px-1.5 py-0.5 font-mono text-[12px] text-foreground"
+        className="rounded border border-code-border bg-code-bg px-1.5 py-0.5 font-mono text-[0.875em] text-foreground"
         {...props}
       />
     );
@@ -96,12 +122,12 @@ export const mdxComponents = {
   pre: MdxPre,
   blockquote: (props: React.HTMLAttributes<HTMLQuoteElement>) => (
     <blockquote
-      className="my-5 border-l-2 border-brand pl-4 text-sm italic text-muted-foreground"
+      className="my-6 border-l-3 border-brand bg-surface/60 py-2 pl-4 pr-3 lesson-prose italic"
       {...props}
     />
   ),
   a: (props: React.AnchorHTMLAttributes<HTMLAnchorElement>) => (
-    <a className="font-medium text-brand underline-offset-4 hover:underline" {...props} />
+    <a className="font-semibold text-brand underline-offset-4 hover:underline" {...props} />
   ),
   LearningObjectives,
   ConceptExplanation,
@@ -118,4 +144,12 @@ export const mdxComponents = {
   KeyTakeaways,
   KnowledgeCheck,
   LessonDiagram,
+  StoryHook,
+  AnalogyCard,
+  GoDeeper,
+  TryItBlock,
+  RecapCard,
+  GlossaryTerm,
+  DockerfileBuilder: DockerfileBuilderEmbed,
+  StackExamples,
 };

@@ -1,139 +1,100 @@
+export const meta = {
+  id: 'docker-attack-surface',
+  title: 'Docker Attack Surface',
+  chapter: 'Chapter 08 — Docker Security',
+  estimatedTime: '9 min read',
+  difficulty: 'Intermediate',
+  description:
+    'Identify high-risk Docker flags like mounting docker.sock, --network=host, and --pid=host—and apply hardened alternatives.',
+};
+
 export const sections = [
-  { id: 'learning-objectives', label: 'Learning Objectives' },
-  { id: 'container-escape-vectors', label: 'Mapping the Docker Attack Surface' },
-  { id: 'attack-surface-diagram', label: 'Interactive Escape Vector Breakdown' },
-  { id: 'docker-socket-danger', label: 'Why /var/run/docker.sock Equals Host Root' },
-  { id: 'immutable-runtime-hardening', label: 'Hardening Filesystems, PIDs, and Networks' },
-  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'the-problem', label: 'One Dangerous Mount Cancels Every Guardrail' },
+  { id: 'analogy', label: 'Handing Over the Building Control Room' },
+  { id: 'visual-diagram', label: 'Host-to-Container Attack Vectors' },
+  { id: 'socket-myth', label: 'Why :ro on docker.sock Does Not Make It Read-Only' },
+  { id: 'hardened-template', label: 'Production Hardened Compose Pattern' },
+  { id: 'remediation-table', label: 'High-Risk Flags vs Safe Replacements' },
+  { id: 'try-it', label: 'Try It: Audit Live Container Privileges' },
+  { id: 'recap', label: 'Recap' },
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
-<LearningObjectives
-  objectives={[
-    'Identify the highest-risk Docker flags and host mounts that create direct container escape paths.',
-    'Explain why mounting /var/run/docker.sock grants full host root control and list safer alternatives.',
-    'Harden container runtime posture using --read-only, noexec tmpfs mounts, resource limits, and disabled inter-container communication.',
-    'Audit a Compose stack or running host for common attack-surface anti-patterns.',
-  ]}
-/>
-
-<ConceptExplanation
-  id="container-escape-vectors"
-  title="Mapping the Docker Attack Surface"
-  kind="mental-model"
->
+<StoryHook id="the-problem" title="Why a Read-Only Docker Socket Mount Still Grants Root">
   <p>
-    Most real-world container breaches do not require a zero-day Linux kernel exploit. Instead,
-    attackers abuse <strong>misconfigured boundaries</strong> that operators intentionally punched
-    through the container wall for convenience: mounting the Docker socket, sharing the host
-    network or PID namespace, leaving root filesystems writable, or running without memory/PID
-    limits.
+    A monitoring container needs to list running containers, so an engineer mounts{' '}
+    <code>/var/run/docker.sock:/var/run/docker.sock:ro</code>, feeling clever about adding{' '}
+    <code>:ro</code>. What they miss is that <GlossaryTerm term="socket">docker.sock</GlossaryTerm> is
+    not a plain text file—it is a live control pipe straight to the Docker Engine API.
   </p>
   <p>
-    Shrink the attack surface by treating every host mount, namespace share flag, and outbound
-    network path as a deliberate privilege grant that must justify its existence.
+    Anyone holding access to that Unix socket can ask the daemon to launch a brand-new container
+    with the host&apos;s root filesystem mounted inside it, taking complete control of the server
+    in two API calls.
+  </p>
+</StoryHook>
+
+<AnalogyCard
+  id="analogy"
+  title="Putting Glass Over the Controls, With a Button to Call the Guard"
+  metaphor="File :ro stops renaming the intercom—it does not stop pressing Talk"
+>
+  <p>
+    Mounting <code>docker.sock:ro</code> is like putting a rule that says &ldquo;nobody may
+    unscrew this intercom box from the wall,&rdquo; while leaving the microphone live.
+  </p>
+  <p>
+    Any compromised process inside that container can still speak into the intercom and order the
+    host daemon to start a privileged worker mounting <code>/</code>. Never hand direct socket
+    access to untrusted or internet-facing workloads.
+  </p>
+</AnalogyCard>
+
+<div id="visual-diagram">
+  <InteractiveDiagram
+    diagramId="docker-attack-surface"
+    title="Common Container Escape Vectors and Hardened Controls"
+  />
+</div>
+
+<ConceptExplanation id="socket-myth" title="Proof: A Socket Mount Allows POST Requests Even With :ro">
+  <p>
+    POSIX filesystem flags only decide whether a process can rename or unlink the socket file node
+    itself—not which HTTP <code>GET</code> or <code>POST</code> requests travel over the connected
+    stream. Inside a container holding <code>docker.sock:ro</code>, an attacker can immediately
+    mount the host root drive:
   </p>
 </ConceptExplanation>
 
-<div id="attack-surface-diagram" className="scroll-mt-20">
-  <InteractiveDiagram
-    title="High-Risk Container Attack Surface Vectors"
-    filename="attack-surface.flow"
-    nodes={[
-      {
-        id: 'docker-sock',
-        label: '1. /var/run/docker.sock Mount',
-        sublabel: '-v /var/run/docker.sock:/var/run/docker.sock',
-        role: 'Gives the container direct access to the root-owned Docker Engine API.',
-        details:
-          'Any process inside the container can send an HTTP POST to /containers/create mounting host / into a new privileged container.',
-      },
-      {
-        id: 'privileged-flag',
-        label: '2. --privileged & Host Devices',
-        sublabel: 'All caps + /dev access + no seccomp/LSM',
-        role: 'Allows mounting host block devices (like /dev/sda1 or /dev/nvme0n1) directly from inside the container.',
-        details:
-          'Even --network=host or --pid=host leaks host loopback services (like cloud metadata or Redis) and host process memory/env.',
-      },
-      {
-        id: 'writable-rootfs',
-        label: '3. Writable Root Filesystem',
-        sublabel: 'Mutable overlayfs upperdir',
-        role: 'Lets an attacker download crypto miners, patch app code, or drop reverse shells onto the container disk.',
-        details:
-          'Locking the rootfs with --read-only forces attackers into memory-only tmpfs (if mounted) with noexec.',
-      },
-      {
-        id: 'unbounded-resources',
-        label: '4. Missing CPU, Memory & PID Limits',
-        sublabel: 'No cgroup quotas',
-        role: 'Allows a single compromised or buggy container to exhaust host RAM or spawn thousands of processes (fork bomb), crashing neighboring containers.',
-        details:
-          'Always set mem_limit, cpus, and pids_limit on every production service.',
-      },
+<CodeBlock
+  language="bash"
+  filename="socket-escalation-example.sh"
+  code={`# Even with :ro, an attacker can ask the daemon to bind-mount host /
+curl --unix-socket /var/run/docker.sock -X POST \\
+  -H "Content-Type: application/json" \\
+  -d '{"Image":"alpine","Cmd":["/bin/sh"],"HostConfig":{"Binds":["/:/host"]}}' \\
+  http://localhost/containers/create`}
+/>
+
+<div id="remediation-table">
+  <ComparisonTable
+    caption="Dangerous Docker Flags and Their Safe Replacements"
+    headers={['Risky Configuration', 'Why It Breaks Isolation', 'Safer Production Pattern']}
+    rows={[
+      ['/var/run/docker.sock bind mount', 'Full root-equivalent control over the Docker daemon', 'Use a read-only docker-socket-proxy or static proxy configs'],
+      ['--network=host', 'Exposes localhost admin ports and host loopback services', 'Use isolated bridge networks and explicit port mappings'],
+      ['--pid=host', 'Reveals all host processes and enables /proc inspection', 'Keep separate PID namespaces; monitor via cAdvisor/metrics'],
+      ['--privileged', 'Removes seccomp, capabilities, and device restrictions', 'Drop all capabilities and pass one specific --device if required'],
+      ['Writable rootfs + excess RAM', 'Lets payloads write tools or trigger host OOM kills', 'Set read_only: true, memory/pids limits, and drop ALL caps'],
     ]}
   />
 </div>
 
-<ConceptExplanation
-  id="docker-socket-danger"
-  title="Why /var/run/docker.sock Equals Host Root"
-  kind="implementation"
->
+<ConceptExplanation id="hardened-template" title="Hardening Both a Reverse Proxy and Socket Monitor">
   <p>
-    Tools like Portainer, Traefik, Watchtower, and CI runners often ask you to mount{' '}
-    <code>/var/run/docker.sock</code> so they can inspect or launch sibling containers. Understand
-    what that does: the Docker daemon listens on that Unix socket as <code>root</code> and performs{' '}
-    <strong>no per-container authorization</strong>.
-  </p>
-  <p>
-    Even if you mount the socket with <code>:ro</code> (read-only), Unix domain sockets ignore
-    filesystem read-only mount flags for <code>connect()</code> syscalls—the container can still
-    issue <code>POST</code> requests to start new containers, exec into databases, or mount the
-    entire host filesystem!
-  </p>
-</ConceptExplanation>
-
-<TerminalBlock
-  title="Why :ro on docker.sock does NOT block write API calls"
-  command={`# Even when mounted :ro, a process inside the container can query or control the daemon:
-docker run --rm -v /var/run/docker.sock:/var/run/docker.sock:ro curlimages/curl \\
-  --unix-socket /var/run/docker.sock http://localhost/info | head -c 160`}
-  output={`{"ID":"7A3E:K9LM:...","Containers":4,"ContainersRunning":2,"ContainersPaused":0,"ContainersStopped":2,...`}
-/>
-
-<ComponentDetails
-  title="Safer Alternatives to Mounting docker.sock Directly"
-  items={[
-    {
-      name: 'Socket Proxy (e.g., tecnativa/docker-socket-proxy)',
-      mechanism: 'HAProxy ACL in front of unix socket',
-      role: 'Places an isolated proxy container between your app (like Traefik) and docker.sock, allowing read-only GET /containers and /events while returning 403 on POST /exec or /containers/create.',
-    },
-    {
-      name: 'Docker Buildx / Rootless Runners in CI',
-      mechanism: 'Sysbox · Rootless BuildKit · Ephemeral VMs',
-      role: 'Instead of Docker-out-of-Docker (DooD) on shared CI nodes, run builds in isolated rootless BuildKit containers or ephemeral single-use VMs.',
-    },
-    {
-      name: 'Static Routing Config',
-      mechanism: 'Nginx upstream config vs dynamic discovery',
-      role: 'For fixed production stacks (React + API + DB), configure reverse proxy upstreams explicitly in nginx.conf so the proxy needs zero Docker API access.',
-    },
-  ]}
-/>
-
-<ConceptExplanation
-  id="immutable-runtime-hardening"
-  title="Hardening Filesystems, PIDs, and Networks"
-  kind="production"
->
-  <p>
-    Beyond avoiding dangerous flags, actively lock down the runtime environment: make the container
-    filesystem read-only, place writable scratch spaces in bounded <code>noexec,nosuid</code>{' '}
-    <code>tmpfs</code> mounts, cap process counts with <code>pids_limit</code>, and keep backend
-    containers on internal-only networks without internet egress where possible.
+    Notice how every Chapter 08 principle comes together here: if an observability tool genuinely
+    needs read-only container inventory, place a filtering socket proxy in front of{' '}
+    <code>docker.sock</code> with write endpoints disabled:
   </p>
 </ConceptExplanation>
 
@@ -141,111 +102,152 @@ docker run --rm -v /var/run/docker.sock:/var/run/docker.sock:ro curlimages/curl 
   language="yaml"
   filename="compose.hardened.yaml"
   code={`services:
-  api:
-    image: ghcr.io/acme/api:2.1.0
+  socket-proxy:
+    image: tecnativa/docker-socket-proxy:0.3
+    environment:
+      CONTAINERS: 1
+      POST: 0
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - socket_net
+
+  app:
+    image: myorg/web:3.0.1
     user: "10001:10001"
     read_only: true
     tmpfs:
-      - /tmp:rw,noexec,nosuid,nodev,size=64m
+      - /tmp:noexec,nosuid,size=32m
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
-    pids_limit: 100
-    mem_limit: 512m
-    cpus: "1.0"
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          pids: 100
     networks:
-      - frontend
-      - backend
-
-  postgres:
-    image: postgres:16-alpine
-    read_only: true
-    tmpfs:
-      - /tmp:rw,noexec,nosuid,size=64m
-      - /var/run/postgresql:rw,noexec,nosuid,size=16m
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-    cap_drop:
-      - ALL
-    cap_add:
-      - CHOWN
-      - DAC_OVERRIDE
-      - SETUID
-      - SETGID
-    security_opt:
-      - no-new-privileges:true
-    networks:
-      - backend
+      - app_net
 
 networks:
-  frontend:
-  backend:
+  socket_net:
     internal: true
-
-volumes:
-  pgdata:`}
+  app_net:
+    driver: bridge`}
 />
 
-<ComparisonTable
-  caption="Attack Surface Anti-Patterns and Remediations"
-  headers={['Anti-Pattern', 'Risk Created', 'Hardened Remediation']}
-  highlightColumn={2}
-  rows={[
-    ['-v /var/run/docker.sock:/var/run/docker.sock', 'Full host root takeover via Daemon API', 'Remove socket mount or use restricted read-only socket proxy'],
-    ['--network=host', 'Exposes host localhost services & bypasses Docker bridge isolation', 'Use explicit user-defined bridge networks and publish only required ports'],
-    ['--pid=host', 'Allows seeing host processes and reading /proc/<pid> metadata', 'Keep default isolated PID namespace'],
-    ['Writable rootfs', 'Attackers can modify binaries or drop persistent malware scripts', 'Set read_only: true + bounded noexec tmpfs for /tmp'],
-    ['No pids_limit / mem_limit', 'Single container DoS starves entire host', 'Enforce cgroup memory, CPU, and pids_limit quotas'],
-  ]}
+<TryItBlock
+  id="try-it"
+  title="Audit Running Containers for Host-Risk Flags"
+  goal="Query live running containers to verify none are running privileged or sharing host PID/network namespaces."
+  command={`docker ps -q | xargs -r docker inspect --format \\
+  '{{.Name}} | Privileged={{.HostConfig.Privileged}} | Net={{.HostConfig.NetworkMode}} | Pid={{.HostConfig.PidMode}} | User={{.Config.User}}'`}
+  output={`/web-api | Privileged=false | Net=app_net | Pid= | User=10001:10001`}
 />
 
-<WarningCallout title="Beware Cloud Instance Metadata Endpoints (169.254.169.254)">
-  On AWS EC2, GCP, and Azure VMs, containers with outbound bridge access can reach the cloud
-  instance metadata service at <code>169.254.169.254</code> unless blocked! Always enforce{' '}
-  <strong>IMDSv2</strong> (which requires a session token and sets hop limit to 1 on AWS EC2) so
-  a compromised container cannot steal the host’s IAM role credentials.
+<WarningCallout title="Block Cloud Metadata Endpoints (AWS IMDSv2)">
+  <p>
+    Any container with outbound bridge traffic on AWS EC2 can reach{' '}
+    <code>169.254.169.254</code> unless restricted. Enforce{' '}
+    <GlossaryTerm term="imdsv2">AWS IMDSv2</GlossaryTerm> with a hop limit of <code>1</code> on
+    your EC2 host—because packets traversing Docker&apos;s virtual bridge decrement TTL by one, a
+    hop limit of 1 blocks container access to instance IAM credentials cleanly.
+  </p>
 </WarningCallout>
 
-<InfoCallout title="Disable Inter-Container Communication on Shared Bridges">
-  On custom Docker bridge networks, set{' '}
-  <code>com.docker.network.bridge.enable_icc: &quot;false&quot;</code> if multiple untrusted
-  containers share one network and should only communicate through a proxy rather than directly
-  container-to-container.
-</InfoCallout>
+<GoDeeper title="Under the Hood: Stopping Lateral Container Movement">
+  <p>
+    Even when a container sits cleanly on a Docker bridge, containers sharing the same bridge can
+    talk to one another over private IPs by default. For strict multi-tenant setups, disable
+    inter-container communication on custom bridges with{' '}
+    <code>-o com.docker.network.bridge.enable_icc=false</code>, use <code>internal: true</code> for
+    backend networks, and pair <GlossaryTerm term="rootless">Rootless Docker</GlossaryTerm> or
+    sandboxed runtimes when hosting untrusted user workloads.
+  </p>
+</GoDeeper>
 
-<KeyTakeaways
+<RecapCard
   items={[
-    'Mounting /var/run/docker.sock—even with :ro—gives a container full host root control over the Docker daemon.',
-    'Avoid --privileged, --pid=host, and --network=host in production application workloads.',
-    'Combine read_only: true with noexec,nosuid tmpfs mounts so attackers cannot write or execute dropped binaries at runtime.',
-    'Enforce pids_limit, mem_limit, internal-only backend networks, and AWS IMDSv2 hop limits to contain lateral movement.',
+    'Mounting docker.sock—even with :ro—gives daemon-level control equivalent to host root access.',
+    'Replace direct socket mounts with filtered read-only proxies or static configuration files.',
+    'Avoid --network=host and --pid=host because they dissolve network and process isolation boundaries.',
+    'Enforce AWS IMDSv2 hop-limit=1 and internal backend networks to block cloud metadata theft and lateral movement.',
   ]}
 />
 
 <KnowledgeCheck
   questions={[
     {
-      question: 'Does mounting /var/run/docker.sock:/var/run/docker.sock:ro prevent a container from creating new containers?',
+      question:
+        'Why does mounting /var/run/docker.sock:/var/run/docker.sock:ro fail to stop container breakout?',
       options: [
-        'Yes, :ro restricts the Docker API to GET requests only.',
-        'No, Unix socket connection permissions are unaffected by read-only bind flags, so POST /containers/create still succeeds.',
-        'Yes, provided the container runs as a non-root user.',
+        'Because :ro is ignored on Linux kernels newer than 5.0',
+        'Because :ro prevents renaming the socket file, not sending HTTP POST requests over the socket to launch a privileged container',
+        'Because Docker automatically removes :ro from Compose volumes',
+        'Because Unix sockets only support encrypted traffic',
       ],
       correctIndex: 1,
       explanation:
-        'A read-only bind mount only stops unlinking or replacing the socket inode; clients can still write API requests over the connected Unix socket.',
+        'An application holding the socket can still issue HTTP POST calls over the Unix stream instructing the Docker daemon to mount host /.',
     },
     {
-      question: 'Why should tmpfs mounts paired with --read-only include noexec and nosuid?',
+      question:
+        'Why does setting AWS IMDSv2 HTTP hop limit to 1 protect an EC2 host running Docker bridge containers?',
       options: [
-        'To compress temporary files in RAM.',
-        'To prevent attackers from executing malicious binaries written into writable scratch space like /tmp.',
-        'To share /tmp across all containers on the host.',
+        'It encrypts the metadata server using TLS 1.3',
+        'It shuts down the bridge network interface automatically',
+        'Packets crossing Docker’s virtual bridge decrement TTL by 1, dropping metadata responses before reaching the container',
+        'It disables outgoing DNS lookups on UDP port 53',
       ],
-      correctIndex: 1,
+      correctIndex: 2,
       explanation:
-        'noexec prevents the kernel from executing binaries stored in /tmp, closing a common post-exploitation avenue.',
+        'Bridge routing consumes one network hop, so IMDSv2 responses with a hop limit of 1 expire before entering containers while host agents still work.',
+    },
+    {
+      question:
+        'What risk is introduced when running a web container with --network=host?',
+      options: [
+        'It shares the host’s loopback interface (127.0.0.1) and network stack, exposing local-only host admin ports',
+        'It stops the container from connecting to DNS servers',
+        'It doubles the memory usage of the Go runtime',
+        'It forces the container to run as UID 65534',
+      ],
+      correctIndex: 0,
+      explanation:
+        '--network=host removes network namespace isolation, letting the container sniff traffic or reach host-local admin sockets bound to 127.0.0.1.',
+    },
+    {
+      type: 'multi-select',
+      question:
+        'Which patterns safely reduce the Docker host attack surface in production? Select all that apply.',
+      options: [
+        'Placing `docker-socket-proxy` with `POST: 0` on an internal network instead of mounting `docker.sock` directly into apps',
+        'Enabling `read_only: true`, `cap_drop: [ALL]`, and `no-new-privileges:true` on web services',
+        'Using `internal: true` on backend networks and disabling inter-container communication (`enable_icc=false`) when needed',
+        'Running monitoring agents with `--pid=host` and `--privileged` so they can inspect all host processes',
+      ],
+      correctIndices: [0, 1, 2],
+      explanation:
+        'Socket proxies, read-only root filesystems, dropped capabilities, and isolated networks shrink the attack surface, whereas `--pid=host` and `--privileged` break container isolation.',
+    },
+    {
+      type: 'spot-bug',
+      question:
+        'Click the line in this `compose.yaml` service that still gives a compromised monitor container root-equivalent control over the Docker host:',
+      lines: [
+        'services:',
+        '  monitor:',
+        '    image: myorg/monitor:1.2',
+        '    user: "10001:10001"',
+        '    read_only: true',
+        '    volumes:',
+        '      - /var/run/docker.sock:/var/run/docker.sock:ro',
+      ],
+      buggyLineIndex: 6,
+      fixHint: 'Remove the direct `docker.sock` mount and route read-only inventory requests through `docker-socket-proxy` with `POST: 0`.',
+      explanation:
+        'Even with `:ro`, mounting `/var/run/docker.sock` lets a container send `POST /containers/create` to the Docker daemon and mount the host root filesystem.',
     },
   ]}
 />

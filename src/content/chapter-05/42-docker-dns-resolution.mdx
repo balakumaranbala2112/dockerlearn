@@ -1,105 +1,75 @@
 export const sections = [
-  { id: 'learning-objectives', label: 'Learning Objectives' },
-  { id: 'why-dns-matters', label: 'Why Hardcoding Container IPs Fails' },
-  { id: 'dns-architecture-diagram', label: 'Embedded DNS Architecture Diagram' },
-  { id: 'how-127-0-0-11-works', label: 'Inside /etc/resolv.conf and 127.0.0.11' },
-  { id: 'aliases-and-round-robin', label: 'Container Names, Network Aliases & Round-Robin' },
-  { id: 'localhost-trap', label: 'The Classic localhost Trap Inside Containers' },
-  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'the-problem', label: 'Why Hardcoding IPs Breaks' },
+  { id: 'why-dns-matters', label: 'Docker’s Built-In Phonebook (127.0.0.11)' },
+  { id: 'dns-architecture-diagram', label: 'Embedded DNS Diagram' },
+  { id: 'how-127-0-0-11-works', label: 'How Every DNS Lookup Flows' },
+  { id: 'try-it', label: 'Test Aliases & Round-Robin DNS' },
+  { id: 'localhost-trap', label: 'The Classic localhost Trap' },
+  { id: 'under-the-hood', label: 'Under the Hood (Go Deeper)' },
+  { id: 'recap', label: 'Quick Recap' },
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
-<LearningObjectives
-  objectives={[
-    'Trace how Docker’s embedded DNS server at 127.0.0.11 resolves container names and aliases on user-defined networks.',
-    'Inspect /etc/resolv.conf inside a container and distinguish internal resolution from upstream host DNS forwarding.',
-    'Use --network-alias for service discovery and round-robin DNS across multiple replicas.',
-  ]}
-/>
+<StoryHook id="the-problem" title="Story: My App Worked Until the Database Container Restarted—Then Every Query Timed Out!">
+  <p>
+    You inspect your Postgres container, spot its IP <code>172.20.0.3</code>, and paste that into
+    your API config. Everything runs smoothly until the next update recreates Postgres with IP{' '}
+    <code>172.20.0.4</code>—and your API crashes!
+  </p>
+  <p>
+    Container IPs change constantly. Instead of chasing numbers, connect by{' '}
+    <strong>container name</strong> (<code>postgres://db:5432</code>) and let{' '}
+    <GlossaryTerm term="docker-dns" /> keep the address up to date automatically.
+  </p>
+</StoryHook>
 
 <ConceptExplanation
   id="why-dns-matters"
-  title="Container IPs Are Ephemeral—Names Are Stable"
-  kind="mental-model"
+  title="Container IPs Shift; Names Stay Constant"
 >
   <p>
-    Container IP addresses (like <code>172.20.0.3</code>) are assigned dynamically at start time
-    from a subnet pool. Restarting a container or recreating a stack in a different order can
-    reassign IPs completely.
+    On any user-defined bridge network, Docker automatically tells every container to look up names
+    using a built-in DNS resolver at <code>127.0.0.11</code> inside the Docker daemon.
   </p>
   <p>
-    To decouple services from raw IPs, Docker runs an <strong>embedded DNS resolver</strong> inside
-    <code>dockerd</code> and wires every container on a user-defined network to query{' '}
-    <code>127.0.0.11</code>. Your API container simply connects to <code>postgres://db:5432</code>{' '}
-    or <code>mongodb://mongo:27017</code>, and Docker resolves <code>db</code> dynamically to
-    whichever IP the database currently holds.
+    Ask for <code>db</code> or <code>redis</code>, and Docker immediately answers with whichever IP
+    that container currently owns. Ask for an outside domain like <code>api.github.com</code>, and
+    Docker forwards the question cleanly to your laptop&apos;s or server&apos;s normal DNS servers!
   </p>
 </ConceptExplanation>
 
 <div id="dns-architecture-diagram" className="scroll-mt-20">
-  <LessonDiagram diagramId="docker-networking" />
+  <LessonDiagram diagramId="bridge-dns" />
 </div>
 
 <div id="how-127-0-0-11-works" className="scroll-mt-20">
   <StepByStep
-    title="How 127.0.0.11 Handles Every DNS Query"
+    title="How 127.0.0.11 Resolves Internal vs External Names"
     steps={[
       {
         title: '1. Container Reads /etc/resolv.conf',
         description:
-          'On user-defined networks, Docker mounts a generated /etc/resolv.conf containing `nameserver 127.0.0.11` (a loopback address inside the container NET namespace).',
+          'On custom bridges, Docker writes nameserver 127.0.0.11 into /etc/resolv.conf automatically.',
         code: 'docker exec api cat /etc/resolv.conf',
       },
       {
-        title: '2. Kernel DNAT Redirects 127.0.0.11:53 to Daemon Ephemeral Port',
+        title: '2. Internal Table Checked First',
         description:
-          'Inside the container’s NET namespace, iptables rules transparently DNAT packets sent to 127.0.0.11:53 (UDP/TCP) to a random local socket where dockerd’s embedded DNS server listens.',
+          'If the hostname matches a container --name or --network-alias sharing that same network, dockerd replies immediately with the current IP(s).',
       },
       {
-        title: '3. Internal Lookup vs Upstream Forwarding',
+        title: '3. Unknown Domains Forwarded Upstream',
         description:
-          'If the queried name matches a container name or --network-alias on a shared user-defined network, dockerd replies immediately with the container IP(s). Otherwise, dockerd forwards the query to the host’s upstream DNS servers (e.g., 1.1.1.1 or corporate DNS).',
+          'Anything else (like registry.npmjs.org or api.github.com) gets forwarded out to the host’s upstream DNS servers.',
       },
     ]}
   />
 </div>
 
-<TerminalBlock
-  title="Inspecting /etc/resolv.conf and Resolving a Peer Container"
-  command={`docker exec api cat /etc/resolv.conf
-docker exec api nslookup db`}
-  output={`search localdomain
-nameserver 127.0.0.11
-options ndots:0
-
-Server:         127.0.0.11
-Address:        127.0.0.11:53
-
-Name:   db
-Address: 172.20.0.3`}
-/>
-
-<ConceptExplanation
-  id="aliases-and-round-robin"
-  title="Network Aliases and Round-Robin Load Balancing"
-  kind="implementation"
->
-  <p>
-    In addition to a container&apos;s own <code>--name</code>, you can attach one or more{' '}
-    <code>--network-alias</code> hostnames on a specific network. Docker Compose uses this exact
-    mechanism: if a service is named <code>api</code> and scaled to 2 replicas (<code>proj-api-1</code>{' '}
-    and <code>proj-api-2</code>), both containers share the alias <code>api</code>.
-  </p>
-  <p>
-    When another container queries <code>api</code>, Docker&apos;s embedded DNS returns{' '}
-    <strong>all healthy/attached matching IP addresses</strong> in rotated order (DNS round-robin),
-    distributing new connections across replicas without an external load balancer. (Keep in mind
-    HTTP keep-alive or client DNS caching can pin long-lived connections to one IP.)
-  </p>
-</ConceptExplanation>
-
-<TerminalBlock
-  title="Testing Multi-Replica DNS Aliases"
+<TryItBlock
+  id="try-it"
+  title="Give Multiple Containers One Shared DNS Alias"
+  goal="Run two workers sharing --network-alias jobs and watch nslookup return both IPs in round-robin order."
   command={`docker run -d --name worker-1 --network app-net --network-alias jobs alpine sleep 300
 docker run -d --name worker-2 --network app-net --network-alias jobs alpine sleep 300
 docker run --rm --network app-net alpine nslookup jobs`}
@@ -113,47 +83,104 @@ Address: 172.20.0.5`}
 />
 
 <div id="localhost-trap" className="scroll-mt-20">
-  <WarningCallout title="Why localhost:5432 Fails Inside an App Container">
-    Every container has its own isolated <code>lo</code> loopback interface. Calling{' '}
-    <code>localhost:5432</code> inside your <code>api</code> container tries to connect to port
-    5432 <strong>inside the api container itself</strong>—not your host laptop and not the{' '}
-    <code>postgres</code> container! Always use the database container&apos;s service/container
-    name (e.g., <code>postgres:5432</code>) on a shared user-defined network.
+  <WarningCallout title="Why localhost:5432 Fails Inside Your API Container">
+    Every container has its own private <code>localhost</code> (<GlossaryTerm term="loopback" />).
+    When code inside your <code>api</code> container connects to <code>localhost:5432</code>, it
+    knocks on the API container&apos;s <em>own</em> door—not your laptop and not your{' '}
+    <code>postgres</code> container! Always pass the service/container name (for example{' '}
+    <code>postgres:5432</code>) on a shared user-defined bridge.
   </WarningCallout>
 </div>
 
-<KeyTakeaways
+<GoDeeper
+  id="under-the-hood"
+  title="Under the Hood: DNS DNAT & Round-Robin HTTP Keep-Alive Caveat"
+  summary="How 127.0.0.11:53 redirects inside the NET namespace and why HTTP keep-alive pins connections"
+>
+  <p>
+    Inside each container&apos;s network namespace, Docker inserts tiny <code>iptables</code> rules
+    redirecting UDP/TCP packets aimed at <code>127.0.0.11:53</code> directly to an ephemeral socket
+    where <code>dockerd</code> listens for DNS queries.
+  </p>
+  <p>
+    Notice that Docker Compose relies on <code>--network-alias</code> when scaling a service (e.g.,{' '}
+    <code>proj-api-1</code> and <code>proj-api-2</code> both get alias <code>api</code>). Embedded
+    DNS rotates returned A records for basic round-robin balancing—though remember long-lived HTTP
+    keep-alive pools or client DNS caches can stick to the first resolved IP!
+  </p>
+</GoDeeper>
+
+<RecapCard
   items={[
-    'On user-defined networks, Docker configures /etc/resolv.conf with nameserver 127.0.0.11.',
-    '127.0.0.11 resolves container names and --network-alias entries internally and forwards external domain lookups upstream.',
-    'Multiple containers sharing a --network-alias receive round-robin DNS A records.',
-    'Remember that the default docker0 bridge does NOT use 127.0.0.11 service discovery.',
+    'User-defined networks automatically inject nameserver 127.0.0.11 into /etc/resolv.conf.',
+    '127.0.0.11 resolves container names and --network-alias entries locally and forwards internet domains upstream.',
+    'Never use localhost from one container to reach another; always use the peer container or service name.',
   ]}
 />
 
 <KnowledgeCheck
   questions={[
     {
-      question: 'What happens when a container on a user-defined bridge runs curl https://api.github.com and queries 127.0.0.11 for api.github.com?',
+      question: 'Why does connecting to localhost:27017 from inside an API container fail to reach a separate MongoDB container?',
       options: [
-        'The lookup fails because 127.0.0.11 only resolves Docker container names.',
-        'Docker’s embedded DNS checks its local container table, finds no match, and forwards the query to the host’s upstream DNS servers.',
-        'Docker creates a new container named api.github.com.',
+        'Each container has its own isolated NET namespace and private 127.0.0.1 loopback, so localhost points to the API container itself.',
+        'MongoDB disables TCP on port 27017 by default.',
+        'Docker blocks port 27017 on all bridges.',
+        'Docker DNS resolves localhost to 172.17.0.1 automatically.',
       ],
-      correctIndex: 1,
+      correctIndex: 0,
       explanation:
-        'Embedded DNS at 127.0.0.11 handles internal container/alias names first and proxies external DNS queries to the configured upstream resolvers.',
+        'Containers have separate loopback interfaces; connect to the MongoDB container’s name (mongo:27017) on a shared user-defined bridge.',
     },
     {
-      question: 'Why does connecting to localhost:27017 from an API container fail to reach a separate MongoDB container?',
-      options: [
-        'MongoDB blocks localhost connections.',
-        'Each container has its own NET namespace and private loopback (127.0.0.1), so localhost refers to the API container itself.',
-        'Port 27017 is reserved for UDP.',
+      type: 'order-steps',
+      question: 'Order how Docker’s embedded DNS handles a hostname lookup inside a container on a user-defined bridge:',
+      steps: [
+        'If no container name or alias matches, dockerd forwards the query to the host’s upstream DNS servers',
+        'The container reads /etc/resolv.conf and sends the DNS query to 127.0.0.11',
+        'dockerd checks its internal map of container --name and --network-alias entries on that network',
+        'In-namespace iptables rules redirect traffic aimed at 127.0.0.11:53 to dockerd’s DNS socket',
       ],
-      correctIndex: 1,
+      correctOrder: [1, 3, 2, 0],
       explanation:
-        'Containers do not share localhost unless explicitly configured with --network host or --network container:<id>. Use the MongoDB container name on a shared user-defined bridge.',
+        'Lookups go to 127.0.0.11 per /etc/resolv.conf, get redirected by iptables to dockerd, check local container/alias records first, and fall back to upstream DNS.',
+    },
+    {
+      type: 'spot-bug',
+      question: 'Click the line that causes api to fail DNS resolution for db (even though db is running on app-net):',
+      lines: [
+        'docker network create app-net',
+        'docker run -d --name db --network app-net postgres:16-alpine',
+        'docker run -d --name api -e DATABASE_URL=postgres://db:5432/app my-api',
+        'docker exec api getent hosts db',
+      ],
+      buggyLineIndex: 2,
+      fixHint: 'Pass --network app-net when starting api so both containers share the custom bridge and 127.0.0.11 DNS scope.',
+      explanation:
+        'Without --network app-net, api lands on the default bridge (docker0), which has no automatic container DNS and cannot resolve db on app-net.',
+    },
+    {
+      type: 'fill-command',
+      question: 'Complete the command to give worker-1 a shared DNS alias named jobs on app-net:',
+      template: 'docker run -d --name worker-1 --network app-net ____ jobs alpine sleep 300',
+      answer: '--network-alias',
+      acceptableAnswers: ['--network-alias'],
+      placeholder: 'flag',
+      hint: 'Allows multiple containers to share one DNS hostname for round-robin lookup',
+      explanation:
+        '--network-alias registers an additional DNS name (jobs) in Docker’s embedded 127.0.0.11 resolver, returning all matching container IPs.',
+    },
+    {
+      question: 'What happens when a container on a custom bridge runs curl https://api.github.com and queries 127.0.0.11?',
+      options: [
+        'DNS fails because 127.0.0.11 only resolves local Docker container names.',
+        'Docker starts a local copy of GitHub.',
+        'Docker’s embedded DNS finds no container named api.github.com and forwards the lookup to the host’s upstream DNS servers.',
+        'The container falls back to the default docker0 bridge.',
+      ],
+      correctIndex: 2,
+      explanation:
+        'Embedded DNS checks its internal container/alias map first and forwards external domains upstream.',
     },
   ]}
 />

@@ -1,0 +1,106 @@
+import { compileDiagramSpec } from '@/components/diagrams/engine/layoutEngine';
+import type { FlowDiagramDefinition } from '@/components/diagrams/engine/types';
+
+export const chapter03Specs: FlowDiagramDefinition[] = [
+  compileDiagramSpec({
+    id: 'dockerfile-anatomy',
+    title: 'Dockerfile Instructions: Build-Time vs Runtime',
+    chapterLabel: 'Chapter 03 · Topic 19',
+    lessonUrl: '/docs/docker-images/dockerfile-anatomy',
+    layout: 'layered-stack',
+    summary: 'Groups Dockerfile instructions by whether they run during build, set image metadata, or execute at container start.',
+    nodes: [
+      { id: 'base', label: 'FROM & ARG', sublabel: 'Base Image + Build Args', category: 'registry', description: 'Selects starting filesystem layers and build-time variables.' },
+      { id: 'fs', label: 'WORKDIR · COPY · RUN', sublabel: 'Build-Time Filesystem Diffs', category: 'daemon', description: 'Executes commands and commits immutable image layers.' },
+      { id: 'meta', label: 'ENV · USER · EXPOSE · HEALTHCHECK', sublabel: 'Runtime Metadata Config', category: 'security', description: 'Configures defaults stored in image config JSON without running commands.' },
+      { id: 'entry', label: 'ENTRYPOINT & CMD', sublabel: 'PID 1 Startup Command', category: 'app', description: 'Defines the executable and default arguments when docker run launches.' },
+    ],
+  }),
+  compileDiagramSpec({
+    id: 'image-build-process',
+    title: 'BuildKit DAG Image Build Pipeline',
+    chapterLabel: 'Chapter 03 · Topic 20',
+    lessonUrl: '/docs/docker-images/docker-image-build-process',
+    layout: 'left-to-right',
+    summary: 'Follows `docker build` from Dockerfile parsing to BuildKit parallel graph execution and OCI image export.',
+    nodes: [
+      { id: 'parse', label: 'Parse Dockerfile', sublabel: 'BuildKit LLB Graph', category: 'client', description: 'Builds a dependency graph (DAG) of stages and instructions.' },
+      { id: 'cache', label: 'Check Layer Cache', sublabel: 'Input Hash Match', category: 'runtime', description: 'Reuses cached snapshots when base layer, instruction, and file checksums match.' },
+      { id: 'exec', label: 'Execute RUN / COPY', sublabel: 'Isolated Build Sandbox', category: 'daemon', description: 'Runs build steps and commits new read-only layer diffs.' },
+      { id: 'export', label: 'Export OCI Image', sublabel: 'Local Store / Registry', category: 'solution', description: 'Packages manifest, config, and layer blobs.', cliCommand: 'docker build -t app:1.0 .' },
+    ],
+  }),
+  compileDiagramSpec({
+    id: 'image-layer-caching',
+    title: 'Layer Cache Ordering & Invalidation Cascade',
+    chapterLabel: 'Chapter 03 · Topic 22',
+    lessonUrl: '/docs/docker-images/image-layer-caching',
+    layout: 'layered-stack',
+    summary: 'Illustrates why placing stable dependency installs before volatile source copies prevents slow rebuilds.',
+    nodes: [
+      { id: 'from', label: '1. FROM node:22-alpine', sublabel: 'CACHE HIT (Rarely Changes)', category: 'solution', description: 'Base runtime layer stays cached across almost every build.' },
+      { id: 'pkg', label: '2. COPY package*.json ./', sublabel: 'CACHE HIT (Changes Only on Dep Update)', category: 'solution', description: 'Checksum matches unless dependencies changed.' },
+      { id: 'npm', label: '3. RUN npm ci --omit=dev', sublabel: 'CACHE HIT (Skips 60s Install)', category: 'solution', description: 'Reuses installed node_modules cleanly when manifests are unchanged.' },
+      { id: 'src', label: '4. COPY . .', sublabel: 'CACHE MISS (Rebuilt on Code Edit)', category: 'app', description: 'Only this lightweight final layer rebuilds on source code changes.' },
+    ],
+  }),
+  compileDiagramSpec({
+    id: 'docker-build-context',
+    title: 'Docker Build Context Streaming Flow',
+    chapterLabel: 'Chapter 03 · Topic 23',
+    lessonUrl: '/docs/docker-images/docker-build-context',
+    layout: 'left-to-right',
+    summary: 'Shows how the CLI packages the build directory (filtered by .dockerignore) and streams it to the BuildKit daemon.',
+    nodes: [
+      { id: 'dir', label: 'Project Directory (.)', sublabel: 'src/ · .git/ · node_modules/', category: 'client', description: 'Local folder passed as the final path argument to docker build.' },
+      { id: 'filter', label: '.dockerignore Filter', sublabel: 'Drops Heavy & Secret Files', category: 'security', description: 'Excludes .git, .env, and local node_modules before transfer.' },
+      { id: 'stream', label: 'Context Stream', sublabel: 'Daemon / BuildKit Worker', category: 'daemon', description: 'Only filtered files cross the socket to the builder.' },
+      { id: 'copy', label: 'COPY / ADD Instructions', sublabel: 'Reads From Context Only', category: 'storage', description: 'Cannot access files outside the build context root.' },
+    ],
+  }),
+  compileDiagramSpec({
+    id: 'dot-dockerignore-workflow',
+    title: '.dockerignore Filtering Before Build Transfer',
+    chapterLabel: 'Chapter 03 · Topic 24',
+    lessonUrl: '/docs/docker-images/dot-dockerignore-workflow',
+    layout: 'split-compare',
+    summary: 'Compares sending gigabytes of .git and node_modules without .dockerignore versus streaming megabytes of clean source.',
+    nodes: [
+      { id: 'no-ig', lane: 'left', label: 'Without .dockerignore', sublabel: 'node_modules + .git + .env', category: 'problem', description: 'Streams hundreds of MBs every build and risks baking .env secrets via COPY . .' },
+      { id: 'no-slow', lane: 'left', label: 'Slow Context + Secret Risk', category: 'problem', description: 'Cache invalidates whenever local logs or temp files change.' },
+      { id: 'with-ig', lane: 'right', label: 'With .dockerignore', sublabel: 'Ignores node_modules, .git, .env*', category: 'solution', description: 'Keeps build context lean and secret-free.' },
+      { id: 'with-fast', lane: 'right', label: 'Fast Builds + Safe Layers', category: 'solution', description: 'Only clean source files reach BuildKit.', cliCommand: 'docker build --no-cache -t app:clean .' },
+    ],
+    edges: [
+      { source: 'no-ig', target: 'no-slow', protocol: 'Bloats Build' },
+      { source: 'with-ig', target: 'with-fast', protocol: 'Optimizes' },
+    ],
+  }),
+  compileDiagramSpec({
+    id: 'image-optimization',
+    title: 'Base Image Footprint & Optimization Levers',
+    chapterLabel: 'Chapter 03 · Topic 26',
+    lessonUrl: '/docs/docker-images/image-optimization',
+    layout: 'grid',
+    summary: 'Highlights the four primary techniques for shrinking image pull time and CVE surface.',
+    nodes: [
+      { id: 'base', label: 'Slim / Alpine / Distroless', sublabel: '1 GB -> 5–50 MB Base', category: 'solution', description: 'Pick minimal runtime bases matched to libc needs (glibc vs musl).' },
+      { id: 'multi', label: 'Multi-Stage Builds', sublabel: 'Drop Compilers & SDKs', category: 'daemon', description: 'Copy only compiled artifacts into the final runtime stage.' },
+      { id: 'run', label: 'Combined RUN + Cleanup', sublabel: 'rm -rf /var/lib/apt/lists/*', category: 'storage', description: 'Delete package manager caches in the same RUN layer where they were created.' },
+      { id: 'ignore', label: '.dockerignore Hygiene', sublabel: 'Zero Unwanted Context', category: 'security', description: 'Block tests, docs, .git, and local caches from entering layers.' },
+    ],
+  }),
+  compileDiagramSpec({
+    id: 'image-tagging-strategy',
+    title: 'Mutable Tags vs Immutable SHA-256 Digests',
+    chapterLabel: 'Chapter 03 · Topic 27',
+    lessonUrl: '/docs/docker-images/image-tagging-strategy',
+    layout: 'left-to-right',
+    summary: 'Shows why mutable `:latest` tags cause drift while SemVer + Git SHA tags + `@sha256:` digests guarantee reproducible releases.',
+    nodes: [
+      { id: 'commit', label: 'Git Commit (abc123f)', sublabel: 'CI Build Trigger', category: 'client', description: 'Produces a deterministic build tied to exact source code.' },
+      { id: 'tags', label: 'SemVer + SHA Tags', sublabel: 'api:1.4.2 + api:sha-abc123f', category: 'registry', description: 'Provides human-readable release version plus unique commit traceability.' },
+      { id: 'digest', label: 'Immutable Digest Pin', sublabel: '@sha256:8f91...4b20', category: 'security', description: 'Guarantees every server pulls the exact byte-for-byte artifact.', cliCommand: 'docker pull myorg/api@sha256:8f91...' },
+    ],
+  }),
+];

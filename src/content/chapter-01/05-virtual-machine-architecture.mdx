@@ -1,35 +1,31 @@
 export const sections = [
   { id: 'learning-objectives', label: 'Learning Objectives' },
-  { id: 'why-vms-existed', label: 'Why Virtual Machines Were Created' },
+  { id: 'why-vms', label: 'Splitting One Big Server Into Many' },
   { id: 'vm-architecture-diagram', label: 'Interactive VM Architecture' },
-  { id: 'type1-vs-type2', label: 'Type-1 vs Type-2 Hypervisors' },
-  { id: 'vm-tradeoffs', label: 'Strengths & Operational Limits' },
-  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'analogy', label: 'Analogy: Renting a Whole House' },
+  { id: 'vm-parts', label: 'The Four Layers Inside a VM' },
+  { id: 'under-the-hood', label: 'Under the Hood (Go Deeper)' },
+  { id: 'recap', label: 'Quick Recap' },
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
 <LearningObjectives
   objectives={[
-    'Trace the full Virtual Machine stack from physical hardware through the hypervisor to Guest OS and applications.',
-    'Distinguish between Type-1 (bare-metal) and Type-2 (hosted) hypervisors.',
-    'Identify why booting full Guest OS kernels creates memory, disk, and startup overhead.',
+    'See how a hypervisor splits one physical machine into separate Virtual Machines.',
+    'Identify why every Virtual Machine has to boot its own full operating system.',
+    'Recognize both the strength of VMs (strong isolation) and their cost (memory and startup speed).',
   ]}
 />
 
-<ConceptExplanation
-  id="why-vms-existed"
-  title="Why Virtual Machines Were Created"
-  kind="mental-model"
->
+<ConceptExplanation id="why-vms" title="Splitting One Big Server Into Many">
   <p>
-    Before containers, hardware virtualization solved the "one app per physical server" waste
-    problem. Instead of letting a powerful 64-core server sit 90% idle running a single service,
-    a <strong>hypervisor</strong> partitions physical hardware into multiple isolated Virtual
-    Machines (VMs).
+    Before containers, companies solved the &ldquo;one app per server&rdquo; waste problem using{' '}
+    <strong>Virtual Machines (VMs)</strong>.
   </p>
   <p>
-    Each VM behaves like a complete independent computer—with its own virtual CPU, virtual RAM,
-    virtual disk, and a full <strong>Guest Operating System</strong>.
+    A special layer called a <GlossaryTerm term="hypervisor" /> sits on top of physical hardware and
+    pretends to be several smaller computers at once. Each Virtual Machine believes it has its own
+    CPU, memory, hard drive, and network card—and boots its own complete operating system.
   </p>
 </ConceptExplanation>
 
@@ -37,90 +33,126 @@ export const sections = [
   <LessonDiagram diagramId="virtual-machine-architecture" />
 </div>
 
-<ConceptExplanation
-  id="type1-vs-type2"
-  title="Type-1 vs Type-2 Hypervisors"
-  kind="implementation"
+<AnalogyCard
+  id="analogy"
+  title="Building a Separate House Just to Run One Desk"
+  metaphor="Separate Houses"
 >
   <p>
-    Hypervisors use CPU hardware virtualization extensions (<code>Intel VT-x</code> or{' '}
-    <code>AMD-V</code>) to intercept privileged instructions safely, but they differ in where they
-    run:
+    Virtual Machines give every app its own fenced-in house, complete with its own plumbing,
+    electrical panel, and roof (its own operating system). That isolation is rock-solid—even a
+    Windows app and a Linux app can sit side by side.
   </p>
-</ConceptExplanation>
+  <p>
+    The catch? If you want to run 20 tiny apps, building 20 entire houses wastes a huge amount of
+    memory, disk space, and startup time.
+  </p>
+</AnalogyCard>
 
-<ComponentDetails
-  title="Virtual Machine Architecture Components"
-  items={[
-    {
-      name: 'Physical Hardware',
-      mechanism: 'CPU · RAM · NVMe · NIC',
-      role: 'Bare-metal server resources shared across all virtual machines via hardware-assisted virtualization.',
-    },
-    {
-      name: 'Type-1 Hypervisor (Bare-Metal)',
-      mechanism: 'KVM · VMware ESXi · Xen · Hyper-V',
-      role: 'Runs directly on physical hardware (or integrates into the host Linux kernel via KVM) with minimal overhead—used by cloud providers like AWS EC2.',
-    },
-    {
-      name: 'Type-2 Hypervisor (Hosted)',
-      mechanism: 'VirtualBox · VMware Workstation',
-      role: 'Runs as a user-space application on top of an existing desktop OS (Windows/macOS), adding an extra host OS layer.',
-    },
-    {
-      name: 'Guest OS (1, 2, 3...)',
-      mechanism: 'Full Kernel + Init + Drivers',
-      role: 'Every VM boots its own complete kernel, systemd/init tree, and user-space libraries, consuming gigabytes of disk and hundreds of megabytes of RAM.',
-    },
-  ]}
-/>
-
-<div id="vm-tradeoffs" className="scroll-mt-20">
-  <WarningCallout title="The Guest OS Tax in Microservice Architectures">
-    If you deploy 20 small API services using 1 VM per service, you pay the memory, disk, and
-    patching cost of <strong>20 separate operating system kernels</strong>—even when all 20
-    services run on Linux.
-  </WarningCallout>
+<div id="vm-parts" className="scroll-mt-20">
+  <ComponentDetails
+    title="The Layers of a Virtual Machine"
+    items={[
+      {
+        name: 'Physical Hardware',
+        mechanism: 'CPU · RAM · Disk',
+        role: 'The real server machine sitting in a data center rack.',
+      },
+      {
+        name: 'Hypervisor',
+        mechanism: 'VMware · KVM · VirtualBox',
+        role: 'The traffic controller that slices physical hardware into isolated virtual machines.',
+      },
+      {
+        name: 'Guest OS (1, 2, 3...)',
+        mechanism: 'Full OS Copy Per VM',
+        role: 'Each VM boots a complete operating system (taking gigabytes of disk and 15–60 seconds to boot).',
+      },
+      {
+        name: 'Apps & Libraries',
+        mechanism: 'Your Software',
+        role: 'Your application code running inside its own isolated Guest OS.',
+      },
+    ]}
+  />
 </div>
 
-<InfoCallout title="VMs and Containers Are Complementary">
-  In cloud production (AWS, GCP, Azure), Docker containers almost always run <em>inside</em>{' '}
-  Type-1 virtual machines (such as EC2 instances). Cloud providers use VMs for multi-tenant
-  hardware isolation, while engineering teams use containers inside those VMs for fast packaging
-  and dense workload scheduling.
-</InfoCallout>
+<GoDeeper
+  id="under-the-hood"
+  title="Under the Hood: Type-1 vs Type-2 Hypervisors"
+  summary="Bare-metal cloud hypervisors vs desktop VMs"
+>
+  <p>
+    <strong>Type-1 (bare-metal) hypervisors</strong> like Linux <code>KVM</code>, VMware ESXi,
+    and AWS Nitro run directly on physical hardware with low overhead. Cloud servers like AWS EC2
+    instances are Type-1 VMs.
+  </p>
+  <p>
+    <strong>Type-2 (hosted) hypervisors</strong> like VirtualBox run as regular apps inside your
+    laptop’s Windows or macOS desktop, which adds an extra OS layer underneath. Hardware CPU flags
+    (<code>Intel VT-x</code> / <code>AMD-V</code>) let the hypervisor run guest OS kernels safely.
+  </p>
+</GoDeeper>
 
-<KeyTakeaways
+<RecapCard
   items={[
-    'Virtual machines virtualize physical hardware through a hypervisor so multiple Guest OS kernels can share one host.',
-    'Strong hardware-level isolation enables running completely different OS families (e.g., Windows and Linux) on one server.',
-    'Because every VM boots a full Guest OS, VMs carry high RAM, storage, and startup-time overhead for fine-grained services.',
+    'A hypervisor partitions one physical server into multiple independent Virtual Machines.',
+    'Every VM boots its own full Guest OS, giving strong isolation at the cost of extra RAM, disk, and slower boot time.',
+    'In the cloud, Docker containers commonly run inside Type-1 VMs (like EC2) to combine hardware isolation with fast app packaging.',
   ]}
 />
 
 <KnowledgeCheck
   questions={[
     {
-      question: 'Which layer is duplicated inside every Virtual Machine, causing significant RAM and boot-time overhead?',
+      question: 'Why does starting 10 Virtual Machines use much more memory than starting 10 containers?',
       options: [
-        'A complete Guest Operating System (kernel, init, drivers, and system libraries).',
-        'The physical CPU socket.',
-        'The browser client.',
+        'Each VM must boot and keep its own full Guest Operating System in memory.',
+        'VMs cannot run on cloud servers.',
+        'VMs require an internet connection to allocate RAM.',
+        'Containers store all their memory on Docker Hub instead of the host.',
       ],
       correctIndex: 0,
       explanation:
-        'Each VM emulates virtual hardware and boots a full independent Guest OS kernel.',
+        'Every VM runs its own complete Guest OS kernel and system services alongside your app.',
     },
     {
-      question: 'What is the key difference between a Type-1 and Type-2 hypervisor?',
-      options: [
-        'Type-1 runs directly on bare-metal hardware, while Type-2 runs on top of an existing host operating system.',
-        'Type-1 cannot run Linux guests.',
-        'Type-2 is faster than bare metal.',
+      type: 'order-steps',
+      question: 'Order the four Virtual Machine layers from bottom (physical server) to top (your application).',
+      steps: [
+        'Guest OS (full operating system copy per VM)',
+        'Hypervisor (VMware, KVM, or VirtualBox)',
+        'Apps and Libraries (your software)',
+        'Physical Hardware (CPU, RAM, and Disk)',
       ],
-      correctIndex: 0,
+      correctOrder: [3, 1, 0, 2],
       explanation:
-        'Type-1 hypervisors (KVM, ESXi) sit directly on hardware, making them standard in cloud data centers.',
+        'The hypervisor sits on top of physical hardware, slices resources into isolated VMs, each running a Guest OS that hosts your apps.',
+    },
+    {
+      question: 'What is the difference between a Type-1 (bare-metal) hypervisor and a Type-2 (hosted) hypervisor?',
+      options: [
+        'Type-1 hypervisors only run on laptops, while Type-2 only runs in data centers.',
+        'Type-2 hypervisors do not need CPU virtualization support.',
+        'Type-1 hypervisors (like KVM and AWS Nitro) run directly on physical hardware, while Type-2 (like VirtualBox) run inside a host desktop OS.',
+        'Type-1 hypervisors cannot run Guest Operating Systems.',
+      ],
+      correctIndex: 2,
+      explanation:
+        'Cloud VMs like AWS EC2 use low-overhead Type-1 hypervisors on bare metal, whereas desktop tools like VirtualBox run as Type-2 apps inside Windows or macOS.',
+    },
+    {
+      type: 'multi-select',
+      question: 'Which statements accurately describe Virtual Machines in real-world infrastructure? (Select all that apply)',
+      options: [
+        'VMs provide strong hardware isolation, allowing Windows and Linux guests to coexist on one physical server.',
+        'Cloud servers such as AWS EC2 instances are Type-1 Virtual Machines.',
+        'Each VM boots its Guest OS in a few milliseconds with zero disk overhead.',
+        'Docker containers in the cloud commonly run inside Type-1 VMs to combine hardware isolation with fast app packaging.',
+      ],
+      correctIndices: [0, 1, 3],
+      explanation:
+        'VMs take 15–60 seconds and gigabytes of disk per Guest OS, and cloud providers frequently run containers inside Type-1 VMs.',
     },
   ]}
 />

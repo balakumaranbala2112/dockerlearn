@@ -1,138 +1,191 @@
 export const sections = [
-  { id: 'learning-objectives', label: 'Learning Objectives' },
-  { id: 'why-user-bridges', label: 'Why User-Defined Bridges Exist' },
-  { id: 'creating-and-attaching', label: 'Creating and Attaching Containers' },
-  { id: 'default-vs-custom', label: 'Default bridge vs User-Defined Bridge' },
-  { id: 'dynamic-attach-internal', label: 'Live Attachment & --internal Isolation' },
-  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'the-problem', label: 'Why One Shared Switch Is Messy' },
+  { id: 'why-user-bridges', label: 'Custom Bridges = Private Subnets + DNS' },
+  { id: 'visual-architecture', label: 'Visual Architecture' },
+  { id: 'try-it', label: 'Ping Containers by Name' },
+  { id: 'default-vs-custom', label: 'Default vs User-Defined Bridge' },
+  { id: 'dynamic-attach-internal', label: 'Live Connect & Air-Gapped --internal' },
+  { id: 'under-the-hood', label: 'Under the Hood (Go Deeper)' },
+  { id: 'recap', label: 'Quick Recap' },
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
-<LearningObjectives
-  objectives={[
-    'Create isolated user-defined bridge networks with custom names and optional CIDR subnets.',
-    'Explain the four concrete advantages of user-defined bridges over the default docker0 bridge.',
-    'Attach or detach running containers dynamically and lock down backend tiers with --internal.',
-  ]}
-/>
+<StoryHook id="the-problem" title="Story: Every Department Plugged Into One Unmanaged Office Switch">
+  <p>
+    Putting every project on the default <code>docker0</code> bridge means your side-project API can
+    reach your company database by IP—and worse, containers can&apos;t even look each other up by
+    name!
+  </p>
+  <p>
+    Running one command—<code>docker network create app-net</code>—gives each application its own
+    private virtual switch, isolated firewall walls, and automatic <GlossaryTerm term="docker-dns">name lookup</GlossaryTerm>.
+  </p>
+</StoryHook>
 
 <ConceptExplanation
   id="why-user-bridges"
-  title="Clean Segmentation and Built-In Service Discovery"
-  kind="mental-model"
+  title="Private Isolation and Automatic Service Discovery"
 >
   <p>
-    Running every container on <code>docker0</code> is like plugging every department&apos;s servers
-    into one giant unmanaged office switch. A <strong>user-defined bridge network</strong> (created
-    with <code>docker network create</code>) spins up a dedicated Linux bridge (named{' '}
-    <code>br-&lt;network-id&gt;</code>) with its own isolated subnet (for instance{' '}
-    <code>172.18.0.0/16</code> or <code>172.20.0.0/16</code>) and enables Docker&apos;s embedded
-    DNS server automatically.
+    Creating a <strong>user-defined bridge network</strong> builds a brand-new Linux bridge with its
+    own private subnet (for example <code>172.18.0.0/16</code>) and automatically enables
+    Docker&apos;s built-in DNS resolver (<code>127.0.0.11</code>). Containers on{' '}
+    <code>app-net</code> simply talk to <code>db</code> or <code>redis</code> by name.
   </p>
   <p>
-    Even better, Docker Engine automatically installs firewall rules (in the{' '}
-    <code>DOCKER-ISOLATION-STAGE-1</code> / <code>STAGE-2</code> iptables chains) that{' '}
-    <strong>block cross-bridge traffic</strong>—so containers on <code>app-a-net</code> cannot
-    reach containers on <code>app-b-net</code> unless you intentionally connect a container to both.
+    Better yet, Docker blocks traffic <em>between</em> different user-defined bridges automatically—so
+    App A&apos;s network cannot touch App B&apos;s network unless you explicitly attach a bridge
+    container to both!
   </p>
 </ConceptExplanation>
 
-<div id="creating-and-attaching" className="scroll-mt-20">
-  <TerminalBlock
-    title="Creating a User-Defined Bridge and Verifying Name Resolution"
-    command={`docker network create --driver bridge app-net
-docker run -d --name db --network app-net postgres:16-alpine -e POSTGRES_PASSWORD=dev
+<div id="visual-architecture" className="scroll-mt-20">
+  <LessonDiagram diagramId="bridge-dns" />
+</div>
+
+<TryItBlock
+  id="try-it"
+  title="Create a Custom Bridge and Resolve Containers by Name"
+  goal="Start Postgres named db on app-net, then ping db by name from a fresh container on the same network."
+  command={`docker network create --driver bridge app-net
+docker run -d --name db --network app-net -e POSTGRES_PASSWORD=dev postgres:16-alpine
 docker run --rm --network app-net alpine ping -c 2 db`}
-    output={`c48b2910e7a2...
-913a0e44b19c...
-PING db (172.18.0.2): 56 data bytes
+  output={`PING db (172.18.0.2): 56 data bytes
 64 bytes from 172.18.0.2: seq=0 ttl=64 time=0.091 ms
 64 bytes from 172.18.0.2: seq=1 ttl=64 time=0.074 ms`}
-  />
-</div>
+/>
 
 <div id="default-vs-custom" className="scroll-mt-20">
   <ComparisonTable
-    caption="Default bridge vs User-Defined Bridge Network"
-    headers={['Capability', 'Default bridge (docker0)', 'User-Defined Bridge']}
+    caption="Default bridge (docker0) vs User-Defined Bridge"
+    headers={['Feature', 'Default bridge', 'User-Defined Bridge']}
     highlightColumn={2}
     rows={[
-      ['Automatic Container DNS', 'No (IP or deprecated --link only)', 'Yes — resolves container names and --network-alias automatically'],
-      ['Network Isolation', 'All unconfigured containers share one subnet', 'Isolated per bridge; iptables blocks cross-bridge packets'],
-      ['Live Attach / Detach', 'Requires container recreation to switch cleanly', 'docker network connect / disconnect on running containers'],
-      ['Custom Subnet & MTU', 'Global daemon.json setting only', 'Per-network --subnet, --gateway, --ip-range, and --opt MTU'],
-      ['Compose Default', 'Not used by Compose', 'Docker Compose automatically creates one user-defined bridge per project'],
+      ['Automatic Name DNS', 'No (IP or deprecated --link only)', 'Yes — resolves --name and --network-alias cleanly'],
+      ['Isolation Between Apps', 'All containers share one switch', 'Firewall blocks cross-bridge packets automatically'],
+      ['Live Attach / Detach', 'Must recreate container to move cleanly', 'docker network connect / disconnect on live containers'],
+      ['Custom Subnets', 'Global daemon setting only', 'Custom --subnet, --gateway, and MTU per network'],
+      ['Docker Compose', 'Not used by Compose', 'Compose creates one user-defined bridge per stack automatically'],
     ]}
   />
 </div>
 
 <div id="dynamic-attach-internal" className="scroll-mt-20">
   <StepByStep
-    title="Dynamic Attachment and Air-Gapped Backend Bridges (--internal)"
+    title="Locking Down Backends (--internal) & Connecting Live Containers"
     steps={[
       {
-        title: 'Create an Internal-Only Database Network',
+        title: '1. Lock Down a Database Network With --internal',
         description:
-          'Passing --internal tells Docker to omit default outbound gateway/MASQUERADE routes for that bridge. Containers on db-net can talk to each other, but cannot reach the public internet.',
+          'Passing --internal blocks outbound internet access completely on that bridge—containers inside talk freely to each other, yet cannot phone out.',
         code: 'docker network create --internal db-net',
       },
       {
-        title: 'Attach an Existing Running Container to a Second Network',
+        title: '2. Plug a Running API Container Into db-net Live',
         description:
-          'A running API container attached to frontend-net can be plugged into db-net live without restarting—Docker creates a second veth pair (eth1) inside its NET namespace.',
+          'Without restarting your API container, attach a second virtual interface (eth1) directly onto db-net.',
         code: 'docker network connect db-net api',
       },
       {
-        title: 'Detach When No Longer Needed',
+        title: '3. Unplug When Maintenance Finishes',
         description:
-          'Removing the endpoint tears down eth1 inside the container immediately while leaving eth0 untouched.',
+          'Remove eth1 cleanly while leaving the API container’s main frontend connection intact.',
         code: 'docker network disconnect db-net api',
       },
     ]}
   />
 </div>
 
-<InfoCallout title="Custom Subnets Avoid VPN and Corporate LAN Collisions">
-  By default, Docker allocates custom bridges sequentially from <code>172.17.0.0/16</code>,{' '}
-  <code>172.18.0.0/16</code>, up through <code>172.31.0.0/16</code> and <code>192.168.x.0/20</code>.
-  If your company VPN also uses <code>172.18.0.0/16</code>, packets to corporate servers can get
-  hijacked by a local Docker bridge! Prevent conflicts by setting explicit non-overlapping{' '}
-  <code>--subnet 10.240.10.0/24</code> or configuring <code>default-address-pools</code> in{' '}
-  <code>/etc/docker/daemon.json</code>.
-</InfoCallout>
+<GoDeeper
+  id="under-the-hood"
+  title="Under the Hood: Isolation Chains & Avoiding Corporate VPN Subnets"
+  summary="How DOCKER-ISOLATION-STAGE-1 blocks cross-bridge routing and how default-address-pools helps"
+>
+  <p>
+    Docker enforces isolation between separate user-defined bridges via the{' '}
+    <code>DOCKER-ISOLATION-STAGE-1</code> and <code>STAGE-2</code> iptables chains—dropping packets
+    attempting to jump from one <code>br-*</code> interface to another.
+  </p>
+  <p>
+    One real-world gotcha: Docker allocates custom bridges sequentially from{' '}
+    <code>172.17.0.0/16</code>, <code>172.18.0.0/16</code>, up through <code>172.31.0.0/16</code>.
+    If your office VPN also uses <code>172.18.0.0/16</code>, Docker can hijack VPN traffic! Fix it
+    with <code>--subnet 10.240.10.0/24</code> or <code>default-address-pools</code> in{' '}
+    <code>/etc/docker/daemon.json</code>.
+  </p>
+</GoDeeper>
 
-<KeyTakeaways
+<RecapCard
   items={[
-    'User-defined bridges give each application its own Linux bridge, subnet, and iptables isolation boundary.',
-    'Every container on a user-defined bridge automatically resolves peers by container name or --network-alias.',
-    'You can connect and disconnect running containers across multiple user-defined bridges without downtime.',
-    'Adding --internal blocks outbound internet access on that bridge—ideal for database and cache tiers.',
+    'User-defined bridges give each app stack its own subnet, firewall boundary, and built-in container DNS.',
+    'docker network connect and disconnect let running containers join or leave networks with zero downtime.',
+    'Use --internal on database bridges to block outbound internet traffic completely.',
   ]}
 />
 
 <KnowledgeCheck
   questions={[
     {
-      question: 'Which command creates a bridge network where containers can talk to each other by name, but are blocked from accessing the internet?',
-      options: [
-        'docker network create --driver none db-net',
-        'docker network create --internal db-net',
-        'docker network create --isolated bridge-0',
-      ],
-      correctIndex: 1,
+      type: 'fill-command',
+      question: 'Complete the command to create a user-defined bridge named db-net that blocks outbound internet access:',
+      template: 'docker network create ____ db-net',
+      answer: '--internal',
+      acceptableAnswers: ['--internal'],
+      placeholder: 'flag',
+      hint: 'Prevents external gateway/NAT routing while keeping peer DNS active',
       explanation:
-        'A user-defined bridge with --internal retains intra-network L2/DNS communication while suppressing outbound NAT/routing to external networks.',
+        'Passing --internal creates an isolated bridge where containers can communicate by name with peers on db-net but cannot route out to the internet.',
     },
     {
-      question: 'Can you attach a running container to an additional user-defined bridge without stopping it?',
+      type: 'multi-select',
+      question: 'Which benefits do user-defined bridge networks provide compared to the default docker0 bridge?',
       options: [
-        'Yes, using docker network connect <network> <container>, which injects a new veth interface (e.g., eth1).',
-        'No, Linux namespaces cannot add new interfaces after startup.',
-        'Only if the container runs in --network host mode.',
+        'Built-in 127.0.0.11 DNS resolution for container names and --network-alias entries',
+        'Automatic firewall isolation blocking traffic between separate user-defined bridges',
+        'Live attach and detach on running containers via docker network connect and disconnect',
+        'Direct sharing of the host’s physical network interfaces with zero NAT',
+      ],
+      correctIndices: [0, 1, 2],
+      explanation:
+        'User-defined bridges add embedded DNS, cross-bridge iptables isolation, and live connect/disconnect. Sharing host NICs with zero NAT is --network host.',
+    },
+    {
+      type: 'spot-bug',
+      question: 'Click the line that uses the wrong Docker CLI subcommand when wiring a running API container into db-net:',
+      lines: [
+        'docker network create --internal db-net',
+        'docker run -d --name db --network db-net postgres:16-alpine',
+        'docker run -d --name api --network app-net my-api',
+        'docker network attach db-net api',
+      ],
+      buggyLineIndex: 3,
+      fixHint: 'Replace attach with connect: docker network connect db-net api',
+      explanation:
+        'Docker uses docker network connect (not attach) to inject a new veth interface into an already running container.',
+    },
+    {
+      question: 'If your company VPN stops reaching internal servers right after creating a custom Docker network, what likely collided?',
+      options: [
+        'Docker chose a bridge CIDR (like 172.18.0.0/16) that overlaps with your VPN’s IP range.',
+        'Docker overwrote your Wi-Fi driver.',
+        'Your office VPN requires --network none.',
+        'Docker disabled net.ipv4.ip_forward on the host.',
       ],
       correctIndex: 0,
       explanation:
-        'Docker can dynamically create a veth pair and move one end into an existing container’s NET namespace via docker network connect.',
+        'Overlapping 172.x subnets cause local host routes to intercept VPN traffic; configure --subnet or default-address-pools to avoid collisions.',
+    },
+    {
+      question: 'Can you connect an already running container to a second user-defined bridge without restarting it?',
+      options: [
+        'No—network interfaces are frozen permanently when runc starts.',
+        'Only if the container runs in --network host mode.',
+        'Only after running docker network disconnect bridge.',
+        'Yes—docker network connect <network> <container> injects a new veth interface (eth1) live.',
+      ],
+      correctIndex: 3,
+      explanation:
+        'Docker can create a fresh veth pair and attach it into an existing container’s NET namespace dynamically.',
     },
   ]}
 />

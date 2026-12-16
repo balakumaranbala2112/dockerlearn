@@ -1,40 +1,41 @@
 export const sections = [
-  { id: 'learning-objectives', label: 'Learning Objectives' },
-  { id: 'cnm-overview', label: 'The Container Network Model (CNM)' },
-  { id: 'networking-diagram', label: 'Interactive Docker Networking Architecture' },
-  { id: 'veth-and-namespaces', label: 'How veth Pairs Connect Namespaces' },
+  { id: 'analogy', label: 'Analogy: Office Cubicles & Switches' },
+  { id: 'cnm-overview', label: 'The Three Building Blocks (CNM)' },
+  { id: 'networking-diagram', label: 'Interactive Networking Diagram' },
   { id: 'built-in-drivers', label: 'Docker Network Drivers Compared' },
+  { id: 'try-it', label: 'List Built-In Networks' },
+  { id: 'under-the-hood', label: 'Under the Hood (Go Deeper)' },
   { id: 'platform-networking', label: 'Linux vs Docker Desktop Networking' },
-  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'recap', label: 'Quick Recap' },
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
-<LearningObjectives
-  objectives={[
-    'Define the three building blocks of Docker’s Container Network Model (CNM): Sandbox, Endpoint, and Network.',
-    'Explain how a virtual Ethernet (veth) pair bridges a container’s NET namespace to a host Linux bridge.',
-    'Compare Docker’s built-in network drivers (bridge, host, none, overlay, macvlan, ipvlan) and when each is appropriate.',
-  ]}
-/>
+<AnalogyCard
+  id="analogy"
+  title="A Private Desk, a Patch Cable, and an Office Switch"
+  metaphor="CNM Networking Model"
+>
+  <p>
+    How does Docker wire containers together reliably on one laptop or across a cloud cluster? It
+    follows the <GlossaryTerm term="cnm" />—built out of three simple pieces:
+  </p>
+  <p>
+    A <strong>Sandbox</strong> is a container&apos;s private desk with its own network card and IP.
+    An <strong>Endpoint</strong> is the virtual patch cable (<GlossaryTerm term="veth-pair" />)
+    plugged into that desk. And a <strong>Network</strong> is the virtual Ethernet switch (such as
+    a <GlossaryTerm term="linux-bridge" />) linking desks together!
+  </p>
+</AnalogyCard>
 
 <ConceptExplanation
   id="cnm-overview"
-  title="The Container Network Model (CNM)"
-  kind="mental-model"
+  title="One Clean Model Across Every Network Driver"
 >
   <p>
-    Docker&apos;s networking subsystem (<code>libnetwork</code>) is built around a clean, portable
-    abstraction called the <strong>Container Network Model (CNM)</strong>. Regardless of whether
-    your container talks over a local virtual switch or an encrypted multi-host mesh, CNM models
-    connectivity using three objects:
-  </p>
-  <p>
-    A <strong>Sandbox</strong> is the container&apos;s isolated network stack (a Linux{' '}
-    <code>NET</code> namespace holding interfaces, routes, and DNS config). An{' '}
-    <strong>Endpoint</strong> is a virtual network interface (typically one end of a{' '}
-    <code>veth</code> pair, appearing as <code>eth0</code> inside the container). A{' '}
-    <strong>Network</strong> is a software bridge or fabric that interconnects endpoints so they
-    can exchange packets.
+    Because Docker keeps the Container Network Model separate from the underlying technology, your
+    container always sees a familiar <code>eth0</code> interface inside—whether it is plugged into a
+    single-host virtual switch (<code>bridge</code>), completely disconnected (<code>none</code>), or
+    stretched across multiple servers (<code>overlay</code>).
   </p>
 </ConceptExplanation>
 
@@ -42,50 +43,24 @@ export const sections = [
   <LessonDiagram diagramId="docker-networking" />
 </div>
 
-<div id="veth-and-namespaces" className="scroll-mt-20">
-  <ComponentDetails
-    title="Kernel Primitives Under libnetwork"
-    items={[
-      {
-        name: 'Network Namespace (NET)',
-        mechanism: 'CNM Sandbox',
-        role: 'Gives each container a private loopback (lo), eth0 interface, IP routing table, and socket port space.',
-      },
-      {
-        name: 'veth Pair (Virtual Ethernet Cable)',
-        mechanism: 'CNM Endpoint',
-        role: 'A bidirectional kernel pipe with two virtual NICs: packets entering eth0 inside the container emerge immediately on vethXXXX in the host namespace.',
-      },
-      {
-        name: 'Linux Bridge (br-*)',
-        mechanism: 'CNM Network (bridge driver)',
-        role: 'Acts as a virtual Layer-2 Ethernet switch on the host, forwarding frames between attached veth interfaces and acting as the subnet default gateway.',
-      },
-      {
-        name: 'iptables / nftables + IP Forwarding',
-        mechanism: 'NAT & Firewall Enforcement',
-        role: 'Translates container private IPs to the host IP for outbound internet traffic (MASQUERADE) and handles inbound port forwarding (DNAT).',
-      },
-    ]}
-  />
-</div>
-
 <div id="built-in-drivers" className="scroll-mt-20">
   <ComparisonTable
-    caption="Docker Built-In Network Drivers"
-    headers={['Driver', 'Scope', 'Isolation Level', 'Primary Use Case']}
+    caption="Built-In Docker Network Drivers"
+    headers={['Driver', 'Where It Works', 'Isolation', 'When to Pick It']}
     rows={[
-      ['bridge', 'Single host', 'Private subnet + NAT', 'Default choice for standalone containers and Compose apps on one host.'],
-      ['host', 'Single host', 'None (shares host NET ns)', 'Ultra-low-latency apps or network utilities needing raw host interfaces.'],
-      ['none', 'Single host', 'Loopback (lo) only', 'Air-gapped batch processing and security-sensitive offline tasks.'],
-      ['overlay', 'Multi-host (Swarm)', 'VXLAN encapsulated L2', 'Cross-node container communication in Docker Swarm clusters.'],
-      ['macvlan / ipvlan', 'Physical LAN', 'Direct L2/L3 host NIC attachment', 'Legacy workloads requiring a real LAN IP visible to physical routers.'],
+      ['bridge', 'Single server', 'Private IP subnet + NAT', 'Default pick for standalone containers and Docker Compose apps'],
+      ['host', 'Single server', 'None (uses host interfaces)', 'Low-latency proxies or monitoring tools needing direct host NIC access'],
+      ['none', 'Single server', 'Loopback only (completely offline)', 'Untrusted file parsing and air-gapped batch jobs'],
+      ['overlay', 'Multi-server (Swarm)', 'Encrypted/encapsulated virtual LAN', 'Connecting containers across different hosts in Docker Swarm'],
+      ['macvlan / ipvlan', 'Physical office LAN', 'Gets a real LAN IP on your router', 'Legacy apps that physical network switches must address directly'],
     ]}
   />
 </div>
 
-<TerminalBlock
-  title="Listing Default Networks Created by Docker Engine"
+<TryItBlock
+  id="try-it"
+  title="Inspect Docker’s Three Built-In Networks"
+  goal="Every fresh Docker Engine starts with bridge, host, and none already configured."
   command="docker network ls"
   output={`NETWORK ID     NAME      DRIVER    SCOPE
 91e4a0c3b211   bridge    bridge    local
@@ -93,56 +68,116 @@ export const sections = [
 8a02e517d993   none      null      local`}
 />
 
+<GoDeeper
+  id="under-the-hood"
+  title="Under the Hood: NET Namespaces, veth Pairs, Bridges, and iptables"
+  summary="How Linux kernel primitives implement libnetwork sandboxes and switches"
+>
+  <p>
+    Inside Linux, <code>libnetwork</code> turns each CNM piece into standard kernel plumbing:
+  </p>
+  <ul>
+    <li>
+      <strong>Network Namespace (Sandbox):</strong> Gives the container private <code>lo</code>,{' '}
+      <code>eth0</code>, IP routes, and port bindings.
+    </li>
+    <li>
+      <strong>veth Pair (Endpoint):</strong> Two virtual interfaces fused together—traffic pushed
+      into <code>eth0</code> inside the container pops out on a matching <code>vethXXXX</code> port
+      on the host.
+    </li>
+    <li>
+      <strong>Linux Bridge &amp; iptables (Network):</strong> Acts as a software L2 switch while{' '}
+      <code>iptables</code>/<code>nftables</code> handles outbound{' '}
+      <GlossaryTerm term="masquerade" /> and inbound port forwarding.
+    </li>
+  </ul>
+</GoDeeper>
+
 <ConceptExplanation
   id="platform-networking"
   title="Linux Native vs Docker Desktop (macOS and Windows)"
-  kind="platform"
 >
   <p>
-    On native Linux, bridges (<code>docker0</code>, <code>br-*</code>) and <code>veth</code>{' '}
-    interfaces live directly in your host kernel, meaning you can ping container bridge IPs
-    directly from your Linux shell.
+    On a native Linux server, Docker bridges (<code>docker0</code>, <code>br-*</code>) live directly
+    on your host kernel, so you can ping a container&apos;s bridge IP straight from your terminal.
   </p>
   <p>
-    On macOS and Windows, Docker Engine runs inside a managed Linux VM. Bridges and{' '}
-    <code>veth</code> pairs exist inside that VM&apos;s kernel, not on macOS/Windows directly—so
-    you cannot route straight to <code>172.17.0.2</code> from your Mac/Windows terminal. Instead,
-    Docker Desktop forwards published ports (<code>-p</code>) from your host loopback/NIC into
-    the VM so <code>localhost:8080</code> works seamlessly.
+    On macOS and Windows, Docker Desktop places bridges inside its background Linux VM—so you
+    cannot curl <code>172.17.0.2</code> directly from Mac/Windows. Instead, publish ports with{' '}
+    <code>-p</code> so Docker Desktop forwards <code>localhost:8080</code> smoothly into the VM.
   </p>
 </ConceptExplanation>
 
-<KeyTakeaways
+<RecapCard
   items={[
-    'Docker’s CNM separates networking into Sandboxes (NET namespaces), Endpoints (veth pairs), and Networks (bridges/overlays).',
-    'A veth pair acts like a virtual patch cable connecting a container’s eth0 to a host Linux bridge.',
-    'Bridge, host, and none cover single-host scenarios, while overlay, macvlan, and ipvlan handle multi-host or physical LAN integration.',
+    'Docker’s CNM organizes networking into Sandboxes (NET namespaces), Endpoints (veth pairs), and Networks (bridges/overlays).',
+    'A veth pair works like a virtual Ethernet cable linking a container’s eth0 to a host Linux bridge.',
+    'Single-host apps almost always use bridge networks; host, none, overlay, and macvlan serve specialized needs.',
   ]}
 />
 
 <KnowledgeCheck
   questions={[
     {
-      question: 'In Docker’s Container Network Model (CNM), what Linux kernel construct implements a container’s Sandbox?',
+      question: 'In Docker’s Container Network Model (CNM), what Linux kernel feature powers a container’s Sandbox?',
       options: [
         'A Linux network namespace (CLONE_NEWNET)',
         'An OverlayFS upperdir directory',
-        'A cgroup memory controller',
+        'A cgroup memory cap',
+        'A host systemd socket unit',
       ],
       correctIndex: 0,
       explanation:
-        'A CNM Sandbox corresponds to an isolated Linux network namespace containing private interfaces, routes, and socket tables.',
+        'A CNM Sandbox corresponds to an isolated Linux NET namespace holding private interfaces, routes, and sockets.',
     },
     {
-      question: 'What is a veth pair in Docker bridge networking?',
+      type: 'multi-select',
+      question: 'Which statements accurately describe how Linux kernel primitives implement Docker’s Container Network Model?',
       options: [
-        'A hardware fiber-optic card installed in the server.',
-        'A pair of linked virtual Ethernet interfaces where one end sits inside the container (eth0) and the other plugs into the host bridge.',
-        'A DNS caching proxy running on port 53.',
+        'A Sandbox is an isolated Linux network namespace with its own lo and eth0 interfaces.',
+        'An Endpoint is a veth pair acting like a virtual Ethernet cable into the host bridge.',
+        'A Network is implemented by a virtual switch such as a Linux bridge plus iptables/nftables.',
+        'A Sandbox stores container disk layers inside an OverlayFS upperdir folder.',
+      ],
+      correctIndices: [0, 1, 2],
+      explanation:
+        'CNM maps Sandbox -> NET namespace, Endpoint -> veth pair, and Network -> Linux bridge or overlay driver. OverlayFS handles filesystem layers, not networking.',
+    },
+    {
+      type: 'fill-command',
+      question: 'Complete the command to list Docker’s built-in networks (bridge, host, and none):',
+      template: 'docker ____ ls',
+      answer: 'network',
+      acceptableAnswers: ['network'],
+      placeholder: 'subcommand',
+      hint: 'Use the Docker CLI object group for networks',
+      explanation:
+        'docker network ls displays every configured Docker network along with its driver and scope.',
+    },
+    {
+      question: 'Why can’t you ping 172.17.0.2 directly from a macOS or Windows terminal the way you can on Ubuntu Linux?',
+      options: [
+        'macOS and Windows block all 172.x.x.x IP addresses.',
+        'Container bridges only support UDP traffic on laptops.',
+        'Docker Desktop disables bridge networking on laptops.',
+        'On macOS and Windows, Docker bridges exist inside Docker Desktop’s background Linux VM rather than directly on the laptop OS; use -p localhost mappings instead.',
+      ],
+      correctIndex: 3,
+      explanation:
+        'Because Docker Engine runs inside a lightweight Linux VM on macOS/Windows, container bridge IPs are internal to that VM.',
+    },
+    {
+      question: 'Which Docker network driver assigns a container a real IP address directly on your physical office LAN?',
+      options: [
+        'none',
+        'macvlan / ipvlan',
+        'bridge',
+        'host',
       ],
       correctIndex: 1,
       explanation:
-        'veth pairs act as virtual patch cables linking the isolated container NET namespace to the host-side Linux bridge.',
+        'macvlan and ipvlan attach containers directly to a physical LAN segment so external hardware switches can address them by a real LAN IP.',
     },
   ]}
 />

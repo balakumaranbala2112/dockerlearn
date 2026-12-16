@@ -1,0 +1,107 @@
+import { compileDiagramSpec } from '@/components/diagrams/engine/layoutEngine';
+import type { FlowDiagramDefinition } from '@/components/diagrams/engine/types';
+
+export const chapter02Specs: FlowDiagramDefinition[] = [
+  compileDiagramSpec({
+    id: 'docker-engine-internals',
+    title: 'Docker Engine Internal Subsystems',
+    chapterLabel: 'Chapter 02 · Topic 12',
+    lessonUrl: '/docs/docker-fundamentals/docker-engine-internals',
+    layout: 'grid',
+    summary: 'Breaks down the modular subsystems inside Docker Engine: REST API, BuildKit, containerd, shim, and runc.',
+    nodes: [
+      { id: 'api', label: 'Engine REST API', sublabel: 'HTTP/JSON over Socket', category: 'client', description: 'Handles CLI, Compose, and SDK requests.' },
+      { id: 'bk', label: 'BuildKit Builder', sublabel: 'Parallel Build DAG', category: 'daemon', description: 'Evaluates Dockerfiles and caches build layers.' },
+      { id: 'net-vol', label: 'Network & Volume Drivers', sublabel: 'libnetwork + local driver', category: 'network', description: 'Manages bridges, DNS, and persistent volumes.' },
+      { id: 'ctd', label: 'containerd', sublabel: 'gRPC Image & Snapshotter', category: 'runtime', description: 'Pulls blobs and unpacks OverlayFS snapshots.' },
+      { id: 'shim', label: 'containerd-shim', sublabel: 'Per-Container Parent', category: 'runtime', description: 'Holds container stdio open across daemon restarts.' },
+      { id: 'runc', label: 'runc (OCI)', sublabel: 'clone() + cgroups', category: 'kernel', description: 'Creates isolated process and exits immediately.' },
+    ],
+  }),
+  compileDiagramSpec({
+    id: 'docker-image-architecture',
+    title: 'OCI Image Manifest & Content-Addressable Blobs',
+    chapterLabel: 'Chapter 02 · Topic 14',
+    lessonUrl: '/docs/docker-fundamentals/docker-image-architecture',
+    layout: 'left-to-right',
+    summary: 'Shows how an image tag resolves to an index/manifest, config JSON, and deduplicated SHA-256 layer tarballs.',
+    nodes: [
+      { id: 'tag', label: 'Image Reference', sublabel: 'node:22-alpine', category: 'client', description: 'Human-readable tag pointing to a manifest digest.' },
+      { id: 'manifest', label: 'Image Manifest', sublabel: 'SHA-256 Digest List', category: 'registry', description: 'Lists ordered layer digests and image config digest.', cliCommand: 'docker manifest inspect node:22-alpine' },
+      { id: 'config', label: 'Config JSON', sublabel: 'ENV · CMD · USER · ARCH', category: 'daemon', description: 'Stores default command, environment variables, and CPU architecture.' },
+      { id: 'blobs', label: 'Compressed Layer Blobs', sublabel: 'Read-Only Rootfs Diffs', category: 'storage', description: 'Shared across any image using the same base layer SHA-256.' },
+    ],
+  }),
+  compileDiagramSpec({
+    id: 'container-lifecycle-cycle',
+    title: 'Container State Machine Lifecycle',
+    chapterLabel: 'Chapter 02 · Topic 15',
+    lessonUrl: '/docs/docker-fundamentals/docker-container-lifecycle',
+    layout: 'cycle',
+    summary: 'Traces container transitions across Created, Running, Paused, Stopped/Exited, and Removed.',
+    nodes: [
+      { id: 'created', label: 'Created', sublabel: 'docker create', category: 'client', description: 'Writable layer and config allocated; process not started yet.', cliCommand: 'docker create nginx:alpine' },
+      { id: 'running', label: 'Running', sublabel: 'docker start / run', category: 'solution', description: 'PID 1 executing inside isolated namespaces and cgroups.', cliCommand: 'docker start my-web' },
+      { id: 'paused', label: 'Paused', sublabel: 'cgroups freezer', category: 'os', description: 'Processes frozen in memory without closing sockets.', cliCommand: 'docker pause my-web' },
+      { id: 'stopped', label: 'Stopped (Exited)', sublabel: 'SIGTERM -> SIGKILL', category: 'problem', description: 'Process exited; writable layer and logs still on disk.', cliCommand: 'docker stop my-web' },
+      { id: 'removed', label: 'Removed', sublabel: 'docker rm', category: 'hardware', description: 'Container metadata and ephemeral upperdir deleted.', cliCommand: 'docker rm my-web' },
+    ],
+    edges: [
+      { source: 'created', target: 'running', protocol: 'start' },
+      { source: 'running', target: 'paused', protocol: 'pause' },
+      { source: 'paused', target: 'running', protocol: 'unpause' },
+      { source: 'running', target: 'stopped', protocol: 'stop / exit' },
+      { source: 'stopped', target: 'removed', protocol: 'rm' },
+      { source: 'removed', target: 'created', protocol: 'recreate' },
+    ],
+  }),
+  compileDiagramSpec({
+    id: 'image-vs-container',
+    title: 'Read-Only Image vs Live Writable Container',
+    chapterLabel: 'Chapter 02 · Topic 16',
+    lessonUrl: '/docs/docker-fundamentals/image-vs-container',
+    layout: 'split-compare',
+    summary: 'Shows how one immutable image blueprint powers multiple independent running containers.',
+    nodes: [
+      { id: 'img', lane: 'left', label: 'nginx:alpine Image', sublabel: 'Immutable Read-Only Layers', category: 'registry', description: 'Static blueprint stored once on disk—never modified by running containers.' },
+      { id: 'img-cfg', lane: 'left', label: 'Default Config (CMD, EXPOSE)', category: 'daemon', description: 'Template settings inherited at container creation.' },
+      { id: 'c1', lane: 'right', label: 'Container web-1', sublabel: 'Own PID 1 + RW Upperdir', category: 'app', description: 'Isolated process with its own writable layer and IP.', cliCommand: 'docker run -d --name web-1 nginx:alpine' },
+      { id: 'c2', lane: 'right', label: 'Container web-2', sublabel: 'Own PID 1 + RW Upperdir', category: 'app', description: 'Shares the exact same base image layers safely.', cliCommand: 'docker run -d --name web-2 nginx:alpine' },
+    ],
+    edges: [
+      { source: 'img', target: 'c1', protocol: 'Mount RO' },
+      { source: 'img', target: 'c2', protocol: 'Mount RO' },
+    ],
+  }),
+  compileDiagramSpec({
+    id: 'docker-hub-workflow',
+    title: 'Registry Pull & Push Blob Deduplication',
+    chapterLabel: 'Chapter 02 · Topic 17',
+    lessonUrl: '/docs/docker-fundamentals/docker-hub-workflow',
+    layout: 'left-to-right',
+    summary: 'Traces authentication, manifest lookup, and parallel layer blob transfers between local engine and Docker Hub.',
+    nodes: [
+      { id: 'local', label: 'Local Docker Engine', sublabel: 'docker pull / push', category: 'client', description: 'Checks local SHA-256 layer store first.' },
+      { id: 'auth', label: 'Registry Auth & Manifest', sublabel: 'HTTPS Token + Digest', category: 'security', description: 'Verifies credentials and downloads the layer digest list.' },
+      { id: 'cdn', label: 'Registry Blob CDN', sublabel: 'Only Missing Layers Transferred', category: 'registry', description: 'Skips layers already cached locally or remotely.', cliCommand: 'docker pull postgres:16-alpine' },
+    ],
+  }),
+  compileDiagramSpec({
+    id: 'docker-installation-arch',
+    title: 'Linux Native Engine vs Docker Desktop VM',
+    chapterLabel: 'Chapter 02 · Topic 18',
+    lessonUrl: '/docs/docker-fundamentals/docker-installation-architecture',
+    layout: 'split-compare',
+    summary: 'Explains why Linux runs dockerd natively while macOS and Windows host containers inside a transparent Linux VM.',
+    nodes: [
+      { id: 'lin-cli', lane: 'left', label: 'Linux CLI', category: 'client', description: 'Talks directly to /var/run/docker.sock.' },
+      { id: 'lin-kern', lane: 'left', label: 'Native Host Linux Kernel', sublabel: 'Zero VM Overhead', category: 'solution', description: 'Containers execute directly as host processes.' },
+      { id: 'win-cli', lane: 'right', label: 'macOS / Windows CLI', category: 'client', description: 'Connects to Docker Desktop socket/named pipe.' },
+      { id: 'win-vm', lane: 'right', label: 'WSL 2 / Virtualization.framework VM', sublabel: 'Lightweight Linux Kernel', category: 'os', description: 'Provides the Linux kernel required for namespaces, cgroups, and OverlayFS.' },
+    ],
+    edges: [
+      { source: 'lin-cli', target: 'lin-kern', protocol: 'Direct' },
+      { source: 'win-cli', target: 'win-vm', protocol: 'Transparent VM' },
+    ],
+  }),
+];

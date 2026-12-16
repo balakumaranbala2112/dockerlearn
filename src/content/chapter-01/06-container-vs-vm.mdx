@@ -1,119 +1,130 @@
 export const sections = [
-  { id: 'learning-objectives', label: 'Learning Objectives' },
-  { id: 'core-architectural-difference', label: 'The Core Difference' },
-  { id: 'interactive-comparison', label: 'Interactive Stack Comparison' },
-  { id: 'platform-nuance', label: 'Linux Native vs macOS/Windows' },
-  { id: 'comparison-table', label: 'Side-by-Side Metrics' },
-  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'analogy', label: 'Analogy: Houses vs Apartments' },
+  { id: 'interactive-comparison', label: 'Interactive Comparison' },
+  { id: 'plain-difference', label: 'Why Containers Start in Milliseconds' },
+  { id: 'comparison-table', label: 'Side-by-Side Comparison' },
+  { id: 'under-the-hood', label: 'Under the Hood (Go Deeper)' },
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
-<LearningObjectives
-  objectives={[
-    'Contrast hardware-level virtualization (VMs) with OS-level virtualization (containers).',
-    'Explain why containers boot in milliseconds and consume orders of magnitude less memory than VMs.',
-    'Distinguish Linux native container execution from Docker Desktop’s lightweight VM on macOS and Windows.',
-  ]}
-/>
-
-<ConceptExplanation
-  id="core-architectural-difference"
-  title="Hardware Virtualization vs OS-Level Virtualization"
-  kind="mental-model"
+<AnalogyCard
+  id="analogy"
+  title="Separate Houses vs One Apartment Building"
+  metaphor="Houses vs Apartments"
 >
   <p>
-    A <strong>Virtual Machine</strong> creates a virtual computer so each workload can boot its
-    own operating system kernel. A <strong>Container</strong> does not virtualize hardware at
-    all—instead, it uses features inside the existing Linux kernel (<strong>namespaces</strong> and{' '}
-    <strong>cgroups</strong>) to run an isolated user-space process.
+    A <strong>Virtual Machine</strong> is like building a detached house for every single app.
+    Each house has its own plumbing, heating, and foundation (its own full operating system).
   </p>
   <p>
-    When you start a container, you are not booting an operating system. The kernel already booted
-    when the host started; Docker simply creates a private view of processes, network, mounts, and
-    resource limits and executes your application binary immediately.
+    A <strong>Docker Container</strong> is like an apartment inside one shared building. Every
+    apartment has locked doors and its own kitchen (its own files and libraries), while sharing the
+    building’s main plumbing and foundation (the host <GlossaryTerm term="kernel" />).
   </p>
-</ConceptExplanation>
+</AnalogyCard>
 
 <div id="interactive-comparison" className="scroll-mt-20">
   <LessonDiagram diagramId="container-vs-vm" />
 </div>
 
-<ConceptExplanation
-  id="platform-nuance"
-  title="Platform-Dependent Behavior: Linux vs macOS / Windows"
-  kind="platform"
->
+<ConceptExplanation id="plain-difference" title="Why Containers Start in Milliseconds">
   <p>
-    Because Docker containers rely on <strong>Linux kernel</strong> namespaces, cgroups, and
-    OverlayFS, Linux containers cannot execute natively on a macOS XNU kernel or Windows NT
-    kernel without a Linux kernel present.
+    When you turn on a Virtual Machine, it boots an entire operating system from scratch—checking
+    virtual disks, loading drivers, and starting system services. That takes 15 to 60 seconds.
   </p>
-  <ul>
-    <li>
-      <strong>On Linux:</strong> Containers run natively as isolated processes directly on your
-      host Linux kernel—zero hypervisor overhead.
-    </li>
-    <li>
-      <strong>On Windows (WSL 2) &amp; macOS (Docker Desktop / OrbStack):</strong> A lightweight,
-      headless Linux VM runs transparently in the background, and all Linux containers execute
-      inside that shared Linux kernel.
-    </li>
-  </ul>
+  <p>
+    When you start a <GlossaryTerm term="container" />, the host computer is already booted. Docker
+    simply puts a lock around one isolated process and launches your app immediately—often in
+    under half a second.
+  </p>
 </ConceptExplanation>
 
 <div id="comparison-table" className="scroll-mt-20">
   <ComparisonTable
     caption="Virtual Machines vs Docker Containers"
-    headers={['Attribute', 'Virtual Machine', 'Docker Container']}
+    headers={['Question', 'Virtual Machine', 'Docker Container']}
     highlightColumn={2}
     rows={[
-      ['Isolation boundary', 'Hypervisor + virtualized hardware', 'Linux namespaces + cgroups + seccomp'],
-      ['Kernel model', 'Dedicated Guest OS kernel per VM', 'Shares single host Linux kernel'],
-      ['Startup latency', '15 – 60 seconds (OS boot)', '50 – 500 milliseconds (process fork)'],
-      ['Image / disk size', 'Gigabytes (full OS disk image)', 'Tens of megabytes (layered rootfs)'],
-      ['Mixed OS kernels on 1 host', 'Yes (Windows + Linux guests)', 'No (all Linux containers share Linux kernel)'],
-      ['Density per host', 'Tens of VMs', 'Hundreds to thousands of containers'],
+      ['Does it boot its own OS?', 'Yes (full Guest OS per VM)', 'No (shares host Linux kernel)'],
+      ['How fast does it start?', '15 – 60 seconds', 'Under 1 second (milliseconds)'],
+      ['How big is the package?', 'Gigabytes', 'Tens of megabytes'],
+      ['Can 1 host run Windows + Linux together?', 'Yes', 'No (Linux containers share Linux)'],
+      ['How many fit on one server?', 'Tens of VMs', 'Hundreds of containers'],
     ]}
   />
 </div>
 
-<WarningCallout title="Security Boundary Distinction">
-  Because containers share one kernel, a kernel vulnerability inside a misconfigured privileged
-  container has a wider blast radius than a VM boundary. In Chapter 08, we harden containers using
-  non-root users, dropped Linux capabilities, seccomp profiles, and read-only root filesystems.
-</WarningCallout>
-
-<KeyTakeaways
-  items={[
-    'VMs virtualize hardware and run separate Guest OS kernels; containers share the host Linux kernel.',
-    'Sharing the kernel gives containers millisecond startup, minimal RAM waste, and high workload density.',
-    'On macOS and Windows, Docker Desktop automatically runs a lightweight Linux VM to host Linux containers.',
-  ]}
-/>
+<GoDeeper
+  id="under-the-hood"
+  title="Under the Hood: How Mac & Windows Run Linux Containers"
+  summary="Linux native containers vs Docker Desktop’s hidden Linux VM"
+>
+  <p>
+    Because Docker containers use Linux kernel features (<GlossaryTerm term="namespace">namespaces</GlossaryTerm>{' '}
+    and <GlossaryTerm term="cgroup">cgroups</GlossaryTerm>), Linux servers run containers directly
+    with zero VM overhead.
+  </p>
+  <p>
+    On <strong>macOS and Windows</strong>, Docker Desktop silently runs one tiny, fast Linux VM
+    in the background (via Apple Virtualization.framework or Windows WSL 2). All of your containers
+    then share that single Linux kernel seamlessly.
+  </p>
+  <p>
+    Because containers share one kernel, production deployments also pair non-root users and
+    syscall filters (covered in Chapter 08) to keep boundaries tight.
+  </p>
+</GoDeeper>
 
 <KnowledgeCheck
   questions={[
     {
-      question: 'Why do Docker containers start in milliseconds compared to Virtual Machines?',
+      question: 'What is the main reason a Docker container starts much faster than a Virtual Machine?',
       options: [
-        'Because containers skip booting a hardware BIOS and Guest OS kernel—they simply fork an isolated process on the existing kernel.',
-        'Because containers compress CPU instructions.',
-        'Because containers disable memory allocation.',
-      ],
-      correctIndex: 0,
-      explanation:
-        'The host Linux kernel is already running; container startup only creates namespaces, cgroups, and mounts the rootfs.',
-    },
-    {
-      question: 'How do Linux containers run when you use Docker Desktop on macOS or Windows?',
-      options: [
-        'macOS and Windows translate Linux syscalls natively with no VM.',
-        'Docker Desktop runs a lightweight Linux VM (or WSL 2 kernel) in the background to provide the Linux kernel.',
-        'Docker Desktop converts containers into browser WebAssembly modules.',
+        'Containers skip loading your application code.',
+        'A container shares the already-running host kernel instead of booting virtual hardware and a Guest OS.',
+        'Containers execute inside the web browser engine.',
+        'Containers disable process isolation until startup completes.',
       ],
       correctIndex: 1,
       explanation:
-        'Linux containers require a Linux kernel, which Docker Desktop provisions transparently via Virtualization.framework on macOS or WSL 2 on Windows.',
+        'Containers avoid booting hardware and a separate Guest OS—they start as isolated processes on the already-running kernel.',
+    },
+    {
+      type: 'multi-select',
+      question: 'Which comparisons between Virtual Machines and Docker containers are accurate? (Select all that apply)',
+      options: [
+        'One server can typically run hundreds of containers versus tens of Virtual Machines.',
+        'A single Linux host kernel natively runs both Windows and Linux containers without any VM.',
+        'VM disk images are typically measured in gigabytes, while container images are often tens of megabytes.',
+        'Linux containers rely on kernel namespaces and cgroups rather than separate Guest OS kernels.',
+      ],
+      correctIndices: [0, 2, 3],
+      explanation:
+        'Linux containers share a Linux kernel (they cannot natively run Windows kernels on a Linux host without virtualization), start in milliseconds, and pack much denser than VMs.',
+    },
+    {
+      question: 'When you run Linux containers on a Windows or macOS laptop, where does the Linux kernel come from?',
+      options: [
+        'Windows and macOS include a built-in Linux kernel natively.',
+        'Docker sends every command to a remote cloud server to execute.',
+        'Docker Desktop runs one lightweight Linux VM transparently in the background.',
+        'Each individual container downloads and boots its own 4 GB Linux VM.',
+      ],
+      correctIndex: 2,
+      explanation:
+        'Docker Desktop manages a hidden lightweight Linux VM (WSL 2 on Windows, Virtualization.framework on macOS) so all your containers share that single Linux kernel.',
+    },
+    {
+      question: 'In the houses-versus-apartments analogy, what does the apartment building’s shared plumbing and foundation represent?',
+      options: [
+        'The Dockerfile recipe.',
+        'The Docker Hub registry.',
+        'The application’s package.json file.',
+        'The shared host operating system kernel.',
+      ],
+      correctIndex: 3,
+      explanation:
+        'Each apartment (container) has locked walls and its own kitchen (files and libraries) while sharing the building’s foundation (the host kernel).',
     },
   ]}
 />

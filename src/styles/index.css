@@ -3,11 +3,13 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
+  --font-display: "Plus Jakarta Sans", "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-prose: var(--prose);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
   --color-popover: var(--popover);
@@ -32,11 +34,20 @@
   --color-surface-elevated: var(--surface-elevated);
   --color-code-bg: var(--code-bg);
   --color-code-border: var(--code-border);
+  --color-info: var(--info);
+  --color-info-subtle: var(--info-subtle);
+  --color-success: var(--success);
+  --color-success-subtle: var(--success-subtle);
+  --color-warning: var(--warning);
+  --color-warning-subtle: var(--warning-subtle);
+  --color-danger: var(--danger);
+  --color-danger-subtle: var(--danger-subtle);
 }
 
 :root {
   --background: #ffffff;
   --foreground: #0f172a;
+  --prose: #1e293b;
   --surface: #f8fafc;
   --surface-elevated: #ffffff;
   --card: #ffffff;
@@ -54,24 +65,55 @@
   --destructive: #dc2626;
   --destructive-foreground: #ffffff;
   --border: #e2e8f0;
-  --input: #e2e8f0;
+  --input: #cbd5e1;
   --ring: #0284c7;
-  --brand: #0284c7;
+  --brand: #0369a1;
   --brand-foreground: #ffffff;
   --brand-subtle: #e0f2fe;
   --code-bg: #f8fafc;
   --code-border: #e2e8f0;
+
+  --info: #0369a1;
+  --info-subtle: #e0f2fe;
+  --success: #047857;
+  --success-subtle: #d1fae5;
+  --warning: #b45309;
+  --warning-subtle: #fef3c7;
+  --danger: #b91c1c;
+  --danger-subtle: #fee2e2;
+  --chapter-btn-fg: #ffffff;
+
+  /* Chapter accent tokens (WCAG AA on light surface) */
+  --ch-01: #0369a1;
+  --ch-01-subtle: #e0f2fe;
+  --ch-02: #4338ca;
+  --ch-02-subtle: #e0e7ff;
+  --ch-03: #6d28d9;
+  --ch-03-subtle: #ede9fe;
+  --ch-04: #0f766e;
+  --ch-04-subtle: #ccfbf1;
+  --ch-05: #047857;
+  --ch-05-subtle: #d1fae5;
+  --ch-06: #b45309;
+  --ch-06-subtle: #fef3c7;
+  --ch-07: #c2410c;
+  --ch-07-subtle: #ffedd5;
+  --ch-08: #be123c;
+  --ch-08-subtle: #ffe4e6;
+  --ch-09: #0e7490;
+  --ch-09-subtle: #cffafe;
 }
 
 .dark {
   --background: #090b0f;
-  --foreground: #f1f5f9;
+  --foreground: #f8fafc;
+  --prose: #e2e8f0;
   --surface: #0f131a;
   --surface-elevated: #141923;
   --card: #0f131a;
-  --card-foreground: #f1f5f9;
+  --card-foreground: #f8fafc;
   --popover: #11161f;
-  --popover-foreground: #f1f5f9;
+  --popover-foreground: #f8fafc;
   --primary: #f8fafc;
   --primary-foreground: #090b0f;
   --secondary: #161c26;
@@ -83,13 +125,43 @@
   --destructive: #ef4444;
   --destructive-foreground: #ffffff;
   --border: #1e2736;
-  --input: #1e2736;
+  --input: #273244;
   --ring: #38bdf8;
-  --brand: #0ea5e9;
+  --brand: #38bdf8;
   --brand-foreground: #041019;
   --brand-subtle: #0c2438;
   --code-bg: #0c1017;
   --code-border: #1e2736;
+
+  --info: #38bdf8;
+  --info-subtle: #0c2438;
+  --success: #34d399;
+  --success-subtle: #062c22;
+  --warning: #fbbf24;
+  --warning-subtle: #2e1f05;
+  --danger: #f87171;
+  --danger-subtle: #2f1014;
+  --chapter-btn-fg: #090b0f;
+
+  /* Chapter accent tokens (WCAG AA on dark surface) */
+  --ch-01: #38bdf8;
+  --ch-01-subtle: #0c2438;
+  --ch-02: #818cf8;
+  --ch-02-subtle: #1b1d3e;
+  --ch-03: #a78bfa;
+  --ch-03-subtle: #24193d;
+  --ch-04: #2dd4bf;
+  --ch-04-subtle: #092b28;
+  --ch-05: #34d399;
+  --ch-05-subtle: #07291f;
+  --ch-06: #fbbf24;
+  --ch-06-subtle: #2e1f05;
+  --ch-07: #fb923c;
+  --ch-07-subtle: #311908;
+  --ch-08: #fb7185;
+  --ch-08-subtle: #33101a;
+  --ch-09: #22d3ee;
+  --ch-09-subtle: #082b33;
 }
 
 @layer base {
@@ -100,18 +172,42 @@
   html {
     scroll-behavior: smooth;
     font-family: var(--font-sans);
+    font-size: 16px;
   }
 
   body {
     background-color: var(--background);
     color: var(--foreground);
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    line-height: 1.65;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
   }
 
   code,
   pre,
   kbd {
     font-family: var(--font-mono);
+  }
+}
+
+/* Readable long-form lesson prose */
+.lesson-prose {
+  font-size: 1rem;
+  line-height: 1.75;
+  color: var(--prose);
+}
+
+.lesson-prose :not(pre) > code {
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 640px) {
+  .lesson-prose {
+    font-size: 1.0625rem;
+    line-height: 1.75;
   }
 }
 

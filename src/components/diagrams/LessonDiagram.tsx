@@ -4,6 +4,11 @@ import { FlowDiagramCanvas } from './engine/FlowDiagramCanvas';
 import { getDiagramById } from '@/diagrams/registry';
 import { ContainerVsVmDiagram } from '@/diagrams/chapter-01/ContainerVsVmDiagram';
 import { ImageLayersDiagram } from '@/diagrams/chapter-03/ImageLayersDiagram';
+import { PortMappingDiagram } from '@/diagrams/custom/PortMappingDiagram';
+import { BridgeDnsDiagram } from '@/diagrams/custom/BridgeDnsDiagram';
+import { StorageMountsDiagram } from '@/diagrams/custom/StorageMountsDiagram';
+import { ComposeStartupDiagram } from '@/diagrams/custom/ComposeStartupDiagram';
+import { MultiStageBuildDiagram } from '@/diagrams/custom/MultiStageBuildDiagram';
 
 interface LessonDiagramProps {
   diagramId: string;
@@ -29,19 +34,19 @@ export function LessonDiagram({
   }
 
   return (
-    <div className="my-6 space-y-3">
+    <div className="my-7 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-sm font-semibold text-foreground">{diagram.title}</h3>
+          <h3 className="font-display text-base font-bold text-foreground">{diagram.title}</h3>
           <p className="text-xs text-muted-foreground">{diagram.summary}</p>
         </div>
         {showLabLink && (
           <Link
             to={`/architecture?diagram=${diagram.id}`}
-            className="inline-flex items-center gap-1 text-xs font-medium text-brand hover:underline"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline"
           >
             Open in Architecture Lab
-            <ArrowRight className="h-3 w-3" />
+            <ArrowRight className="h-3.5 w-3.5" />
           </Link>
         )}
       </div>
@@ -52,6 +57,16 @@ export function LessonDiagram({
         <ContainerVsVmDiagram />
       ) : diagram.id === 'docker-image-layers' ? (
         <ImageLayersDiagram />
+      ) : diagram.id === 'port-mapping' ? (
+        <PortMappingDiagram />
+      ) : diagram.id === 'bridge-dns' ? (
+        <BridgeDnsDiagram />
+      ) : diagram.id === 'storage-mounts' ? (
+        <StorageMountsDiagram />
+      ) : diagram.id === 'compose-startup' ? (
+        <ComposeStartupDiagram />
+      ) : diagram.id === 'multi-stage-build' ? (
+        <MultiStageBuildDiagram />
       ) : null}
     </div>
   );

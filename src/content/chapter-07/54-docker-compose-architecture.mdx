@@ -1,39 +1,40 @@
 export const sections = [
-  { id: 'learning-objectives', label: 'Learning Objectives' },
-  { id: 'compose-v2-architecture', label: 'How Compose V2 Talks to Docker Engine' },
-  { id: 'compose-architecture-diagram', label: 'Interactive Compose Architecture' },
-  { id: 'project-namespace', label: 'Project Namespacing & Resource Labels' },
-  { id: 'reconciliation-loop', label: 'Config Hashing & Resource Reconciliation' },
-  { id: 'compose-vs-orchestrators', label: 'Compose vs Swarm & Kubernetes' },
-  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'analogy', label: 'Analogy: The Orchestra Conductor' },
+  { id: 'compose-v2-architecture', label: 'No Separate Daemon—Just a Smart CLI' },
+  { id: 'compose-architecture-diagram', label: 'Compose Architecture Diagram' },
+  { id: 'compose-blocks', label: 'Four Parts Inside Compose V2' },
+  { id: 'project-namespace', label: 'How Compose Tracks Ownership' },
+  { id: 'try-it', label: 'See Real Compose Labels' },
+  { id: 'under-the-hood', label: 'Under the Hood (Go Deeper)' },
+  { id: 'recap', label: 'Quick Recap' },
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
-<LearningObjectives
-  objectives={[
-    'Explain how the Compose V2 CLI plugin translates compose.yaml into standard Docker Engine REST API calls.',
-    'Understand how Compose uses project names and container labels to track and reconcile stack resources.',
-    'Distinguish Compose (single-host declarative provisioning) from distributed cluster orchestrators like Kubernetes.',
-  ]}
-/>
+<AnalogyCard
+  id="analogy"
+  title="An Orchestra Conductor, Not an Instrument Player"
+  metaphor="Client-Side Coordinator"
+>
+  <p>
+    Beginners often assume Docker Compose is a second background engine running alongside{' '}
+    <GlossaryTerm term="daemon">dockerd</GlossaryTerm>. Not true!
+  </p>
+  <p>
+    Compose V2 works like a <strong>conductor reading sheet music</strong> (<code>compose.yaml</code>):
+    it checks every instrument, figures out what needs updating, and sends normal HTTP instructions
+    straight to your existing Docker Engine over the socket.
+  </p>
+</AnalogyCard>
 
 <ConceptExplanation
   id="compose-v2-architecture"
-  title="How Compose V2 Talks to Docker Engine"
-  kind="implementation"
+  title="Every Compose Resource Is an Ordinary Docker Resource"
 >
   <p>
-    A common misconception is that Docker Compose is a separate background daemon or container
-    runtime. In reality, <strong>Docker Compose V2 is purely a client-side Go CLI plugin</strong>{' '}
-    (<code>docker-compose</code> plugin binary invoked via <code>docker compose</code>) that parses
-    your YAML files, resolves variables, builds a dependency graph, and sends standard HTTP API
-    requests over <code>/var/run/docker.sock</code> (or remote Docker context) to{' '}
-    <code>dockerd</code>.
-  </p>
-  <p>
-    Every network, volume, image, and container created by Compose is an ordinary Docker Engine
-    object—you can inspect any of them directly with <code>docker inspect</code>,{' '}
-    <code>docker network ls</code>, or <code>docker ps</code>.
+    Because Compose V2 is a client-side Go plugin inside the <GlossaryTerm term="cli" />, every
+    container, network, and volume it launches is completely standard. You can inspect any Compose
+    container anytime with plain <code>docker ps</code>, <code>docker logs</code>, or{' '}
+    <code>docker inspect</code>!
   </p>
 </ConceptExplanation>
 
@@ -41,115 +42,135 @@ export const sections = [
   <LessonDiagram diagramId="docker-compose" />
 </div>
 
-<ComponentDetails
-  title="Core Building Blocks of Compose V2"
-  items={[
-    {
-      name: 'Compose Spec Loader & Interpolator',
-      mechanism: 'compose.yaml + .env + overrides',
-      role: 'Merges Compose files, interpolates environment variables, and validates the canonical service/network/volume model.',
-    },
-    {
-      name: 'Project Namespace (-p / directory name)',
-      mechanism: 'com.docker.compose.project label',
-      role: 'Scopes all resource names (e.g. shop_default, shop-api-1) so multiple projects or branches can coexist on one Docker host without collisions.',
-    },
-    {
-      name: 'Dependency Graph Planner',
-      mechanism: 'DAG topological sort',
-      role: 'Orders network/volume provisioning and respects depends_on conditions before launching downstream application tiers.',
-    },
-    {
-      name: 'Docker Engine API Client',
-      mechanism: 'REST over Docker Socket / Context',
-      role: 'Issues idempotent create/start/stop/remove API calls to dockerd (and invokes BuildKit when build: is defined).',
-    },
-  ]}
-/>
-
-<ConceptExplanation
-  id="project-namespace"
-  title="Project Namespacing & Resource Labels"
-  kind="implementation"
->
-  <p>
-    How does Compose know which containers belong to your stack when you run{' '}
-    <code>docker compose ps</code> or <code>docker compose down</code>? It attaches metadata{' '}
-    <strong>labels</strong> to every container, network, and volume it creates—most importantly{' '}
-    <code>com.docker.compose.project</code>, <code>com.docker.compose.service</code>, and{' '}
-    <code>com.docker.compose.config-hash</code>.
-  </p>
-  <p>
-    By default, the project name is the lowercased parent directory name (for example, running
-    inside <code>~/code/mern-shop</code> yields project <code>mern-shop</code>), or you can set{' '}
-    <code>name: mern-shop</code> at the top of <code>compose.yaml</code> or pass{' '}
-    <code>docker compose -p staging up</code>.
-  </p>
-</ConceptExplanation>
-
-<TerminalBlock
-  title="Inspecting Compose Tracking Labels on a Running Container"
-  command="docker inspect --format '{{json .Config.Labels}}' myapp-api-1"
-  output={`{"com.docker.compose.config-hash":"8f4a21c9e7...","com.docker.compose.container-number":"1","com.docker.compose.depends_on":"db:service_healthy:false","com.docker.compose.project":"myapp","com.docker.compose.service":"api","com.docker.compose.version":"2.29.1"}`}
-/>
-
-<div id="reconciliation-loop" className="scroll-mt-20">
-  <InfoCallout title="Client-Side Reconciliation vs Continuous Control Loop">
-    Notice the <code>com.docker.compose.config-hash</code> label above. When you run{' '}
-    <code>docker compose up</code>, Compose hashes each service&apos;s resolved definition and
-    compares it against the label on existing containers. If the hash differs, Compose creates the
-    replacement container and swaps it in. Unlike Kubernetes, however, Compose does{' '}
-    <strong>not</strong> run a background reconciliation loop after the command exits—it relies on
-    container <code>restart:</code> policies inside <code>dockerd</code> for crash recovery.
-  </InfoCallout>
-</div>
-
-<div id="compose-vs-orchestrators" className="scroll-mt-20">
-  <ComparisonTable
-    caption="Docker Compose vs Multi-Node Orchestrators"
-    headers={['Capability', 'Docker Compose', 'Kubernetes / Docker Swarm']}
-    rows={[
-      ['Execution scope', 'Single Docker Engine host', 'Multi-node cluster across machines'],
-      ['Reconciliation model', 'On-demand when CLI runs + restart policies', 'Continuous cluster control plane'],
-      ['Primary strength', 'Local dev, CI test stacks, single-VM prod', 'High-availability scheduling, autoscaling'],
-      ['Learning & ops overhead', 'Minimal (1 YAML file, 1 CLI)', 'High (control plane, ingress, CNI, RBAC)'],
+<div id="compose-blocks" className="scroll-mt-20">
+  <ComponentDetails
+    title="How Compose V2 Works Under the Hood"
+    items={[
+      {
+        name: 'YAML & Env Loader',
+        mechanism: 'compose.yaml + .env + overrides',
+        role: 'Reads YAML files, substitutes variables, and validates service schemas before sending API requests.',
+      },
+      {
+        name: 'Project Prefix (-p / folder name)',
+        mechanism: 'com.docker.compose.project label',
+        role: 'Keeps stacks isolated on the same machine (e.g. shop_default vs blog_default) so names never clash.',
+      },
+      {
+        name: 'Dependency Planner',
+        mechanism: 'Topological graph',
+        role: 'Creates networks and volumes first and respects depends_on startup conditions.',
+      },
+      {
+        name: 'Docker API Client',
+        mechanism: 'REST over Docker socket / SSH context',
+        role: 'Talks to dockerd (and BuildKit when build: is configured) just like the regular docker CLI.',
+      },
     ]}
-    highlightColumn={1}
   />
 </div>
 
-<KeyTakeaways
+<ConceptExplanation
+  id="project-namespace"
+  title="Project Namespaces & Tracking Labels"
+>
+  <p>
+    How does <code>docker compose down</code> know which containers belong to <em>your</em> project
+    and shouldn&apos;t touch another folder&apos;s containers? Compose stamps metadata labels (like{' '}
+    <code>com.docker.compose.project</code> and <code>com.docker.compose.config-hash</code>) onto
+    every resource it creates, using your lowercased directory name (or <code>-p staging</code>).
+  </p>
+</ConceptExplanation>
+
+<TryItBlock
+  id="try-it"
+  title="Inspect Compose Metadata Labels on a Container"
+  goal="See the project, service, and config-hash labels Compose attaches automatically."
+  command="docker inspect --format '{{json .Config.Labels}}' myapp-api-1"
+  output={`{"com.docker.compose.config-hash":"8f4a21c9e7...","com.docker.compose.project":"myapp","com.docker.compose.service":"api","com.docker.compose.version":"2.29.1"}`}
+/>
+
+<GoDeeper
+  id="under-the-hood"
+  title="Under the Hood: Config-Hash Reconciliation vs Kubernetes"
+  summary="How Compose detects YAML diffs on CLI runs versus multi-node cluster control planes"
+>
+  <p>
+    Each time you run <code>docker compose up</code>, Compose hashes the resolved config for each
+    service and compares it against <code>com.docker.compose.config-hash</code> on existing
+    containers—recreating only what changed. Unlike Kubernetes, Compose stops watching once the CLI
+    command finishes; crash restarts on a single host are handled locally by <code>dockerd</code>{' '}
+    using each service&apos;s <code>restart:</code> policy.
+  </p>
+  <ComparisonTable
+    caption="Docker Compose vs Cluster Orchestrators"
+    headers={['Dimension', 'Docker Compose', 'Kubernetes / Docker Swarm']}
+    highlightColumn={1}
+    rows={[
+      ['Scope', 'Single Docker host', 'Multi-server cluster'],
+      ['Watch loop', 'Runs on CLI command + restart policies', 'Continuous background control plane'],
+      ['Best Fit', 'Local dev, CI stacks, single-VM apps', 'Multi-node HA scaling & automated node failover'],
+    ]}
+  />
+</GoDeeper>
+
+<RecapCard
   items={[
-    'Docker Compose V2 is a client-side CLI plugin that issues standard Docker Engine API calls—there is no separate Compose daemon.',
-    'Compose isolates stacks on the same host using project namespaces and com.docker.compose.* resource labels.',
-    'Config-hash labels let Compose detect changes and recreate only modified services.',
-    'Compose manages single-host stacks; multi-node high availability requires an orchestrator such as Kubernetes.',
+    'Docker Compose V2 is a client-side CLI plugin—there is no separate Compose server daemon.',
+    'Compose isolates stacks using project names (from folder name or -p) and attaches com.docker.compose.* labels.',
+    'Config-hash labels enable smart diff updates; multi-node HA clusters require Kubernetes or Swarm.',
   ]}
 />
 
 <KnowledgeCheck
   questions={[
     {
-      question: 'Does Docker Compose run its own container runtime daemon separate from `dockerd`?',
+      question: 'Does Docker Compose run its own container daemon separately from `dockerd`?',
       options: [
-        'No—Compose V2 is a client-side CLI plugin that converts `compose.yaml` into standard Docker Engine API calls over the Docker socket.',
-        'Yes—Compose runs an independent hypervisor daemon on port 2376.',
-        'Yes—Compose bypasses `dockerd` and talks directly to `runc` without Docker Engine.',
+        'No—Compose V2 is a client-side CLI plugin that turns `compose.yaml` into normal Docker Engine API calls over the Docker socket.',
+        'Yes—it runs a separate hypervisor on port 2376.',
+        'Yes—Compose bypasses Docker Engine completely.',
+        'Yes—it launches a dedicated Kubernetes control plane inside `/var/run/compose.sock`.',
       ],
       correctIndex: 0,
       explanation:
-        'Compose orchestrates standard Docker Engine containers, networks, and volumes through the Docker API and tracks ownership via resource labels.',
+        'Compose uses the standard Docker REST API so every resource it creates is an ordinary Docker Engine object.',
     },
     {
-      question: 'How does Compose identify which containers belong to a project and whether a service configuration has changed?',
+      question: 'How can you run two independent copies of the same Compose directory simultaneously on one laptop without name collisions?',
       options: [
-        'By inspecting `com.docker.compose.project`, `service`, and `config-hash` labels attached to containers.',
-        'By scanning `/var/log/compose.db` inside every container.',
-        'By matching container IP addresses sequentially.',
+        'Rename every container inside a duplicate OS.',
+        'Run `docker compose` without networks.',
+        'Pass distinct project names with `-p dev-a` and `-p dev-b`.',
+        'Disable `com.docker.compose.project` labels in `compose.yaml`.',
       ],
-      correctIndex: 0,
+      correctIndex: 2,
       explanation:
-        'Compose writes deterministic metadata labels—including a SHA hash of the resolved service definition—onto every container it creates.',
+        'Changing `-p` (`--project-name`) scopes all created networks, volumes, and container names cleanly per project.',
+    },
+    {
+      type: 'multi-select',
+      question: 'Which statements accurately describe how Docker Compose V2 manages resources on a host? Select all that apply.',
+      options: [
+        'Compose attaches `com.docker.compose.project`, `service`, and `config-hash` labels to track ownership and YAML diffs',
+        'Every container, network, and volume it creates can be inspected with plain `docker ps`, `docker logs`, and `docker inspect`',
+        'Once the CLI finishes, single-host crash restarts are handled locally by `dockerd` via each service `restart:` policy',
+        'Compose continuously reconciles multi-node cluster failovers across multiple servers in the background',
+      ],
+      correctIndices: [0, 1, 2],
+      explanation:
+        'Compose V2 is a single-host client-side coordinator; multi-node background reconciliation requires an orchestrator like Kubernetes or Docker Swarm.',
+    },
+    {
+      type: 'fill-command',
+      question: 'Complete the Docker CLI command to inspect the Compose metadata labels attached to container `myapp-api-1`:',
+      template: "docker ____ --format '{{json .Config.Labels}}' myapp-api-1",
+      answer: 'inspect',
+      acceptableAnswers: ['inspect'],
+      placeholder: 'subcommand',
+      hint: 'Use the standard Docker CLI command that returns JSON metadata for a resource.',
+      explanation:
+        '`docker inspect` exposes the `com.docker.compose.*` labels that Compose stamps onto every container it manages.',
     },
   ]}
 />

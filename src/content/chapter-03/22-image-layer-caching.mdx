@@ -1,186 +1,187 @@
 export const sections = [
-  { id: 'learning-objectives', label: 'Learning Objectives' },
-  { id: 'cache-key-rules', label: 'How Layer Cache Keys Work' },
-  { id: 'cache-invalidation-diagram', label: 'Cache Hit vs Cascade Invalidation' },
-  { id: 'dependency-precopy', label: 'The Dependency Manifest Pre-Copy Pattern' },
-  { id: 'before-after-code', label: 'Refactoring a Slow Dockerfile' },
-  { id: 'advanced-cache', label: 'External Cache & Busting Pitfalls' },
-  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'the-problem', label: 'Why One Line Edit Rebuilt Everything' },
+  { id: 'analogy', label: 'Analogy: Dominoes in a Row' },
+  { id: 'cache-invalidation-diagram', label: 'Cache Hit vs Cascade Rebuild' },
+  { id: 'before-after-code', label: 'Put Stable Steps First' },
+  { id: 'optimized-example', label: 'Cache-Optimized Python Dockerfile' },
+  { id: 'stale-apt-warning', label: 'The Stale apt-get update Trap' },
+  { id: 'under-the-hood', label: 'Under the Hood (Go Deeper)' },
+  { id: 'recap', label: 'Quick Recap' },
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
-<LearningObjectives
-  objectives={[
-    'Explain how Docker computes cache keys for `RUN` instructions versus `COPY`/`ADD` instructions.',
-    'Recognize why one cache miss invalidates every downstream step in that build stage.',
-    'Order Dockerfile instructions from least frequently changed to most frequently changed using dependency manifest pre-copy.',
-  ]}
-/>
+<StoryHook id="the-problem" title="Story: Why Did Fixing One Typo Trigger a 5-Minute npm install?">
+  <p>
+    You fix a single spelling error in <code>src/App.tsx</code> and run{' '}
+    <code>docker build .</code>. Instead of finishing in two seconds, Docker freezes at{' '}
+    <code>npm install</code> and spends five minutes downloading every package all over again!
+  </p>
+  <p>
+    Even though <code>package.json</code> never changed, Docker ran <code>COPY . .</code>{' '}
+    <em>before</em> installing packages—so your tiny code edit broke the cache domino right above
+    your slowest step.
+  </p>
+</StoryHook>
 
-<ConceptExplanation
-  id="cache-key-rules"
-  title="Why Instruction Order Governs Build Speed"
-  kind="mental-model"
+<AnalogyCard
+  id="analogy"
+  title="Dominoes Lined Up From Top to Bottom"
+  metaphor="Cascade Effect"
 >
   <p>
-    During a rebuild, BuildKit checks whether an instruction’s result already exists in the build
-    cache. Each instruction’s cache key depends on two inputs: the <strong>parent layer’s cache key</strong>{' '}
-    and the <strong>current instruction itself</strong>.
+    Docker checks your Dockerfile line by line from the top down. As soon as any single step changes,{' '}
+    <GlossaryTerm term="cache-invalidation" /> tips over that domino—forcing Docker to rebuild
+    that step and <strong>every step written below it</strong>.
   </p>
-  <ul>
-    <li>
-      For <code>RUN</code>, <code>ENV</code>, and <code>WORKDIR</code>: Docker compares the exact{' '}
-      <strong>instruction string</strong> (plus the parent layer). It does <em>not</em> look inside
-      the shell script or resolve remote URLs unless a prior layer changed.
-    </li>
-    <li>
-      For <code>COPY</code> and <code>ADD</code>: Docker hashes the{' '}
-      <strong>contents and metadata (checksum, permissions) of every copied file</strong>. If even 1
-      byte of a copied file changes, that <code>COPY</code> is a cache miss.
-    </li>
-  </ul>
-</ConceptExplanation>
+  <p>
+    That gives us the golden rule of fast Dockerfiles: put steps that{' '}
+    <strong>rarely change at the top</strong> (base OS, lockfiles, installs) and steps that{' '}
+    <strong>change on every commit at the bottom</strong> (your app source code).
+  </p>
+</AnalogyCard>
 
 <div id="cache-invalidation-diagram" className="scroll-mt-20">
-  <InteractiveDiagram
-    title="Cascade Cache Invalidation Rule"
-    filename="layer-cache-cascade.diagram"
-    nodes={[
-      {
-        id: 'step-1',
-        label: 'FROM node:22-alpine',
-        sublabel: 'CACHE HIT',
-        role: 'Base image digest matches local store; no work needed.',
-      },
-      {
-        id: 'step-2',
-        label: 'COPY package.json package-lock.json ./',
-        sublabel: 'CACHE HIT (unchanged lockfile)',
-        role: 'File hashes match previous build, so `RUN npm ci` below can ALSO be reused from cache!',
-      },
-      {
-        id: 'step-3',
-        label: 'RUN npm ci',
-        sublabel: 'CACHE HIT (saved 45s!)',
-        role: 'Because parent layer and command string are identical, node_modules layer is reused instantaneously.',
-      },
-      {
-        id: 'step-4',
-        label: 'COPY . .',
-        sublabel: 'CACHE MISS (you edited src/app.ts)',
-        role: 'Source code checksum changed. This step runs AND invalidates every single instruction below it.',
-      },
-      {
-        id: 'step-5',
-        label: 'RUN npm run build',
-        sublabel: 'REBUILT (downstream of miss)',
-        role: 'Re-executes TypeScript compilation against the updated source while keeping npm dependencies cached.',
-      },
-    ]}
-  />
+  <InteractiveDiagram diagramId="image-layer-caching" />
 </div>
-
-<ConceptExplanation
-  id="dependency-precopy"
-  title="The Golden Rule: Least Frequently Changed First"
-  kind="production"
->
-  <p>
-    A classic beginner mistake is running <code>COPY . .</code> before installing packages. Whenever
-    you fix a typo in a README or edit one line of application code, <code>COPY . .</code> misses
-    cache and forces <code>npm ci</code>, <code>pip install</code>, or <code>go mod download</code>{' '}
-    to re-download hundreds of megabytes from scratch.
-  </p>
-  <p>
-    Splitting dependency manifests (<code>package.json</code> + <code>package-lock.json</code>,{' '}
-    <code>requirements.txt</code>, or <code>go.mod</code> + <code>go.sum</code>) into their own{' '}
-    <code>COPY</code> before installing dependencies keeps heavy package layers cached across 95%
-    of code commits.
-  </p>
-</ConceptExplanation>
 
 <div id="before-after-code" className="scroll-mt-20">
   <ComparisonTable
-    caption="Caching Impact of Instruction Ordering"
-    headers={['Step Order', 'Naive Dockerfile', 'Cache-Optimized Dockerfile']}
+    caption="Why Copying Dependency Manifests First Saves Minutes on Every Edit"
+    headers={['Build Order', 'Slow Naive Order', 'Fast Cache-Optimized Order']}
     highlightColumn={2}
     rows={[
       ['1. Base + tools', 'FROM python:3.12-slim', 'FROM python:3.12-slim'],
-      ['2. Dependencies', 'COPY . . (invalidates on any code edit!)', 'COPY requirements.txt .'],
-      ['3. Package install', 'RUN pip install -r requirements.txt (re-runs constantly)', 'RUN pip install -r requirements.txt (CACHED!)'],
-      ['4. Source code', 'Already copied in step 2', 'COPY src/ ./src/ (only this rebuilds on code edits)'],
+      ['2. Lockfiles', 'COPY . . (re-runs on ANY code edit!)', 'COPY requirements.txt .'],
+      ['3. Install packages', 'RUN pip install ... (cache busted!)', 'RUN pip install ... (CACHED!)'],
+      ['4. App source code', 'Already copied in step 2', 'COPY src/ ./src/ (rebuilds in <1s)'],
     ]}
   />
 </div>
 
-<CodeBlock
-  language="dockerfile"
-  filename="Dockerfile.cached"
-  code={`FROM python:3.12-slim
+<div id="optimized-example" className="scroll-mt-20">
+  <CodeBlock
+    language="dockerfile"
+    filename="Dockerfile.cached"
+    code={`FROM python:3.12-slim
 WORKDIR /app
 
-# 1. System OS packages (rarely change)
+# 1. OS libraries (rarely change)
 RUN apt-get update && apt-get install -y --no-install-recommends libpq5 \\
     && rm -rf /var/lib/apt/lists/*
 
-# 2. Language dependencies (change only when lockfile updates)
+# 2. Dependency manifest only (changes only when packages update)
 COPY requirements.lock ./
 RUN pip install --no-cache-dir -r requirements.lock
 
-# 3. Application code (changes on every commit)
+# 3. Source code last (changes on every code commit)
 COPY src/ ./src/
 
 CMD ["python", "-m", "src.main"]`}
-/>
+  />
+</div>
 
-<div id="advanced-cache" className="scroll-mt-20">
-  <WarningCallout title="Watch Out for Stale `apt-get update` Cache">
-    Never put <code>RUN apt-get update</code> on its own line separate from{' '}
-    <code>apt-get install</code>. Docker caches the <code>apt-get update</code> layer indefinitely
-    because the command string never changes—so weeks later when you add a new package to{' '}
-    <code>apt-get install</code>, the build tries to fetch outdated package index URLs and fails
-    with <code>404 Not Found</code>. Always combine them in one <code>RUN</code> step.
+<div id="stale-apt-warning" className="scroll-mt-20">
+  <WarningCallout title="Never Put apt-get update on Its Own Line">
+    Putting <code>RUN apt-get update</code> on a separate line from{' '}
+    <code>RUN apt-get install ...</code> causes Docker to cache the old package index forever—so
+    weeks later when you add a new package to the second line, it tries to download deleted
+    versions and fails with <code>404 Not Found</code>. Always chain them with <code>&amp;&amp;</code>{' '}
+    in a single <code>RUN</code> step.
   </WarningCallout>
 </div>
 
-<InfoCallout title="Preserving Cache in Ephemeral CI Runners">
-  Stateless CI runners (GitHub Actions, GitLab CI) start with an empty disk on every job. Use
-  BuildKit remote cache flags such as <code>--cache-from type=gha</code> /{' '}
-  <code>--cache-to type=gha,mode=max</code> or registry cache tags so CI rebuilds reuse layers
-  across pull requests.
-</InfoCallout>
+<GoDeeper
+  id="under-the-hood"
+  title="Under the Hood: How BuildKit Computes Cache Keys & Preserves Cache in CI"
+  summary="String hashing vs file content checksums, plus --cache-from for GitHub Actions"
+>
+  <p>
+    For <code>RUN</code> and <code>ENV</code>, BuildKit computes a cache key from the parent layer
+    plus the exact instruction string (it does <em>not</em> peek across the network to see if a
+    remote URL updated). For <code>COPY</code> and <code>ADD</code>, it hashes the exact byte
+    contents and file permissions of every copied file.
+  </p>
+  <p>
+    Because cloud CI runners (like GitHub Actions) start with an empty disk on every job, pass
+    BuildKit remote cache flags such as <code>--cache-from type=gha</code> and{' '}
+    <code>--cache-to type=gha,mode=max</code> so CI rebuilds stay fast too.
+  </p>
+</GoDeeper>
 
-<KeyTakeaways
+<RecapCard
   items={[
-    'Any cache miss invalidates every subsequent instruction in the same build stage.',
-    'Order instructions from least volatile (OS packages → dependency manifests → install) to most volatile (source code).',
-    'Always chain `apt-get update && apt-get install` in a single `RUN` instruction to prevent stale package index errors.',
+    'Changing any file or instruction invalidates that step’s cache and every step after it.',
+    'Copy package.json / requirements.txt and run package installation BEFORE running COPY . . for your app code.',
+    'Always chain apt-get update && apt-get install in one RUN step so package indexes never go stale.',
   ]}
 />
 
 <KnowledgeCheck
   questions={[
     {
-      question: 'Why does placing `COPY . .` before `RUN npm ci` slow down iterative development builds?',
-      options: [
-        'Changing any source file invalidates `COPY . .`, which cascades and forces `RUN npm ci` to reinstall all packages from scratch.',
-        '`COPY . .` deletes `package-lock.json`.',
-        'Docker cannot cache `RUN` commands after `WORKDIR`.',
+      type: 'order-steps',
+      question: 'Arrange these Dockerfile instructions from top to bottom so editing code in src/ reuses the cached pip install layer:',
+      steps: [
+        'COPY src/ ./src/',
+        'COPY requirements.lock ./',
+        'FROM python:3.12-slim',
+        'RUN pip install --no-cache-dir -r requirements.lock',
       ],
-      correctIndex: 0,
+      correctOrder: [2, 1, 3, 0],
       explanation:
-        'A cache miss on `COPY . .` invalidates all downstream instructions, forcing `npm ci` to re-run even when dependencies did not change.',
+        'Put rarely changing steps (base image, lockfile copy, package installation) above frequently changing application source code so edits in src/ only rebuild the final layer.',
     },
     {
-      question: 'Why should `apt-get update` and `apt-get install` always be combined into one `RUN` instruction?',
-      options: [
-        'So a cached `apt-get update` layer does not serve stale package versions or 404 URLs when you later edit the `apt-get install` line.',
-        'Because `apt-get` cannot run twice in a Dockerfile.',
-        'To disable SHA-256 verification.',
+      type: 'spot-bug',
+      question: 'Click the line that creates a stale package index cache trap, causing 404 Not Found errors weeks later when new packages are added:',
+      lines: [
+        'FROM python:3.12-slim',
+        'WORKDIR /app',
+        'RUN apt-get update',
+        'RUN apt-get install -y --no-install-recommends libpq5 curl',
+        'COPY requirements.lock ./',
+        'RUN pip install --no-cache-dir -r requirements.lock',
+        'COPY src/ ./src/',
       ],
-      correctIndex: 0,
+      buggyLineIndex: 2,
+      fixHint: 'Chain apt-get update && apt-get install ... && rm -rf /var/lib/apt/lists/* inside a single RUN instruction.',
       explanation:
-        'Combining update and install guarantees the package index is always refreshed whenever the package list changes.',
+        'Because RUN apt-get update never changes its string, Docker caches the old package index forever—so later edits to the install line try to fetch outdated package URLs.',
+    },
+    {
+      question: 'What inputs determine whether a COPY src/ ./src/ instruction gets a BuildKit cache hit?',
+      options: [
+        'Only the current system clock timestamp and host CPU count.',
+        'Whether the container is started with -d or -it.',
+        'The parent layer’s cache key combined with the byte checksums and permissions of every copied file.',
+        'The number of running containers on the local daemon.',
+      ],
+      correctIndex: 2,
+      explanation:
+        'For COPY and ADD, BuildKit hashes the parent layer cache key along with file contents and metadata permissions of every matched file.',
+    },
+    {
+      type: 'fill-command',
+      question: 'Complete the docker build flag to import a remote BuildKit layer cache stored in GitHub Actions:',
+      template: 'docker build ____ type=gha -t acme/api:latest .',
+      answer: '--cache-from',
+      placeholder: 'flag',
+      hint: 'Reads external cache metadata before building',
+      explanation:
+        'Passing --cache-from type=gha lets ephemeral CI runners reuse cached layers across builds instead of rebuilding from scratch on an empty disk.',
+    },
+    {
+      type: 'multi-select',
+      question: 'Which changes will invalidate the BuildKit cache for step 5 in a 6-step Dockerfile?',
+      options: [
+        'Modifying a dependency version inside a file copied at step 3',
+        'Editing a # comment line at the top of the Dockerfile',
+        'Changing a command flag in step 5 itself',
+        'Updating the base image tag/digest in step 1 (FROM)',
+      ],
+      correctIndices: [0, 2, 3],
+      explanation:
+        'Any change to a prior layer’s files/instructions or to step 5 itself cascades downward and invalidates step 5, whereas # comments do not affect cache keys.',
     },
   ]}
 />

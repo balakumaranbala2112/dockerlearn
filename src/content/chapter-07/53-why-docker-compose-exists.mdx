@@ -1,77 +1,70 @@
 export const sections = [
-  { id: 'learning-objectives', label: 'Learning Objectives' },
-  { id: 'imperative-script-pain', label: 'The Pain of Multi-Container CLI Scripts' },
-  { id: 'declarative-yaml', label: 'Moving to Declarative compose.yaml' },
-  { id: 'imperative-vs-declarative', label: 'Imperative Shell vs Declarative Compose' },
-  { id: 'single-command-lifecycle', label: 'Single-Command Stack Lifecycle' },
-  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'the-problem', label: 'The Three-Page Bash Script Problem' },
+  { id: 'what-compose-does', label: 'One Declarative Recipe (compose.yaml)' },
+  { id: 'visual-architecture', label: 'Visual Architecture' },
+  { id: 'before-after-code', label: 'Imperative Script vs compose.yaml' },
+  { id: 'imperative-vs-declarative', label: 'Why Compose Wins' },
+  { id: 'try-it', label: 'Launch the Full Stack' },
+  { id: 'under-the-hood', label: 'Under the Hood (Go Deeper)' },
+  { id: 'recap', label: 'Quick Recap' },
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
-<LearningObjectives
-  objectives={[
-    'Identify why imperative multi-flag docker run shell scripts break down as applications grow beyond one container.',
-    'Explain how declarative compose.yaml specifications describe desired stack state in version control.',
-    'Contrast single-container CLI workflows with single-command Docker Compose lifecycle management.',
-  ]}
-/>
-
-<ConceptExplanation
-  id="imperative-script-pain"
-  title="The Pain of Multi-Container CLI Scripts"
-  kind="mental-model"
->
+<StoryHook id="the-problem" title="Story: Juggling Four Containers by Hand Quickly Breaks">
   <p>
-    Running a single container with <code>docker run</code> is quick. Running a realistic
-    application—a React frontend, Node.js API, Redis cache, and PostgreSQL database—using manual{' '}
-    <code>docker run</code> commands quickly turns into brittle operational chaos.
+    Running a single Nginx container with <code>docker run</code> feels great. Now try running a
+    modern web app—frontend, API, Redis cache, and Postgres—by hand: you must remember the exact
+    network name, volume flags, environment secrets, and startup order every single time!
   </p>
   <p>
-    You have to remember to create the bridge network first, create named volumes in the right
-    order, pass a dozen <code>-e</code>, <code>-p</code>, and <code>--mount</code> flags without
-    typos, and tear down every container in reverse order when you want to restart cleanly.
+    Worse, running your bash script twice fails with <em>name already in use</em>. There has to be
+    a cleaner way—and that is <GlossaryTerm term="compose" />.
+  </p>
+</StoryHook>
+
+<ConceptExplanation
+  id="what-compose-does"
+  title="Describe What You Want, Not Every Manual Step"
+>
+  <p>
+    Instead of imperatively typing fragile <code>docker run</code> commands, you write one readable
+    YAML blueprint named <code>compose.yaml</code> declaring your services, networks, and volumes.
+  </p>
+  <p>
+    Type <code>docker compose up -d</code> and Compose wires everything together cleanly. Even better,
+    Compose is <GlossaryTerm term="idempotent" />: edit one line for your API and run{' '}
+    <code>up -d</code> again, and Compose replaces <em>only</em> that API container while leaving
+    your database untouched!
   </p>
 </ConceptExplanation>
 
-<CodeBlock
-  language="bash"
-  filename="brittle-start.sh"
-  code={`#!/usr/bin/env bash
-# Imperative script: fails on re-run if network or containers already exist!
+<div id="visual-architecture" className="scroll-mt-20">
+  <LessonDiagram diagramId="why-compose-exists" />
+</div>
+
+<div id="before-after-code" className="scroll-mt-20">
+  <CodeBlock
+    language="bash"
+    filename="brittle-start.sh (Manual Imperative Script)"
+    code={`#!/usr/bin/env bash
+# Fails on re-run if network or containers already exist!
 docker network create app-net
 docker volume create pgdata
 
 docker run -d --name db --network app-net \\
   -e POSTGRES_PASSWORD=devpass \\
-  -v pgdata:/var/lib/postgresql/data \\
-  postgres:16-alpine
+  -v pgdata:/var/lib/postgresql/data postgres:16-alpine
 
 docker run -d --name redis --network app-net redis:7-alpine
 
-docker run -d --name api --network app-net \\
-  -p 3000:3000 \\
+docker run -d --name api --network app-net -p 3000:3000 \\
   -e DATABASE_URL=postgres://postgres:devpass@db:5432/postgres \\
-  -e REDIS_URL=redis://redis:6379 \\
-  my-api:dev`}
-/>
-
-<div id="declarative-yaml" className="scroll-mt-20">
-  <ConceptExplanation
-    title="Moving to Declarative compose.yaml"
-    kind="implementation"
-  >
-    <p>
-      <strong>Docker Compose</strong> replaces fragile imperative scripts with a single
-      declarative YAML file—canonical filename <code>compose.yaml</code> (formerly{' '}
-      <code>docker-compose.yml</code>). Instead of listing step-by-step commands, you declare the
-      desired topology of services, networks, and volumes, and Compose computes the exact Docker
-      Engine API calls needed to reach that state.
-    </p>
-  </ConceptExplanation>
+  -e REDIS_URL=redis://redis:6379 my-api:dev`}
+  />
 
   <CodeBlock
     language="yaml"
-    filename="compose.yaml"
+    filename="compose.yaml (Clean Declarative Spec)"
     code={`services:
   db:
     image: postgres:16-alpine
@@ -101,76 +94,118 @@ volumes:
 
 <div id="imperative-vs-declarative" className="scroll-mt-20">
   <ComparisonTable
-    caption="Imperative Shell Scripts vs Declarative Docker Compose"
-    headers={['Operational Need', 'Manual docker run Scripts', 'Docker Compose (compose.yaml)']}
-    rows={[
-      ['Re-running after a config edit', 'Fails with "name already in use" unless scripted around', 'Idempotently recreates only changed containers'],
-      ['Networking & service DNS', 'Must manually create bridge network and attach flags', 'Auto-creates <project>_default network with DNS'],
-      ['Onboarding a new engineer', 'Read wiki + copy-paste long commands', 'Run docker compose up -d'],
-      ['Version-controlled topology', 'Fragile bash scripts scattered across docs', 'Single auditable YAML spec committed in Git'],
-      ['Clean teardown', 'Manually stop/rm each container and network', 'Single docker compose down command'],
-    ]}
+    caption="Manual CLI Scripts vs Docker Compose"
+    headers={['Task', 'Manual Bash Script', 'Docker Compose (compose.yaml)']}
     highlightColumn={2}
+    rows={[
+      ['Re-running after an edit', 'Crashes on duplicate names unless scripted carefully', 'Updates only the changed container smoothly'],
+      ['Container DNS network', 'Must create bridge and attach --network manually', 'Creates <project>_default network automatically'],
+      ['New teammate onboarding', 'Long README setup wiki', 'One command: docker compose up -d'],
+      ['Clean shutdown', 'Stop & rm every container one by one', 'One command: docker compose down'],
+    ]}
   />
 </div>
 
-<div id="single-command-lifecycle" className="scroll-mt-20">
-  <TerminalBlock
-    title="Managing an Entire Multi-Container Stack with Two Commands"
-    command="docker compose up -d && docker compose ps"
-    output={`[+] Running 5/5
+<TryItBlock
+  id="try-it"
+  title="Start and Inspect an Entire Stack in One Command"
+  goal="Watch Compose create the shared network, volume, database, cache, and API together cleanly."
+  command="docker compose up -d && docker compose ps"
+  output={`[+] Running 5/5
  ✔ Network myapp_default   Created
  ✔ Volume "myapp_pgdata"   Created
  ✔ Container myapp-db-1    Started
  ✔ Container myapp-redis-1 Started
- ✔ Container myapp-api-1   Started
-NAME            IMAGE               STATUS          PORTS
-myapp-api-1     myapp-api:latest    Up 2 seconds    0.0.0.0:3000->3000/tcp
-myapp-db-1      postgres:16-alpine  Up 2 seconds    5432/tcp
-myapp-redis-1   redis:7-alpine      Up 2 seconds    6379/tcp`}
-  />
-</div>
+ ✔ Container myapp-api-1   Started`}
+/>
 
-<InfoCallout title="Compose V2 (docker compose) vs Legacy V1 (docker-compose)">
-  Modern Docker installs ship <strong>Compose V2</strong> built directly into the Docker CLI as{' '}
-  <code>docker compose</code> (with a space). The legacy Python binary <code>docker-compose</code>{' '}
-  (with a hyphen) reached End-of-Life in 2023. Likewise, the modern Compose Specification no longer
-  requires a top-level <code>version: &quot;3.8&quot;</code> key—and prefers the clean filename{' '}
-  <code>compose.yaml</code>.
-</InfoCallout>
+<GoDeeper
+  id="under-the-hood"
+  title="Under the Hood: Compose V2 (docker compose) vs Old V1 (docker-compose)"
+  summary="Why modern projects omit version: '3.8' and drop the hyphen"
+>
+  <p>
+    Older tutorials use <code>docker-compose</code> (with a hyphen, a retired Python tool that hit
+    End-of-Life in 2023) and put <code>version: &quot;3.8&quot;</code> at the top of{' '}
+    <code>docker-compose.yml</code>. Modern Docker ships <strong>Compose V2</strong> built right
+    into the CLI (<code>docker compose</code> with a space), prefers <code>compose.yaml</code>, and
+    needs no top-level <code>version:</code> key anymore.
+  </p>
+</GoDeeper>
 
-<KeyTakeaways
+<RecapCard
   items={[
-    'Docker Compose eliminates brittle imperative docker run shell scripts for multi-container applications.',
-    'A single compose.yaml file declaratively captures services, networks, volumes, ports, and build contexts in Git.',
-    'Compose operations are idempotent: running docker compose up -d again only reconciles what changed.',
-    'Use modern Compose V2 syntax (docker compose) and omit obsolete top-level version fields.',
+    'Docker Compose replaces brittle multi-container bash scripts with one version-controlled compose.yaml blueprint.',
+    'Compose runs are idempotent—re-running docker compose up -d updates only services whose config changed.',
+    'Use modern Compose V2 syntax (docker compose) and compose.yaml without an obsolete top-level version field.',
   ]}
 />
 
 <KnowledgeCheck
   questions={[
     {
-      question: 'What happens if you run `docker compose up -d` twice after editing an environment variable for only the `api` service?',
+      question: 'What happens if you edit one environment variable on the `api` service in `compose.yaml` and run `docker compose up -d` again?',
       options: [
-        'Compose compares the desired YAML state with running containers and recreates only the `api` container while leaving `db` and `redis` untouched.',
-        'Compose fails with a "container name already exists" error.',
-        'Compose deletes all named volumes and rebuilds every service from scratch.',
+        'Compose fails with "container name already exists".',
+        'Compose wipes all named volumes and deletes Postgres data.',
+        'Compose stops every container in the stack and refuses to start without `--force-recreate`.',
+        'Compose compares config hashes and recreates only `api`, leaving `db` and `redis` running untouched.',
       ],
-      correctIndex: 0,
+      correctIndex: 3,
       explanation:
-        'Compose computes a configuration hash per service and idempotently recreates only services whose specification changed.',
+        'Compose tracks a config hash per service so running `up -d` repeatedly is idempotent and touches only changed services.',
     },
     {
-      question: 'Which Compose CLI command and YAML filename follow the current Docker Compose V2 specification?',
+      question: 'Which CLI command and filename match the modern Docker Compose V2 standard?',
       options: [
-        '`docker compose` with `compose.yaml` (no top-level `version` key required).',
-        '`docker-compose` with `docker-compose.v2.json`.',
-        '`docker stack` with `swarm.ini`.',
+        '`docker-compose` with `docker-compose.v2.json`',
+        '`docker compose` (with a space) and `compose.yaml` (no `version:` field needed)',
+        '`docker stack` with `stack.ini`',
+        '`docker-compose` with a mandatory `version: "3.8"` top-level key',
       ],
-      correctIndex: 0,
+      correctIndex: 1,
       explanation:
-        'Compose V2 is an integrated Go CLI plugin (`docker compose`) aligned with the Compose Specification (`compose.yaml`).',
+        'Compose V2 is integrated directly into the Docker CLI (`docker compose`) and follows the Compose Specification (`compose.yaml`) without an obsolete `version:` key.',
+    },
+    {
+      type: 'multi-select',
+      question: 'Why does `compose.yaml` replace brittle multi-container bash scripts? Select all that apply.',
+      options: [
+        'Re-running `docker compose up -d` is idempotent and updates only modified services instead of failing on existing names',
+        'Compose automatically creates the shared project bridge network for container DNS',
+        'One Git-versioned YAML file captures services, ports, volumes, and dependencies for single-command onboarding',
+        'Compose runs containers without needing Docker Engine installed on the host',
+      ],
+      correctIndices: [0, 1, 2],
+      explanation:
+        'Docker Compose still uses Docker Engine to run containers, but declaratively manages networks, volumes, dependencies, and idempotent updates from one version-controlled file.',
+    },
+    {
+      type: 'fill-command',
+      question: 'Complete the modern Compose V2 command to start the entire stack in detached mode and inspect its running services:',
+      template: 'docker ____ up -d && docker compose ps',
+      answer: 'compose',
+      acceptableAnswers: ['compose'],
+      placeholder: 'subcommand',
+      hint: 'Modern Compose V2 is built directly into the Docker CLI without a hyphen.',
+      explanation:
+        'Compose V2 runs as the `docker compose` CLI plugin (with a space, replacing the retired `docker-compose` binary).',
+    },
+    {
+      type: 'spot-bug',
+      question: 'Find the misconfigured line in this `compose.yaml` snippet that causes `DATABASE_URL` to be rejected as an unknown service attribute:',
+      lines: [
+        'services:',
+        '  db:',
+        '    image: postgres:16-alpine',
+        '  api:',
+        '    build: ./api',
+        '    DATABASE_URL: postgres://postgres:devpass@db:5432/postgres',
+      ],
+      buggyLineIndex: 5,
+      fixHint: 'Nest `DATABASE_URL` under an `environment:` block inside the `api` service.',
+      explanation:
+        'Service-level keys in `compose.yaml` must follow the Compose schema (`image`, `build`, `ports`, `environment`, `depends_on`); environment variables belong inside `environment:`.',
     },
   ]}
 />

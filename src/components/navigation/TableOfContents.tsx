@@ -4,6 +4,7 @@ import { Progress } from '@/components/ui/progress';
 import { ReadingProgress } from '@/components/documentation/ReadingProgress';
 import { useLearningStore } from '@/stores/useLearningStore';
 import { TOTAL_LESSONS } from '@/data/curriculum/chapters';
+import { getChapterTheme } from '@/lib/chapterThemes';
 
 export interface TocSection {
   id: string;
@@ -12,6 +13,7 @@ export interface TocSection {
 
 interface TableOfContentsProps {
   lessonId: string;
+  chapterNumber: string;
   sections: TocSection[];
   keyConcepts: string[];
   readingProgress: number;
@@ -19,6 +21,7 @@ interface TableOfContentsProps {
 
 export function TableOfContents({
   lessonId,
+  chapterNumber,
   sections,
   keyConcepts,
   readingProgress,
@@ -33,13 +36,14 @@ export function TableOfContents({
   const isCompleted = completedLessonIds.includes(lessonId);
   const isBookmarked = bookmarkedLessonIds.includes(lessonId);
   const overallPercent = Math.round((completedLessonIds.length / TOTAL_LESSONS) * 100);
+  const chapterTheme = getChapterTheme(chapterNumber);
 
   return (
     <div className="space-y-6 py-6 px-4 text-xs">
-      <ReadingProgress value={readingProgress} />
+      <ReadingProgress value={readingProgress} accentColor={chapterTheme.accentVar} />
 
-      <div className="space-y-2">
-        <h4 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+      <div className="space-y-2.5">
+        <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
           On This Page
         </h4>
         <ul className="space-y-1.5 border-l border-border pl-3">
@@ -47,7 +51,7 @@ export function TableOfContents({
             <li key={section.id}>
               <a
                 href={`#${section.id}`}
-                className="block py-0.5 text-muted-foreground transition-colors hover:text-foreground"
+                className="block py-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
               >
                 {section.label}
               </a>
@@ -56,13 +60,13 @@ export function TableOfContents({
         </ul>
       </div>
 
-      <div className="space-y-2">
-        <h4 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+      <div className="space-y-2.5">
+        <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
           Key Concepts
         </h4>
         <div className="flex flex-wrap gap-1.5">
           {keyConcepts.map((concept) => (
-            <Badge key={concept} variant="secondary" className="font-normal">
+            <Badge key={concept} variant="secondary" className="font-normal text-xs">
               {concept}
             </Badge>
           ))}
@@ -77,7 +81,7 @@ export function TableOfContents({
         >
           <span className="flex items-center gap-2">
             {isCompleted ? (
-              <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+              <CheckCircle2 className="h-4 w-4 text-success" />
             ) : (
               <Circle className="h-4 w-4 text-muted-foreground" />
             )}
@@ -101,13 +105,13 @@ export function TableOfContents({
         </button>
       </div>
 
-      <div className="rounded-md border border-border bg-surface p-3 space-y-1.5">
-        <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+      <div className="rounded-md border border-border bg-surface p-3.5 space-y-2">
+        <div className="flex items-center justify-between text-xs text-muted-foreground">
           <span>Course Progress</span>
-          <span className="font-mono font-medium text-foreground">{overallPercent}%</span>
+          <span className="font-mono font-semibold text-foreground">{overallPercent}%</span>
         </div>
-        <Progress value={overallPercent} className="h-1.5" />
-        <p className="text-[11px] text-muted-foreground">
+        <Progress value={overallPercent} className="h-2" />
+        <p className="text-xs text-muted-foreground">
           {completedLessonIds.length} of {TOTAL_LESSONS} lessons completed
         </p>
       </div>

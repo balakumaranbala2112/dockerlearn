@@ -1,100 +1,114 @@
 export const sections = [
-  { id: 'learning-objectives', label: 'Learning Objectives' },
-  { id: 'what-is-an-image', label: 'Anatomy of an OCI Image' },
+  { id: 'the-problem', label: 'Why Updates Download So Fast' },
+  { id: 'what-is-an-image', label: 'An Image Is a Stack of Pieces' },
   { id: 'image-structure-diagram', label: 'Interactive Image Graph' },
-  { id: 'content-addressable', label: 'Content-Addressable SHA-256 Digests' },
-  { id: 'manifest-json', label: 'Inside an Image Manifest & Config' },
-  { id: 'multi-arch-index', label: 'Multi-Architecture Image Indexes' },
-  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'analogy', label: 'Analogy: Tracing Paper Stack' },
+  { id: 'try-it', label: 'Inspect Multi-Arch Manifests' },
+  { id: 'under-the-hood', label: 'Under the Hood (Go Deeper)' },
+  { id: 'recap', label: 'Quick Recap' },
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
-<LearningObjectives
-  objectives={[
-    'Deconstruct a Docker/OCI image into its manifest, JSON config object, and ordered filesystem layer tarballs.',
-    'Explain how content-addressable SHA-256 digests guarantee cryptographic integrity and cross-image deduplication.',
-    'Understand how an OCI Image Index (manifest list) serves `linux/amd64` and `linux/arm64` under one tag.',
-  ]}
-/>
+<StoryHook id="the-problem" title="Story: Why Did a 150 MB Update Only Download 4 MB?">
+  <p>
+    Your teammate rebuilds your Node.js app image (150 MB total) after fixing one typo and tells you
+    to pull the update. You run <code>docker pull</code> expecting a long wait—but Docker finishes in
+    two seconds and prints <code>Already exists</code> on almost every line.
+  </p>
+  <p>
+    How did Docker know it could skip 97% of the download? Because a Docker{' '}
+    <GlossaryTerm term="image" /> is not one giant zip file—it is a verifiable stack of shared parts.
+  </p>
+</StoryHook>
 
 <ConceptExplanation
   id="what-is-an-image"
-  title="A Docker Image Is Not a Single Monolithic File"
-  kind="mental-model"
+  title="Three Parts Inside Every OCI Image"
 >
   <p>
-    A common misconception is that a Docker image works like a single VM disk file (such as a{' '}
-    <code>.vmdk</code> or <code>.iso</code>). Instead, an OCI-compliant Docker image is a{' '}
-    <strong>content-addressable graph of JSON metadata and compressed filesystem tarballs</strong>.
-  </p>
-  <p>
-    Each layer captures only the filesystem additions, modifications, or deletions introduced by a
-    build step. Multiple images that share the same base OS or runtime layers store only{' '}
-    <strong>one copy</strong> of those layer blobs on disk and in registries.
-  </p>
-</ConceptExplanation>
-
-<div id="image-structure-diagram" className="scroll-mt-20">
-  <InteractiveDiagram
-    title="OCI Image Content-Addressable Graph"
-    filename="oci-image-spec.diagram"
-    nodes={[
-      {
-        id: 'index',
-        label: 'OCI Image Index (Manifest List)',
-        sublabel: 'Multi-arch router · sha256:9f2a...',
-        role: 'Maps a single human tag like `node:22-alpine` to platform-specific manifests (linux/amd64, linux/arm64).',
-        details: 'When you run docker pull, your client selects the manifest matching your CPU architecture and OS.',
-      },
-      {
-        id: 'manifest',
-        label: 'Image Manifest',
-        sublabel: 'application/vnd.oci.image.manifest.v1+json',
-        role: 'Lists the exact SHA-256 digest of the Image Config JSON and the ordered array of read-only Layer tarballs.',
-        details: 'Manifests are immutable: changing even 1 byte in any layer produces a brand-new manifest digest.',
-      },
-      {
-        id: 'config',
-        label: 'Image Config JSON',
-        sublabel: 'Env, Cmd, Entrypoint, ExposedPorts, DiffIDs',
-        role: 'Stores runtime execution defaults alongside the uncompressed DiffID hashes and build history of each layer.',
-        details: 'You can inspect this metadata locally with `docker image inspect`.',
-      },
-      {
-        id: 'layers',
-        label: 'Read-Only Filesystem Layers (tar+gzip / zstd)',
-        sublabel: 'sha256:a1b2... · sha256:c3d4...',
-        role: 'Immutable tar archives unpacked into OverlayFS lower directories when a container is created.',
-        details: 'Shared base layers are deduplicated across every image on your machine.',
-      },
-    ]}
-  />
-</div>
-
-<ConceptExplanation
-  id="content-addressable"
-  title="Content-Addressable Storage: Why SHA-256 Digests Matter"
-  kind="implementation"
->
-  <p>
-    Every blob in Docker’s local content store and on Docker Hub is keyed by the{' '}
-    <strong>SHA-256 hash of its bytes</strong>. Docker tracks two related hashes for every layer:
+    Unlike a 4 GB virtual machine disk image, an <GlossaryTerm term="oci" />-compliant Docker image is
+    built out of three distinct pieces stored by their exact{' '}
+    <GlossaryTerm term="digest">SHA-256 fingerprint</GlossaryTerm>:
   </p>
   <ul>
     <li>
-      <strong>Blob Digest (compressed):</strong> The SHA-256 of the <code>tar.gz</code> or{' '}
-      <code>zstd</code> archive transferred over the network during <code>pull</code> and{' '}
-      <code>push</code>.
+      <strong>1. Filesystem Layers:</strong> Read-only snapshots capturing just the files added or
+      changed by each build step (for example: base OS, Node.js runtime, then your app code).
     </li>
     <li>
-      <strong>DiffID (uncompressed):</strong> The SHA-256 of the raw uncompressed <code>tar</code>{' '}
-      stream stored inside the Image Config, used by the local storage driver to verify unpacked
-      layers.
+      <strong>2. Image Config:</strong> Small JSON settings storing defaults like environment
+      variables (<code>ENV</code>), working directory (<code>WORKDIR</code>), and startup command (
+      <code>CMD</code>).
+    </li>
+    <li>
+      <strong>3. <GlossaryTerm term="manifest">Image Manifest</GlossaryTerm>:</strong> A tiny table
+      of contents tying the config file and ordered layers together under one name.
     </li>
   </ul>
 </ConceptExplanation>
 
-<div id="manifest-json" className="scroll-mt-20">
+<div id="image-structure-diagram" className="scroll-mt-20">
+  <InteractiveDiagram diagramId="docker-image-architecture" />
+</div>
+
+<AnalogyCard
+  id="analogy"
+  title="Layered Acetate Sheets on a Projector"
+  metaphor="Stacked Transparencies"
+>
+  <p>
+    Think of old-school overhead projector transparencies stacked one atop another. The bottom
+    sheet draws the base Linux folders, the next sheet adds Python, and the top sheet adds your 2 MB
+    app script.
+  </p>
+  <p>
+    When you fix a bug in your script, you only swap out the top sheet. The heavy base sheets stay
+    unchanged—and any other app on the same server using that same Python sheet shares the exact
+    same copy on disk!
+  </p>
+</AnalogyCard>
+
+<TryItBlock
+  id="try-it"
+  title="Peek Inside a Real Multi-Architecture Manifest"
+  goal="See how one tag like alpine:3.20 actually points to separate manifests for Intel/AMD (amd64) and Apple Silicon/ARM servers (arm64)."
+  command="docker manifest inspect alpine:3.20 | head -n 22"
+  output={`{
+   "schemaVersion": 2,
+   "mediaType": "application/vnd.oci.image.index.v1+json",
+   "manifests": [
+      {
+         "digest": "sha256:a40c03cbb81c...",
+         "platform": { "architecture": "amd64", "os": "linux" }
+      },
+      {
+         "digest": "sha256:812a1019b8ef...",
+         "platform": { "architecture": "arm64", "os": "linux" }
+      }
+   ]
+}`}
+>
+  Because of this index, running <code>docker pull node:22-alpine</code> automatically fetches the{' '}
+  <code>arm64</code> build on an Apple Silicon MacBook and the <code>amd64</code> build on an x86
+  cloud server.
+</TryItBlock>
+
+<GoDeeper
+  id="under-the-hood"
+  title="Under the Hood: Blob Digests, DiffIDs, and Tamper Proofing"
+  summary="How compressed network digests and uncompressed DiffIDs work inside oci-manifest.json"
+>
+  <p>
+    Every blob in Docker’s content store is keyed by the SHA-256 hash of its bytes. If even one bit
+    inside a layer tarball changes or gets corrupted in transit, its digest no longer matches and
+    Docker refuses to unpack it.
+  </p>
+  <p>
+    Docker actually verifies two hashes per layer: the <strong>compressed Blob Digest</strong> (for{' '}
+    <code>.tar.gz</code> or <code>zstd</code> transfer over the network) and the{' '}
+    <strong>uncompressed DiffID</strong> inside the Image Config JSON (to verify the unpacked tar
+    stream on disk):
+  </p>
   <CodeBlock
     language="json"
     filename="oci-manifest.json"
@@ -120,77 +134,77 @@ export const sections = [
   ]
 }`}
   />
-</div>
+</GoDeeper>
 
-<div id="multi-arch-index" className="scroll-mt-20">
-  <TerminalBlock
-    title="Inspecting Multi-Architecture Manifests"
-    command="docker manifest inspect alpine:3.20 | head -n 22"
-    output={`{
-   "schemaVersion": 2,
-   "mediaType": "application/vnd.oci.image.index.v1+json",
-   "manifests": [
-      {
-         "mediaType": "application/vnd.oci.image.manifest.v1+json",
-         "size": 581,
-         "digest": "sha256:a40c03cbb81c59bfb6e0887ab0b1859727075da7b9cc576a1cec2c771f38c5fb",
-         "platform": {
-            "architecture": "amd64",
-            "os": "linux"
-         }
-      },
-      {
-         "mediaType": "application/vnd.oci.image.manifest.v1+json",
-         "size": 581,
-         "digest": "sha256:812a1019b8ef6aa0fb1b1d02c8d30764a9483b6e26328a70d0f3e60878a7f0e6",
-         "platform": {
-            "architecture": "arm64",
-            "os": "linux"
-         }
-      }
-   ]
-}`}
-  />
-</div>
-
-<InfoCallout title="Apple Silicon vs Cloud x86_64">
-  Multi-architecture OCI indexes explain why running <code>docker pull node:22-alpine</code> works
-  natively on both an Apple M3 MacBook (<code>linux/arm64</code>) and an AWS EC2{' '}
-  <code>c7i</code> instance (<code>linux/amd64</code>). The client reads the index and fetches only
-  the manifest matching the host CPU.
-</InfoCallout>
-
-<KeyTakeaways
+<RecapCard
   items={[
-    'An OCI/Docker image is a graph consisting of a manifest, a JSON runtime config, and ordered read-only layer archives.',
-    'Content-addressable SHA-256 digests ensure layers cannot be tampered with and enable automatic deduplication across images.',
-    'OCI Image Indexes allow one human-friendly tag to point to distinct builds for `amd64`, `arm64`, and other architectures.',
+    'A Docker image is a manifest, a JSON config, and a stack of read-only filesystem layers.',
+    'Every layer is identified by a SHA-256 digest, letting Docker deduplicate shared base layers across images.',
+    'OCI Image Indexes let one friendly tag serve native images for both `amd64` and `arm64` CPUs.',
   ]}
 />
 
 <KnowledgeCheck
   questions={[
     {
-      question: 'Where are an image’s default `ENV`, `CMD`, `ENTRYPOINT`, and `WORKDIR` stored?',
+      question: 'Why does pulling a small update to an app image skip re-downloading unchanged base layers?',
       options: [
-        'In the Image Config JSON blob referenced by the manifest.',
-        'Inside `/etc/hostname` of the first layer tarball.',
-        'Inside the local `~/.docker/config.json` file.',
+        'Docker compresses the entire image into one monolithic zip file every time.',
+        'Each layer is tracked by its SHA-256 digest, so Docker only downloads layers whose digests are missing locally.',
+        'Docker deletes old layers on the registry after your first download.',
+        'Docker streams base OS files directly from GitHub on container startup.',
       ],
-      correctIndex: 0,
+      correctIndex: 1,
       explanation:
-        'The Image Config JSON stores execution metadata (Env, Cmd, Entrypoint, WorkingDir, ExposedPorts) alongside layer DiffIDs.',
+        'Content-addressable storage keys every layer by its SHA-256 hash; any layer digest already present locally is reused immediately.',
     },
     {
-      question: 'What happens if two different images on your machine share the exact same Alpine base layer digest?',
+      type: 'multi-select',
+      question: 'Which three core components make up an OCI-compliant Docker image? (Select all that apply)',
       options: [
-        'Docker stores and transfers that layer blob only once.',
-        'Docker duplicates the layer once per container.',
-        'Docker rejects the second image with a hash collision error.',
+        'Read-only filesystem layers capturing files added or changed by each build step.',
+        'A shared writable upperdir modified by running containers.',
+        'An Image Config JSON storing defaults like ENV, WORKDIR, and CMD.',
+        'An Image Manifest tying the config file and ordered layers together.',
       ],
-      correctIndex: 0,
+      correctIndices: [0, 2, 3],
       explanation:
-        'Content-addressable storage keys blobs by SHA-256 digest, so identical base layers are shared across images.',
+        'An OCI image consists of read-only filesystem layers, an Image Config JSON, and an Image Manifest; the writable layer is only created per container.',
+    },
+    {
+      question: 'How does docker pull alpine:3.20 fetch the right binary for an Apple Silicon Mac versus an Intel/AMD cloud VM?',
+      options: [
+        'It downloads both architectures and runs a CPU emulator inside every container.',
+        'Docker Desktop compiles Alpine from C source code on startup.',
+        'An OCI Image Index maps the same tag to separate arm64 and amd64 manifests so your client picks the match.',
+        'The registry inspects your web browser cookies before serving the tag.',
+      ],
+      correctIndex: 2,
+      explanation:
+        'Multi-architecture Image Indexes map one friendly tag to multiple platform manifests; your Docker client fetches the manifest matching your CPU architecture.',
+    },
+    {
+      type: 'fill-command',
+      question: 'Complete the command to inspect the multi-architecture manifest index for alpine:3.20.',
+      template: 'docker ____ inspect alpine:3.20',
+      answer: 'manifest',
+      acceptableAnswers: ['manifest'],
+      placeholder: 'subcommand',
+      hint: 'Subcommand used to inspect OCI manifests and multi-arch indexes',
+      explanation:
+        'docker manifest inspect prints the OCI Image Index JSON listing platform digests for amd64, arm64, and other architectures.',
+    },
+    {
+      question: 'How do a compressed Blob Digest and an uncompressed DiffID work together to verify a layer?',
+      options: [
+        'Blob Digests are only for Windows images, while DiffIDs are only for Linux.',
+        'DiffIDs are human-chosen nicknames written inside a Dockerfile.',
+        'Blob Digests store environment variables, while DiffIDs store exposed ports.',
+        'The Blob Digest verifies the compressed archive over the network, while the DiffID in Image Config verifies the unpacked tar stream on disk.',
+      ],
+      correctIndex: 3,
+      explanation:
+        'Checking both the compressed transfer digest and the uncompressed DiffID ensures tamper-proof integrity from registry download through disk unpacking.',
     },
   ]}
 />

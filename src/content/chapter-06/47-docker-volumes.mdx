@@ -1,206 +1,197 @@
 export const sections = [
   { id: 'learning-objectives', label: 'Learning Objectives' },
   { id: 'what-are-volumes', label: 'What Docker Named Volumes Are' },
-  { id: 'volume-mechanics', label: 'How Daemon-Managed Volumes Work' },
-  { id: 'volume-commands', label: 'Creating, Inspecting, and Sharing Volumes' },
-  { id: 'anonymous-vs-named', label: 'Named vs Anonymous Volumes' },
-  { id: 'volume-drivers', label: 'Volume Drivers & Lifecycle Independence' },
-  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'visual-architecture', label: 'Visual Architecture' },
+  { id: 'volume-mechanics', label: 'First-Mount Pre-Population' },
+  { id: 'volume-commands', label: 'Creating, Attaching & Sharing Volumes' },
+  { id: 'try-it', label: 'Inspect a Volume Mountpoint' },
+  { id: 'under-the-hood', label: 'Under the Hood (Go Deeper)' },
+  { id: 'recap', label: 'Quick Recap' },
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
 <LearningObjectives
   objectives={[
-    'Create, attach, inspect, and prune daemon-managed Docker named volumes.',
-    'Explain how named volume pre-population copies initial image files into an empty volume.',
-    'Distinguish named volumes from anonymous volumes created by Dockerfile VOLUME instructions.',
+    'Create, attach, inspect, and safely clean up Docker named volumes.',
+    'Predict how Docker copies starter image files into a brand-new empty named volume (and why it skips subsequent upgrades).',
+    'Tell named volumes apart from messy anonymous volumes.',
   ]}
 />
 
 <ConceptExplanation
   id="what-are-volumes"
-  title="What Docker Named Volumes Are"
-  kind="mental-model"
+  title="Storage Managed Cleanly by the Docker Daemon"
 >
   <p>
-    A <strong>Docker volume</strong> is a persistent storage unit fully created and managed by the
-    Docker daemon. Instead of you choosing a fragile host path like <code>/home/alice/db</code>,
-    you ask Docker for a logical name—such as <code>pgdata</code>—and mount it into one or more
-    containers.
+    A <strong>Docker named volume</strong> gives your persistent files a simple human name—like{' '}
+    <code>pgdata</code>—instead of making you pick fragile paths on your laptop or server.
   </p>
   <p>
-    Because the volume has an independent lifecycle, you can stop, remove, and recreate containers
-    around it freely while your data stays safely preserved under Docker&apos;s storage directory.
+    Docker creates and owns the storage folder behind the scenes, preserves file ownership and
+    permissions, and lets you delete and upgrade containers freely while keeping your volume intact.
   </p>
 </ConceptExplanation>
+
+<div id="visual-architecture" className="scroll-mt-20">
+  <LessonDiagram diagramId="docker-volumes" />
+</div>
 
 <ConceptExplanation
   id="volume-mechanics"
-  title="How Daemon-Managed Volumes Work"
-  kind="implementation"
+  title="How First-Use Population Works (And One Gotcha)"
 >
   <p>
-    With the default <code>local</code> volume driver on Linux, Docker allocates a directory at{' '}
-    <code>/var/lib/docker/volumes/&lt;volume-name&gt;/_data</code>. When a container mounts that
-    volume at a target path like <code>/usr/share/nginx/html</code>, two special behaviors apply:
+    When you mount a <strong>brand-new empty named volume</strong> over a container folder that
+    already contains files inside the image (such as starter config or Nginx HTML), Docker copies
+    those image files into the volume before starting your app!
   </p>
-  <ul>
-    <li>
-      <strong>First-use population:</strong> If the volume is completely empty when mounted, Docker
-      copies existing files and ownership metadata from the image&apos;s target directory into the
-      volume before starting PID 1.
-    </li>
-    <li>
-      <strong>Subsequent mounts:</strong> Once the volume is non-empty, Docker mounts the volume
-      contents directly over the container path without overwriting or re-copying from newer images.
-    </li>
-  </ul>
+  <p>
+    Once the volume holds data, however, mounting it into future containers uses the volume&apos;s
+    stored files as-is—meaning later image updates will <strong>not</strong> overwrite what is
+    already saved inside that volume.
+  </p>
 </ConceptExplanation>
-
-<ComponentDetails
-  title="Docker Volume CLI & Storage Anatomy"
-  items={[
-    {
-      name: 'docker volume create <name>',
-      mechanism: 'Explicit provisioning',
-      role: 'Creates a named volume with optional driver (-d) and driver-specific mount options (-o) or labels.',
-    },
-    {
-      name: '--mount type=volume,source=...,target=...',
-      mechanism: 'Preferred explicit mount flag',
-      role: 'Attaches a volume to a container with clear key-value syntax; fails safely or auto-creates named volumes.',
-    },
-    {
-      name: '_data directory',
-      mechanism: '/var/lib/docker/volumes/<name>/_data',
-      role: 'Actual Linux directory holding persisted files on the Docker host (or inside the Docker Desktop Linux VM).',
-    },
-    {
-      name: 'Read-only attachment (:ro / readonly)',
-      mechanism: 'Mount flag per container',
-      role: 'Allows one writer container to populate a shared volume while consumer containers mount the same volume read-only.',
-    },
-  ]}
-/>
 
 <div id="volume-commands" className="scroll-mt-20">
   <StepByStep
-    title="Named Volume Lifecycle Walkthrough"
+    title="Named Volume Workflow With --mount"
     steps={[
       {
-        title: 'Create a Named Volume Explicitly',
+        title: '1. Create a Named Volume',
         description:
-          'You can pre-create volumes before starting containers (or let docker run create them automatically).',
+          'Pre-create volumes explicitly (or let docker run auto-create them when referenced).',
         code: 'docker volume create app-data',
       },
       {
-        title: 'Attach the Volume Using --mount Syntax',
+        title: '2. Attach It to Your Container',
         description:
-          'Prefer --mount over -v for clarity in production scripts and documentation.',
+          'Prefer explicit --mount type=volume,src=...,dst=... syntax in scripts.',
         code: 'docker run -d --name api --mount type=volume,src=app-data,dst=/var/lib/app node:22-alpine',
       },
       {
-        title: 'Inspect the Mountpoint and Labels',
+        title: '3. Share Read-Only With a Companion Container',
         description:
-          'Verify the driver, creation timestamp, and underlying path managed by Docker.',
-        code: 'docker volume inspect app-data',
-      },
-      {
-        title: 'Attach Read-Only to a Companion Container',
-        description:
-          'Multiple containers can mount the same volume simultaneously; add readonly to protect shared assets.',
+          'Multiple containers can mount one volume safely; add readonly to protect shared assets from accidental edits.',
         code: 'docker run --rm --mount type=volume,src=app-data,dst=/backup,readonly alpine ls -la /backup',
       },
     ]}
   />
 </div>
 
-<TerminalBlock
-  title="Creating, Inspecting, and Listing Volumes"
+<TryItBlock
+  id="try-it"
+  title="Inspect a Volume’s Driver and Host Path"
+  goal="Create pgdata and check where Docker stores it under /var/lib/docker/volumes/."
   command="docker volume create pgdata && docker volume inspect pgdata"
   output={`pgdata
 [
     {
         "CreatedAt": "2026-04-10T14:22:09Z",
         "Driver": "local",
-        "Labels": null,
         "Mountpoint": "/var/lib/docker/volumes/pgdata/_data",
         "Name": "pgdata",
-        "Options": null,
         "Scope": "local"
     }
 ]`}
 />
 
-<ConceptExplanation
-  id="anonymous-vs-named"
-  title="Named vs Anonymous Volumes"
-  kind="platform"
->
-  <p>
-    An <strong>anonymous volume</strong> has no human-assigned name—Docker generates a random
-    64-character SHA-256 hex ID. Anonymous volumes appear when you write{' '}
-    <code>-v /data/db</code> (omitting the source name) or when an image&apos;s{' '}
-    <code>Dockerfile</code> declares <code>VOLUME /data/db</code> and you run it without mounting
-    a named volume.
-  </p>
-  <p>
-    Anonymous volumes are notoriously hard to track and are deleted automatically when you run{' '}
-    <code>docker rm -v</code> or <code>docker run --rm</code>. Named volumes survive{' '}
-    <code>docker rm</code> and are only removed when you explicitly run{' '}
-    <code>docker volume rm &lt;name&gt;</code> or <code>docker volume prune -a</code>.
-  </p>
-</ConceptExplanation>
-
-<div id="volume-drivers" className="scroll-mt-20">
-  <InfoCallout title="Pluggable Volume Drivers & Cleanup Safety">
-    While the built-in <code>local</code> driver stores files on local disk (and can even mount NFS
-    shares via <code>--opt type=nfs</code>), third-party volume plugins can back volumes with cloud
-    block storage or distributed filesystems. Note that <code>docker system prune</code> does{' '}
-    <strong>not</strong> delete named volumes by default unless you explicitly pass{' '}
-    <code>--volumes</code>, protecting your databases from accidental cleanup.
-  </InfoCallout>
-</div>
-
-<WarningCallout title="First-Use Pre-Population Does Not Upgrade Files Later">
-  Because Docker only copies image contents into a named volume when the volume is{' '}
-  <strong>empty</strong>, baking updated static assets or config files into a new image version
-  will <em>not</em> overwrite files already stored in an existing named volume. Never mount a
-  persistent volume over application source code you intend to update via image rebuilds.
+<WarningCallout title="Don’t Mount Volumes Over App Code You Plan to Upgrade">
+  Because Docker skips copying files from newer images once a volume is no longer empty, mounting a
+  named volume over <code>/app/dist</code> or <code>/usr/share/nginx/html</code> can accidentally trap
+  old application files across deployments. Keep volumes strictly for <strong>user and database data</strong>,
+  never compiled app code!
 </WarningCallout>
 
-<KeyTakeaways
+<GoDeeper
+  id="under-the-hood"
+  title="Under the Hood: Anonymous Volumes, NFS Drivers & Prune Safety"
+  summary="Why docker system prune spares named volumes by default and how -v /path differs"
+>
+  <p>
+    Omitting a source name (<code>-v /data/db</code>) creates an{' '}
+    <GlossaryTerm term="anonymous-volume" /> with a random 64-character hex ID—hard to inspect and
+    deleted by <code>docker rm -v</code>. Always provide a clear name (<code>pgdata:/data/db</code>).
+  </p>
+  <p>
+    Also reassuring: running <code>docker system prune</code> leaves named volumes untouched unless
+    you pass <code>--volumes</code> intentionally, protecting databases during routine disk
+    cleanup. And Docker&apos;s built-in <code>local</code> driver can even mount remote NFS shares
+    using driver options (<code>--opt type=nfs</code>).
+  </p>
+</GoDeeper>
+
+<RecapCard
   items={[
-    'Named volumes are daemon-managed directories stored under /var/lib/docker/volumes/<name>/_data on Linux.',
-    'An empty named volume automatically copies initial files and permissions from the container image target path on first mount.',
-    'Always supply an explicit volume name instead of relying on anonymous volumes from Dockerfile VOLUME instructions.',
-    'Named volumes outlive container removal and require explicit docker volume rm to delete.',
+    'Named volumes live under Docker’s management (/var/lib/docker/volumes/<name>/_data on Linux) and survive container removal.',
+    'Empty named volumes copy starter files from the image path on first mount; non-empty volumes preserve their existing state across image updates.',
+    'Always give persistent volumes clear names and keep application code out of persistent volumes.',
   ]}
 />
 
 <KnowledgeCheck
   questions={[
     {
-      question: 'When does Docker copy pre-existing files from an image directory into a named volume?',
+      question: 'When does Docker copy starter files from an image path into an attached named volume?',
       options: [
-        'Only when the named volume is empty at the time the container mounts it.',
-        'Every single time the container restarts.',
-        'Never—Docker always hides image files behind any volume.',
+        'Only when the named volume is completely empty on first mount.',
+        'Every time the container restarts.',
+        'Never—volumes always overwrite empty folders with nothing.',
+        'Whenever you pull a newer tag of the image.',
       ],
       correctIndex: 0,
       explanation:
-        'Docker populates an empty named volume from the image target directory on first mount, preserving permissions; subsequent runs mount the existing volume contents as-is.',
+        'Docker seeds an empty named volume from the image directory (preserving permissions) on first mount only.',
     },
     {
-      question: 'Why should you avoid mounting a named volume over /app/src when deploying updated application images?',
-      options: [
-        'The non-empty volume will shadow the newly built code inside future image versions, serving stale source files.',
-        'Named volumes cannot store JavaScript or Python files.',
-        'Named volumes are deleted whenever you pull a new image.',
-      ],
-      correctIndex: 0,
+      type: 'fill-command',
+      question: 'Complete the command to pre-create a named Docker volume called app-data:',
+      template: 'docker ____ create app-data',
+      answer: 'volume',
+      acceptableAnswers: ['volume'],
+      placeholder: 'subcommand',
+      hint: 'Use the Docker CLI object group for persistent volumes',
       explanation:
-        'Because existing volume data takes precedence over the image directory, mounting a volume over code paths prevents new image deployments from updating those files.',
+        'docker volume create app-data provisions a named volume managed by Docker’s local driver before attaching it to containers.',
+    },
+    {
+      type: 'spot-bug',
+      question: 'Click the line in this deployment command that will trap stale compiled JavaScript files across future image upgrades:',
+      lines: [
+        'docker volume create app_dist',
+        'docker run -d --name web \\',
+        '  --mount type=volume,src=app_dist,dst=/app/dist \\',
+        '  -p 8080:8080 \\',
+        '  my-web-app:v2',
+      ],
+      buggyLineIndex: 2,
+      fixHint: 'Keep compiled app code inside the immutable image and mount volumes only for persistent user or database data.',
+      explanation:
+        'Once app_dist is populated on first run, Docker will reuse the old /app/dist files on later deployments instead of updating them from newer images.',
+    },
+    {
+      type: 'multi-select',
+      question: 'Which statements about Docker named volumes and cleanup are accurate?',
+      options: [
+        'docker system prune leaves named volumes untouched unless --volumes is passed.',
+        'Adding readonly in --mount lets a companion container inspect a shared volume safely.',
+        'Omitting a source name (like -v /data/db) creates an anonymous volume with a random 64-character hex ID.',
+        'Running a newer image tag automatically overwrites old files stored inside a non-empty named volume.',
+      ],
+      correctIndices: [0, 1, 2],
+      explanation:
+        'Named volumes survive docker system prune by default, support readonly sharing, and differ from anonymous -v /path volumes—but non-empty volumes are never overwritten by newer images.',
+    },
+    {
+      question: 'Where are named volumes stored by default on a native Linux Docker host?',
+      options: [
+        '/etc/docker/mounts/<volume-name>',
+        'Inside the read-only lowerdir of the image',
+        '/var/lib/docker/volumes/<volume-name>/_data',
+        '/tmp/docker-volumes/<volume-name>',
+      ],
+      correctIndex: 2,
+      explanation:
+        'Docker’s local volume driver keeps named volume files in /var/lib/docker/volumes/<volume-name>/_data.',
     },
   ]}
 />

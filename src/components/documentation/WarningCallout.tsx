@@ -16,15 +16,15 @@ export function WarningCallout({
   return (
     <aside
       className={cn(
-        'my-5 rounded-lg border border-amber-500/30 border-l-4 border-l-amber-500 bg-amber-500/10 p-4',
+        'my-6 rounded-xl border border-warning/30 border-l-4 border-l-warning bg-warning-subtle/65 p-4 sm:p-5',
         className
       )}
     >
       <div className="flex items-start gap-3">
-        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-        <div className="space-y-1 text-xs leading-relaxed text-foreground">
-          <div className="font-semibold">{title}</div>
-          <div className="text-muted-foreground [&>p]:m-0">{children}</div>
+        <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-warning" />
+        <div className="min-w-0 flex-1 space-y-1.5 text-sm leading-relaxed text-prose [&_code]:[overflow-wrap:anywhere]">
+          <div className="font-display text-sm font-bold text-foreground">{title}</div>
+          <div className="[&>p]:my-1">{children}</div>
         </div>
       </div>
     </aside>

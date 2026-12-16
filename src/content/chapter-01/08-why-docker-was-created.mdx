@@ -1,139 +1,152 @@
 export const sections = [
-  { id: 'learning-objectives', label: 'Learning Objectives' },
-  { id: 'dotcloud-origin', label: 'From dotCloud PaaS to Docker' },
-  { id: 'what-docker-added', label: 'What Docker Added Over LXC' },
-  { id: 'abstraction-diagram', label: 'Docker Developer Abstraction Stack' },
-  { id: 'shipping-container-analogy', label: 'Mental Model: Standardizing Freight' },
-  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'the-problem', label: 'The dotCloud Story (2013)' },
+  { id: 'analogy', label: 'Analogy: Shipping Containers' },
+  { id: 'what-docker-added', label: 'Three Missing Pieces Docker Added' },
+  { id: 'abstraction-diagram', label: 'Docker Developer Flow' },
+  { id: 'try-it', label: 'Recipe vs Meal Preview' },
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
-<LearningObjectives
-  objectives={[
-    'Explain why Solomon Hykes and the dotCloud team built Docker in 2013.',
-    'Identify the three innovations Docker added on top of existing Linux container primitives.',
-    'Understand how a single build-ship-run workflow bridged developers and operations.',
-  ]}
-/>
+<StoryHook id="the-problem" title="Story: Why dotCloud Built Docker in 2013">
+  <p>
+    In 2013, a small cloud company called <strong>dotCloud</strong> hosted thousands of developer
+    apps (Python, Node.js, Ruby, databases) on shared Linux servers. Keeping every customer app
+    from crashing its neighbors was a constant headache.
+  </p>
+  <p>
+    In March 2013, founder Solomon Hykes showed off their internal tool in a 5-minute lightning
+    talk. They called it <strong>Docker</strong>. Within a year, it changed how the entire software
+    industry ships apps.
+  </p>
+</StoryHook>
 
-<ConceptExplanation
-  id="dotcloud-origin"
-  title="From Internal PaaS Tooling at dotCloud to Open Source"
-  kind="mental-model"
+<AnalogyCard
+  id="analogy"
+  title="Standardized Steel Shipping Containers"
+  metaphor="Intermodal Freight"
 >
   <p>
-    In 2010–2013, <strong>dotCloud</strong> operated a Platform-as-a-Service (PaaS) hosting
-    thousands of customer applications across Python, Node.js, Ruby, Java, and databases on shared
-    Linux hosts. Running untrusted customer code safely required strict isolation—so dotCloud built
-    internal tooling atop Linux <code>LXC</code> and <code>AUFS</code>.
+    Before the 1950s, loading a cargo ship meant dockworkers hand-carrying odd-sized sacks, barrels,
+    and crates from trucks onto ships—and unpacking them again onto trains.
   </p>
   <p>
-    In March 2013, Solomon Hykes demonstrated that internal engine publicly as{' '}
-    <strong>Docker</strong>. Within months, it reshaped software delivery—not because it invented
-    kernel isolation, but because it made isolation effortless for everyday developers.
+    Once the world agreed on <strong>one standard metal shipping container</strong>, any crane, ship,
+    or truck could move any cargo without caring what was inside. Docker brought that exact idea to
+    software: one standard container box for Python, Node, Go, or Postgres.
   </p>
-</ConceptExplanation>
+</AnalogyCard>
 
 <div id="what-docker-added" className="scroll-mt-20">
   <ComponentDetails
-    title="The Three Breakthroughs Docker Delivered"
+    title="The Three Missing Pieces Docker Added"
     items={[
       {
-        name: '1. Standardized Layered Image Format',
-        mechanism: 'Dockerfile -> Content-Addressable Layers',
-        role: 'Instead of mutating running LXC containers, Docker introduced a reproducible recipe (Dockerfile) producing portable, shareable, versioned image layers.',
+        name: '1. Portable Recipe (Dockerfile)',
+        mechanism: 'Text File -> Image',
+        role: 'Instead of typing manual server commands, you write a tiny recipe that builds the exact same environment every time.',
       },
       {
-        name: '2. Central Registry Distribution',
-        mechanism: 'docker push / docker pull',
-        role: 'Docker Hub created a Git-like workflow for binaries and OS environments—pull `postgres:16` or push your service artifact in one command.',
+        name: '2. App Store for Images (Docker Hub)',
+        mechanism: 'docker pull / docker push',
+        role: 'Download ready-made Postgres, Redis, or Nginx images in seconds, or share your own app image with teammates.',
       },
       {
-        name: '3. Application-Centric Single-Process UX',
+        name: '3. One Friendly Command Line',
         mechanism: 'docker build · docker run',
-        role: 'Shifted containers from "lightweight mini-VMs running systemd" to fast, single-concern application units managed with one ergonomic CLI.',
+        role: 'Start an isolated app with networking and storage wired up in one short command—no kernel PhD required.',
       },
     ]}
   />
 </div>
 
 <div id="abstraction-diagram" className="scroll-mt-20">
-  <InteractiveDiagram
-    title="How Docker Bridged Developer Workflow and Kernel Primitives"
-    filename="why-docker-created.diagram"
-    nodes={[
-      {
-        id: 'dockerfile',
-        label: 'Declarative Dockerfile',
-        sublabel: 'FROM · COPY · RUN · CMD',
-        role: 'Codifies OS packages, runtime, and app entrypoint into version-controlled source text.',
-      },
-      {
-        id: 'image',
-        label: 'Portable Layered Image',
-        sublabel: 'Build Once · Push to Registry',
-        role: 'Deduplicated read-only layers shared across laptop, CI runner, and production servers.',
-      },
-      {
-        id: 'engine',
-        label: 'Docker Engine Ergonomics',
-        sublabel: 'docker run -p 8080:80 app',
-        role: 'Automatically wires namespaces, cgroups, OverlayFS rootfs, and bridge networking from a single CLI call.',
-      },
-    ]}
-  />
+  <InteractiveDiagram diagramId="why-docker-created" />
 </div>
 
-<ConceptExplanation
-  id="shipping-container-analogy"
-  title="Why the Intermodal Shipping Container Analogy Sticks"
-  kind="mental-model"
+<TryItBlock
+  id="try-it"
+  title="Recipe (Dockerfile) -> Blueprint (Image)"
+  goal="Notice how just 7 readable lines replace an entire server setup guide."
+  command="docker build -t my-first-api:1.0 ."
+  output={`=> exporting to image\n=> naming to docker.io/library/my-first-api:1.0`}
 >
-  <p>
-    Before standardized intermodal steel shipping containers in the 1950s, ports had to pack and
-    unpack odd-sized crates manually between ships, trains, and trucks. Standardizing the box
-    meant any crane, ship, or truck could handle any cargo without inspecting what was inside.
-  </p>
-  <p>
-    Docker applied that exact principle to software: ops teams no longer needed custom runbooks for
-    Python vs Node vs Go—every workload was packaged into a standard container image with a uniform
-    start, stop, log, and health interface.
-  </p>
-</ConceptExplanation>
-
-<CodeBlock
-  language="dockerfile"
-  filename="Dockerfile"
-  code={`# One declarative file replaces multi-page server setup wikis
-FROM node:22-alpine
+  <CodeBlock
+    language="dockerfile"
+    filename="Dockerfile"
+    code={`FROM node:22-alpine
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci --omit=dev
 COPY . .
 EXPOSE 3000
 CMD ["node", "server.js"]`}
-/>
-
-<KeyTakeaways
-  items={[
-    'Docker emerged from dotCloud’s internal PaaS tooling in 2013 to isolate and ship heterogeneous apps cleanly.',
-    'Its real innovation was packaging existing kernel isolation into layered images, a registry workflow, and an ergonomic CLI.',
-    'Standardizing the container boundary decoupled application engineering from host server administration.',
-  ]}
-/>
+  />
+</TryItBlock>
 
 <KnowledgeCheck
   questions={[
     {
-      question: 'What did Docker introduce that raw LXC lacked for everyday software teams?',
+      question: 'Why did Docker succeed so quickly in 2013 when Linux containers (LXC) already existed?',
       options: [
-        'A standardized layered image format, declarative Dockerfile builds, registry distribution (pull/push), and a unified CLI.',
-        'A brand-new CPU instruction set.',
-        'A replacement for TCP/IP networking.',
+        'Docker replaced TCP/IP networking with Bluetooth.',
+        'Docker added portable Dockerfile recipes, layered images, a central registry (Docker Hub), and an easy developer CLI.',
+        'Docker deleted the Linux kernel so apps ran directly on BIOS.',
+        'Docker automatically translated Python apps into C binaries.',
       ],
-      correctIndex: 0,
+      correctIndex: 1,
       explanation:
-        'LXC already exposed namespaces and cgroups, but Docker created the portable layered image ecosystem and developer workflow around them.',
+        'Docker made containers effortless to build, share, and run anywhere using Dockerfiles, layered images, and Docker Hub.',
+    },
+    {
+      type: 'multi-select',
+      question: 'Which three missing pieces did Docker add on top of kernel isolation? (Select all that apply)',
+      options: [
+        'A portable text build recipe (Dockerfile) that produces repeatable images.',
+        'A central registry (Docker Hub) for pulling and sharing images.',
+        'A mandatory graphical desktop window manager inside every container.',
+        'One friendly CLI (docker build, docker run) that hides low-level kernel plumbing.',
+      ],
+      correctIndices: [0, 1, 3],
+      explanation:
+        'Docker combined portable Dockerfiles, Docker Hub distribution, and a clean CLI around Linux isolation.',
+    },
+    {
+      type: 'fill-command',
+      question: 'Complete the command to build the lesson’s sample Dockerfile into an image tagged my-first-api:1.0 from the current folder.',
+      template: 'docker ____ -t my-first-api:1.0 .',
+      answer: 'build',
+      acceptableAnswers: ['build', 'buildx build'],
+      placeholder: 'subcommand',
+      hint: 'Converts a Dockerfile recipe into a Docker image',
+      explanation:
+        'docker build reads the Dockerfile in the current directory (.) and tags the resulting image with -t.',
+    },
+    {
+      question: 'In the recipe-versus-meal analogy, how do a Dockerfile, a Docker image, and a container relate?',
+      options: [
+        'Dockerfile is the running app; image is the physical server; container is the text file.',
+        'Dockerfile is the registry; image is the kernel; container is the CLI.',
+        'Dockerfile is the written recipe; image is the packaged blueprint; container is the live running instance.',
+        'All three terms describe the exact same running Linux process.',
+      ],
+      correctIndex: 2,
+      explanation:
+        'A Dockerfile is the recipe, a Docker image is the packaged blueprint, and a container is the live running instance.',
+    },
+    {
+      type: 'spot-bug',
+      question: 'Spot the line in this Dockerfile that uses an invalid instruction instead of the standard port-documentation instruction.',
+      lines: [
+        'FROM node:22-alpine',
+        'WORKDIR /app',
+        'COPY package*.json ./',
+        'PORT 3000',
+        'CMD ["node", "server.js"]',
+      ],
+      buggyLineIndex: 3,
+      fixHint: 'Replace PORT 3000 with EXPOSE 3000 to match valid Dockerfile syntax.',
+      explanation:
+        'Dockerfiles use EXPOSE (not PORT) to document which port the containerized service listens on.',
     },
   ]}
 />

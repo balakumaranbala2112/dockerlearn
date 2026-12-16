@@ -9,10 +9,17 @@ import { dockerStorageDiagram } from './chapter-06/dockerStorageDiagram';
 import { dockerComposeDiagram } from './chapter-07/dockerComposeDiagram';
 import { dockerSecurityDiagram } from './chapter-08/dockerSecurityDiagram';
 import { productionDockerDiagram } from './chapter-09/productionDockerDiagram';
+import { chapter01Specs } from './specs/chapter01Specs';
+import { chapter02Specs } from './specs/chapter02Specs';
+import { chapter03Specs } from './specs/chapter03Specs';
+import { chapter04Specs } from './specs/chapter04Specs';
+import { chapter05Specs } from './specs/chapter05Specs';
+import { chapter06Specs } from './specs/chapter06Specs';
+import { chapter07Specs } from './specs/chapter07Specs';
+import { chapter08Specs } from './specs/chapter08Specs';
+import { chapter09Specs } from './specs/chapter09Specs';
 
-export const ARCHITECTURE_DIAGRAMS: AnyDiagramDefinition[] = [
-  dockerArchitectureDiagram,
-  virtualMachineArchitectureDiagram,
+export const CUSTOM_ILLUSTRATED_DIAGRAMS: AnyDiagramDefinition[] = [
   {
     id: 'container-vs-vm',
     kind: 'custom',
@@ -20,29 +27,103 @@ export const ARCHITECTURE_DIAGRAMS: AnyDiagramDefinition[] = [
     chapterLabel: 'Chapter 01 · Topic 06',
     lessonUrl: '/docs/why-docker-exists/container-vs-vm',
     summary:
-      'Side-by-side comparison of hardware-virtualized guest OS stacks versus host-kernel-shared Docker containers.',
+      'Illustrated "Separate Houses vs Apartment Building" analogy and interactive kernel/hypervisor stack comparison.',
     explanation:
-      'Virtual machines emulate hardware and boot a dedicated Guest OS per workload. Containers share the host Linux kernel and isolate processes using kernel namespaces and cgroups—achieving millisecond startup and minimal memory overhead.',
+      'Virtual machines emulate hardware and boot a dedicated Guest OS per workload. Containers share the host Linux kernel and isolate processes using kernel namespaces and cgroups.',
   },
-  dockerProblemSolutionDiagram,
-  dockerClientServerDiagram,
   {
     id: 'docker-image-layers',
     kind: 'custom',
-    title: 'Docker Image Layers & OverlayFS',
+    title: 'Docker Image Layers & Copy-on-Write',
     chapterLabel: 'Chapter 03 · Topic 21',
     lessonUrl: '/docs/docker-images/docker-image-layers',
     summary:
-      'Interactive stack showing immutable read-only image layers (`lowerdir`), writable container layer (`upperdir`), and Copy-on-Write.',
+      'Interactive OverlayFS stack demonstrating zero-copy reads, Copy-on-Write copy-up, and whiteout deletions.',
     explanation:
-      'Each Dockerfile instruction creates an immutable content-addressable layer. When a container runs, OverlayFS mounts a thin writable upperdir on top so multiple containers share identical read-only base layers safely.',
+      'Each Dockerfile instruction creates an immutable read-only layer. When a container runs, OverlayFS mounts a thin writable upperdir on top.',
   },
+  {
+    id: 'multi-stage-build',
+    kind: 'custom',
+    title: 'Multi-Stage Build Pipeline',
+    chapterLabel: 'Chapter 03 · Topic 25',
+    lessonUrl: '/docs/docker-images/multi-stage-build-architecture',
+    summary:
+      'Illustrated two-stage build comparison showing how COPY --from=builder drops 90% of image bloat.',
+    explanation:
+      'Separating heavy SDKs, compilers, and devDependencies into a discarded builder stage keeps production images tiny and hardened.',
+  },
+  {
+    id: 'port-mapping',
+    kind: 'custom',
+    title: 'Port Mapping & iptables DNAT',
+    chapterLabel: 'Chapter 05 · Topic 39',
+    lessonUrl: '/docs/docker-networking/port-mapping',
+    summary:
+      'Animated packet journey comparing -p 8080:80, -p 127.0.0.1:8080:80, and -P ephemeral publishing.',
+    explanation:
+      'Docker uses iptables DNAT rules on the host to rewrite incoming packets bound to host ports into the container network namespace.',
+  },
+  {
+    id: 'bridge-dns',
+    kind: 'custom',
+    title: 'User-Defined Bridge & 127.0.0.11 DNS',
+    chapterLabel: 'Chapter 05 · Topic 38 & 42',
+    lessonUrl: '/docs/docker-networking/docker-dns-resolution',
+    summary:
+      'Interactive subnet diagram contrasting user-defined bridge automatic DNS lookup against legacy default docker0.',
+    explanation:
+      'User-defined bridges attach Docker’s embedded DNS resolver (127.0.0.11) so containers communicate cleanly by name.',
+  },
+  {
+    id: 'storage-mounts',
+    kind: 'custom',
+    title: 'Volumes vs Bind Mounts vs tmpfs',
+    chapterLabel: 'Chapter 06 · Topic 45 & 50',
+    lessonUrl: '/docs/docker-volumes-and-storage/volume-vs-bind-mount',
+    summary:
+      'Interactive lifecycle test showing which storage tiers survive `docker rm` versus ephemeral upperdir and RAM.',
+    explanation:
+      'Named volumes decouple database state from container lifecycle, bind mounts map host folders for development, and tmpfs stores transient secrets in RAM.',
+  },
+  {
+    id: 'compose-startup',
+    kind: 'custom',
+    title: 'Compose Startup Order & service_healthy',
+    chapterLabel: 'Chapter 07 · Topic 55',
+    lessonUrl: '/docs/docker-compose/compose-startup-workflow',
+    summary:
+      'Interactive staggered startup timeline showing network/volume initialization and HEALTHCHECK readiness gating.',
+    explanation:
+      'Compose provisions networks and volumes first, boots dependencies, and waits for HEALTHCHECK success when `condition: service_healthy` is configured.',
+  },
+];
+
+export const LAB_FEATURED_DIAGRAMS: AnyDiagramDefinition[] = [
+  ...CUSTOM_ILLUSTRATED_DIAGRAMS,
+  dockerArchitectureDiagram,
+  virtualMachineArchitectureDiagram,
+  dockerProblemSolutionDiagram,
+  dockerClientServerDiagram,
   containerIsolationDiagram,
   dockerNetworkingDiagram,
   dockerStorageDiagram,
   dockerComposeDiagram,
   dockerSecurityDiagram,
   productionDockerDiagram,
+];
+
+export const ARCHITECTURE_DIAGRAMS: AnyDiagramDefinition[] = [
+  ...LAB_FEATURED_DIAGRAMS,
+  ...chapter01Specs,
+  ...chapter02Specs,
+  ...chapter03Specs,
+  ...chapter04Specs,
+  ...chapter05Specs,
+  ...chapter06Specs,
+  ...chapter07Specs,
+  ...chapter08Specs,
+  ...chapter09Specs,
 ];
 
 export function getDiagramById(id: string): AnyDiagramDefinition | undefined {

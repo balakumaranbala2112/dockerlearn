@@ -1,129 +1,122 @@
 export const sections = [
-  { id: 'learning-objectives', label: 'Learning Objectives' },
-  { id: 'ec2-architecture-overview', label: 'Deploying Docker Workloads on AWS EC2' },
+  { id: 'the-problem', label: 'Why Running docker build on EC2 Bites Back' },
+  { id: 'analogy', label: 'Factory Warehouse vs Retail Store' },
   { id: 'ec2-topology-diagram', label: 'Production EC2 Docker Topology' },
-  { id: 'provisioning-and-security-groups', label: 'EC2 Hardening, Security Groups & IAM' },
-  { id: 'registry-ebs-and-systemd', label: 'ECR Registry Pulls, EBS Volumes & Systemd' },
-  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'provisioning-and-security-groups', label: 'Cloud Firewall, IMDSv2 & IAM Habits' },
+  { id: 'build-vs-pull', label: 'Build on EC2 vs Pull From Registry' },
+  { id: 'registry-ebs-and-systemd', label: 'Step-by-Step EC2 Deployment Setup' },
+  { id: 'try-it', label: 'Try It: Log In to ECR & Enable Systemd' },
+  { id: 'recap', label: 'Recap' },
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
-<LearningObjectives
-  objectives={[
-    'Design a secure single-host AWS EC2 deployment architecture using Security Groups, IMDSv2, IAM instance profiles, and EBS persistence.',
-    'Explain why you should build images in CI and pull from Amazon ECR (or GHCR) instead of running docker build on live EC2 servers.',
-    'Configure Docker Engine log rotation, EBS volume persistence, and a systemd service unit so your stack survives EC2 reboots cleanly.',
-    'Plan reliable off-host database backups to Amazon S3 alongside EBS snapshots.',
-  ]}
-/>
+<StoryHook id="the-problem" title="Compiling on Your Live Web Server Froze the Database">
+  <p>
+    A classic early cloud deployment runs <code>git pull</code> and <code>docker compose build</code>{' '}
+    directly on a modest 2 GB RAM AWS EC2 instance. Five seconds into <code>npm run build</code>,
+    TypeScript eats all spare memory—and the Linux kernel kills PostgreSQL to keep the server
+    alive. Meanwhile, the host still holds git tokens and source code.
+  </p>
+  <p>
+    Production EC2 nodes stay fast and boring by never building code: CI builds and scans{' '}
+    <GlossaryTerm term="immutable-tag">immutable images</GlossaryTerm>, pushes them to Amazon ECR
+    or GHCR, and EC2 simply pulls and runs them under locked-down Security Groups and{' '}
+    <code>systemd</code>.
+  </p>
+</StoryHook>
 
-<ConceptExplanation
-  id="ec2-architecture-overview"
-  title="Deploying Docker Workloads on AWS EC2"
-  kind="platform"
+<AnalogyCard
+  id="analogy"
+  title="Never Run a Factory Floor Inside Your Retail Shop"
+  metaphor="CI builds the box · EC2 unpacks & serves it"
 >
   <p>
-    Remember from Chapter 01 that cloud VMs and containers are complementary: AWS EC2 gives you a
-    hardware-isolated Type-1 KVM virtual machine, while Docker Engine inside that EC2 instance runs
-    your reverse proxy, stateless APIs, and database cleanly with reproducible deploys.
+    Your CI runner is the noisy assembly plant with heavy machinery (compilers, npm caches, source
+    code). Your AWS EC2 instance is the clean storefront: customers only enter through the front
+    glass doors (ports 80/443), staff receive pre-sealed shipments via a side dock (IAM ECR pulls),
+    and emergency backup power turns everything back on after a power blip (<code>systemd</code>).
   </p>
-  <p>
-    The difference between a fragile hobby EC2 deployment and a rock-solid production node comes
-    down to four cloud operational habits: locking down <strong>Security Groups &amp; IMDSv2</strong>,
-    pulling pre-built images from a <strong>private registry (ECR/GHCR)</strong> using IAM roles,
-    persisting data on dedicated <strong>EBS gp3 storage</strong> with S3 backups, and managing
-    the stack via <strong>systemd</strong>.
-  </p>
-</ConceptExplanation>
+</AnalogyCard>
 
 <div id="ec2-topology-diagram" className="scroll-mt-20">
   <LessonDiagram diagramId="production-docker" />
 </div>
 
-<ConceptExplanation
-  id="provisioning-and-security-groups"
-  title="EC2 Hardening, Security Groups & IAM"
-  kind="production"
->
-  <p>
-    Before installing Docker on an Ubuntu 24.04 or Amazon Linux 2023 EC2 instance, harden the
-    cloud perimeter. AWS Security Groups act as a stateful firewall outside the guest OS—meaning
-    even if Docker modifies host <code>iptables</code> NAT rules, traffic blocked by the EC2
-    Security Group never reaches the instance’s network interface!
-  </p>
-</ConceptExplanation>
+<div id="provisioning-and-security-groups" className="scroll-mt-20">
+  <ComponentDetails
+    title="Four Cloud Foundations Before Starting Containers on EC2"
+    items={[
+      {
+        name: 'AWS Security Group (VPC Firewall)',
+        mechanism: 'TCP 80 & 443 open · Zero public 22 / 3000 / 5432',
+        role: 'Blocks unauthorized traffic outside the EC2 OS—crucial because Docker iptables NAT rules otherwise bypass local UFW firewall rules.',
+      },
+      {
+        name: 'AWS IMDSv2 Hop Limit = 1',
+        mechanism: 'HttpTokens=required · HttpPutResponseHopLimit=1',
+        role: 'Stops containers behind Docker bridge NAT from reaching 169.254.169.254 to steal the instance IAM role.',
+      },
+      {
+        name: 'EC2 IAM Instance Profile',
+        mechanism: 'ecr:BatchGetImage · s3:PutObject',
+        role: 'Issues automatic short-lived registry and S3 backup credentials without saving static AWS secret keys on the VM.',
+      },
+      {
+        name: 'EBS gp3 Storage + S3 Backups',
+        mechanism: 'Named Docker volumes + logical pg_dump/mongodump',
+        role: 'Pairs fast EBS storage and snapshots with off-host encrypted database archives in Amazon S3.',
+      },
+    ]}
+  />
+</div>
 
-<ComponentDetails
-  title="AWS EC2 Infrastructure Components for Docker"
-  items={[
-    {
-      name: 'AWS Security Group (Inbound Rules)',
-      mechanism: 'TCP 80 & 443 from 0.0.0.0/0 · No public 22/3000/5432',
-      role: 'Permits only HTTP/HTTPS to reach the reverse proxy container. Admin access uses AWS Systems Manager (SSM) Session Manager or SSH restricted strictly to a VPN/bastion CIDR.',
-    },
-    {
-      name: 'IMDSv2 Enforcement',
-      mechanism: 'HttpTokens=required · HttpPutResponseHopLimit=1',
-      role: 'Prevents SSRF or container bridge requests to 169.254.169.254 from stealing the EC2 IAM role credentials, because Docker bridge NAT decrements the IP hop count.',
-    },
-    {
-      name: 'IAM Instance Profile',
-      mechanism: 'ecr:GetAuthorizationToken · ecr:BatchGetImage · s3:PutObject',
-      role: 'Grants the EC2 host short-lived temporary credentials to pull private ECR images and push encrypted backups to S3—zero static AWS access keys stored on disk.',
-    },
-    {
-      name: 'EBS gp3 Storage + S3 Backups',
-      mechanism: 'Dedicated EBS volume + /var/lib/docker',
-      role: 'Allocates predictable IOPS/throughput for databases and container layers. Pair EBS snapshots with logical pg_dump/mongodump archives uploaded to S3.',
-    },
-  ]}
-/>
-
-<ComparisonTable
-  caption="Building on EC2 vs Pulling Pre-Built Images from ECR/GHCR"
-  headers={['Criteria', 'git pull + docker compose build on EC2', 'Build in CI + docker compose pull on EC2']}
-  highlightColumn={2}
-  rows={[
-    ['CPU & RAM Spikes During Deploy', 'High (npm/tsc/go build can OOM live API)', 'Minimal (stream compressed layers only)'],
-    ['EC2 Disk Bloat', 'BuildKit caches & node_modules fill root EBS', 'Only final runtime image layers downloaded'],
-    ['Build Secrets on Server', 'Server must hold npm/GitHub build tokens', 'Server only holds read-only pull IAM role'],
-    ['Rollback Speed', 'Slow (must checkout old commit & rebuild)', 'Seconds (pull/run previous immutable SHA tag)'],
-  ]}
-/>
+<div id="build-vs-pull" className="scroll-mt-20">
+  <ComparisonTable
+    caption="Building on EC2 vs Pulling Pre-Built Images"
+    headers={['Criteria', 'Build on Live EC2 Server', 'Build in CI + Pull From ECR / GHCR']}
+    highlightColumn={2}
+    rows={[
+      ['CPU & Memory Spikes', 'High—compilers can OOM live APIs/DBs', 'Minimal—only extracts compressed layers'],
+      ['Server Disk Usage', 'Build caches bloat root EBS disk', 'Lean runtime layers only'],
+      ['Secrets on Server', 'Needs npm/GitHub build credentials', 'Needs read-only IAM pull role only'],
+      ['Rollback Speed', 'Slow—checkout old git commit and rebuild', 'Seconds—pull previous immutable SHA tag'],
+    ]}
+  />
+</div>
 
 <div id="registry-ebs-and-systemd" className="scroll-mt-20">
   <StepByStep
-    title="Step-by-Step EC2 Production Deployment Workflow"
-  steps={[
-    {
-      title: '1. Configure Docker daemon log rotation & live-restore',
-      description:
-        'Create /etc/docker/daemon.json before starting containers so every container has bounded logs and survives minor dockerd reloads.',
-      code: `{
+    title="Hardened EC2 Docker Setup Workflow"
+    steps={[
+      {
+        title: 'Set global daemon log rotation before running stacks',
+        description:
+          'Configure /etc/docker/daemon.json with max-size and live-restore so logs never fill EBS disks.',
+        code: `{
   "log-driver": "json-file",
   "log-opts": { "max-size": "10m", "max-file": "5" },
   "live-restore": true
 }`,
-    },
-    {
-      title: '2. Authenticate to Amazon ECR using the EC2 IAM Instance Profile',
-      description:
-        'Use AWS CLI on the host to exchange the IAM instance role for a 12-hour Docker registry token—no long-lived passwords needed.',
-      code: 'aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin 123456789012.dkr.ecr.us-east-1.amazonaws.com',
-    },
-    {
-      title: '3. Pull immutable versioned images and recreate cleanly',
-      description:
-        'Pass the target release SHA/version in .env or environment and pull before recreating containers.',
-      code: 'APP_VERSION=sha-9f4c21a docker compose -f /opt/app/compose.prod.yaml pull && docker compose -f /opt/app/compose.prod.yaml up -d --remove-orphans',
-    },
-    {
-      title: '4. Register the Compose stack with systemd',
-      description:
-        'Ensure the Compose stack starts automatically after EC2 reboots or EBS maintenance events.',
-    },
-  ]}
-/>
+      },
+      {
+        title: 'Log in to ECR using the attached IAM Instance Profile',
+        description:
+          'Fetch a temporary 12-hour Docker registry token cleanly with zero stored credentials.',
+        code: 'aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin 123456789012.dkr.ecr.us-east-1.amazonaws.com',
+      },
+      {
+        title: 'Pull pinned SHA tags and deploy cleanly',
+        description:
+          'Pull pre-built runtime layers before recreating services.',
+        code: 'APP_VERSION=sha-9f4c21a docker compose -f /opt/app/compose.prod.yaml pull && docker compose -f /opt/app/compose.prod.yaml up -d --remove-orphans',
+      },
+      {
+        title: 'Register the Compose stack under systemd',
+        description:
+          'Guarantee automatic container startup whenever AWS reboots or recovers the EC2 virtual machine.',
+      },
+    ]}
+  />
 </div>
 
 <CodeBlock
@@ -147,8 +140,10 @@ TimeoutStartSec=0
 WantedBy=multi-user.target`}
 />
 
-<TerminalBlock
-  title="Authenticate ECR, deploy stack, and enable systemd auto-start"
+<TryItBlock
+  id="try-it"
+  title="Authenticate ECR and Enable Boot Persistence"
+  goal="Confirm ECR authentication succeeds and systemd starts your Compose stack cleanly."
   command={`aws ecr get-login-password --region us-east-1 | \\
   docker login --username AWS --password-stdin 123456789012.dkr.ecr.us-east-1.amazonaws.com
 sudo systemctl enable --now docker-app.service
@@ -160,52 +155,98 @@ Created symlink /etc/systemd/system/multi-user.target.wants/docker-app.service -
      Active: active (exited) since Mon 2026-12-15 06:00:12 UTC; 4s ago`}
 />
 
-<WarningCallout title="Do Not Open Docker TCP Port 2375 or Build on Small EC2 Instances">
-  Never enable unencrypted Docker daemon TCP socket <code>0.0.0.0:2375</code> in{' '}
-  <code>daemon.json</code>—automated scanners compromise exposed Docker APIs within minutes for
-  cryptomining. Likewise, avoid running <code>docker build</code> on a{' '}
-  <code>t3.small</code>/<code>t3.medium</code> production host where compilation spikes can
-  trigger the Linux OOM killer on your live database.
+<WarningCallout title="Never Expose Docker TCP Port 2375">
+  <p>
+    Never open unencrypted <code>0.0.0.0:2375</code> in <code>daemon.json</code>—automated botnets
+    compromise unauthenticated Docker sockets within minutes. Pair locked Security Groups with{' '}
+    <GlossaryTerm term="imdsv2">AWS IMDSv2</GlossaryTerm> (<code>HttpPutResponseHopLimit=1</code>)
+    so container bridge packets cannot query host IAM credentials.
+  </p>
 </WarningCallout>
 
-<InfoCallout title="Prefer AWS SSM Session Manager Over Public Port 22">
-  Attach the <code>AmazonSSMManagedInstanceCore</code> policy to your EC2 IAM role so engineers
-  can open audited shell sessions via <code>aws ssm start-session</code> without opening inbound
-  SSH port 22 on the Security Group at all.
-</InfoCallout>
+<GoDeeper title="Under the Hood: Zero-SSH Access via AWS SSM Session Manager">
+  <p>
+    Attaching AWS&apos;s <code>AmazonSSMManagedInstanceCore</code> policy to your EC2 IAM role lets
+    authorized team members open audited shell tunnels with <code>aws ssm start-session</code>—allowing
+    you to remove public port <code>22</code> from your Security Group completely.
+  </p>
+</GoDeeper>
 
-<KeyTakeaways
+<RecapCard
   items={[
-    'Lock down EC2 Security Groups to ports 80/443 only and enforce IMDSv2 with hop limit 1 so containers cannot read instance IAM credentials.',
-    'Build, scan, and push images in CI; let EC2 pull pre-built immutable artifacts from Amazon ECR or GHCR using an IAM instance profile.',
-    'Configure /etc/docker/daemon.json log limits and a systemd unit so containers survive EC2 reboots cleanly.',
-    'Back up named database volumes logically (pg_dump/mongodump) to Amazon S3 in addition to EBS snapshots.',
+    'Lock EC2 Security Groups to 80/443 because Docker NAT chains can bypass host UFW firewalls on published ports.',
+    'Enforce IMDSv2 with hop limit 1 so bridge-routed containers cannot steal EC2 instance metadata tokens.',
+    'Build images in CI and pull signed artifacts from ECR/GHCR rather than compiling on live EC2 servers.',
+    'Configure daemon.json log rotation and a systemd unit so stacks survive EC2 reboots reliably.',
   ]}
 />
 
 <KnowledgeCheck
   questions={[
     {
-      question: 'Why does setting HttpPutResponseHopLimit=1 in AWS EC2 IMDSv2 protect containers from stealing the host IAM role?',
+      question:
+        'Why does setting AWS IMDSv2 HttpPutResponseHopLimit=1 stop Docker bridge containers from stealing EC2 IAM credentials?',
       options: [
-        'It encrypts the Docker bridge network with TLS.',
-        'Traffic routed from inside a Docker bridge container to 169.254.169.254 traverses an extra hop (TTL decrement), so a hop limit of 1 drops container metadata requests.',
-        'It disables curl inside all Docker images.',
+        'It disables HTTP port 80 inside all containers',
+        'Bridge NAT adds one network hop, causing packets with hop limit 1 to drop before returning from 169.254.169.254 to a container',
+        'It encrypts the Docker bridge with TLS client certificates',
+        'It blocks DNS queries on the EC2 host',
       ],
       correctIndex: 1,
       explanation:
-        'Containers sit behind the docker0/custom bridge veth pair; with IMDSv2 hop limit = 1, the metadata token response cannot cross the container network hop.',
+        'Host services reach metadata directly in 1 hop, whereas container packets cross the virtual bridge pair and hit the hop limit boundary.',
     },
     {
-      question: 'Why is AWS Security Group enforcement stronger than Ubuntu UFW for Docker containers?',
+      question:
+        'Why are AWS Security Groups more reliable than Ubuntu UFW alone for blocking published Docker ports?',
       options: [
-        'Security Groups filter traffic at the AWS VPC hypervisor layer before packets reach host iptables NAT rules modified by Docker.',
-        'UFW only filters IPv6 traffic.',
-        'Security Groups automatically restart crashed containers.',
+        'Security Groups filter traffic at the AWS VPC layer outside the VM before Docker iptables NAT rules run',
+        'UFW only filters UDP traffic',
+        'Docker Compose deletes UFW rules on startup',
+        'Security Groups run inside the container PID namespace',
       ],
       correctIndex: 0,
       explanation:
-        'Docker inserts PREROUTING/DOCKER iptables chains that bypass UFW rules, whereas AWS Security Groups drop unauthorized packets outside the EC2 guest OS.',
+        'Docker adds PREROUTING/DOCKER iptables rules that skip UFW chains, whereas AWS Security Groups enforce rules externally before packets reach the instance.',
+    },
+    {
+      question:
+        'What major risk arises from running docker compose build directly on a production EC2 instance?',
+      options: [
+        'ECR blocks pulls for 24 hours afterward',
+        'systemd deletes running containers during builds',
+        'Heavy compiler RAM/CPU spikes can trigger the Linux OOM killer on live API or database containers',
+        'EBS volumes become read-only during docker build',
+      ],
+      correctIndex: 2,
+      explanation:
+        'Compilation spikes share host memory with production containers; pulling pre-built images keeps production hosts predictable.',
+    },
+    {
+      type: 'order-steps',
+      question:
+        'Order the hardened EC2 Docker setup workflow from initial host daemon configuration to automatic reboot recovery:',
+      steps: [
+        'Register the Compose stack under a `systemd` unit (`docker-app.service`)',
+        'Configure `/etc/docker/daemon.json` with log rotation (`max-size`) and `live-restore`',
+        'Pull pinned SHA image tags and launch services with `docker compose -f compose.prod.yaml up -d`',
+        'Authenticate Docker to Amazon ECR using the attached IAM Instance Profile',
+      ],
+      correctOrder: [1, 3, 2, 0],
+      explanation:
+        'First configure daemon log rotation and `live-restore`, then log in to ECR via IAM, pull and start the pinned Compose stack, and finally enable `systemd` for boot persistence.',
+    },
+    {
+      type: 'fill-command',
+      question:
+        'Complete the command to enable boot-time startup and immediately launch the `docker-app.service` systemd unit:',
+      template: 'sudo systemctl ____ --now docker-app.service',
+      answer: 'enable',
+      acceptableAnswers: ['enable'],
+      placeholder: 'subcommand',
+      hint: 'This systemctl action creates the multi-user.target symlink for automatic boot startup.',
+      explanation:
+        '`systemctl enable --now` registers the unit to start automatically on EC2 reboots and starts it immediately.',
     },
   ]}
 />

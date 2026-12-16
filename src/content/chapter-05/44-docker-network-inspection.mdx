@@ -1,37 +1,41 @@
 export const sections = [
-  { id: 'learning-objectives', label: 'Learning Objectives' },
-  { id: 'network-inspect-anatomy', label: 'Reading docker network inspect Output' },
-  { id: 'debugging-workflow', label: 'Step-by-Step Connectivity Debugging' },
-  { id: 'netshoot-sidecar', label: 'Debugging Minimal Images with netshoot' },
-  { id: 'common-pitfalls', label: 'Diagnosing Subnet Collisions and DNS Issues' },
-  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'the-problem', label: 'Stop Guessing When Connections Fail' },
+  { id: 'network-inspect-anatomy', label: 'Your X-Ray: docker network inspect' },
+  { id: 'visual-architecture', label: 'Visual Architecture' },
+  { id: 'debugging-workflow', label: 'Four-Step Connectivity Checklist' },
+  { id: 'try-it', label: 'Debug Minimal Images With netshoot' },
+  { id: 'localhost-binding-trap', label: 'The 127.0.0.1 Dev Server Trap' },
+  { id: 'under-the-hood', label: 'Under the Hood (Go Deeper)' },
+  { id: 'recap', label: 'Quick Recap' },
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
-<LearningObjectives
-  objectives={[
-    'Interpret IPAM subnet, gateway, options, and attached container endpoints in docker network inspect.',
-    'Follow a systematic checklist to isolate whether a failure is DNS, bridge membership, listening port, or firewall.',
-    'Attach an ephemeral debugging container (nicolaka/netshoot) to a target container’s NET namespace without polluting production images.',
-  ]}
-/>
+<StoryHook id="the-problem" title="Story: My Container Works Locally—Why Does Every Request Time Out Inside Docker?">
+  <p>
+    Your app starts cleanly inside a container, yet curling it returns{' '}
+    <em>Connection reset</em>, or two containers insist they can&apos;t find each other. Instead of
+    rebuilding images blindly, Docker gives you exact X-ray tools to pinpoint whether the issue is
+    network membership, DNS, listening address, or subnet conflicts in under two minutes.
+  </p>
+</StoryHook>
 
 <ConceptExplanation
   id="network-inspect-anatomy"
-  title="Your X-Ray Into Docker Virtual Networks"
-  kind="implementation"
+  title="What docker network inspect Reveals Instantly"
 >
   <p>
-    When two containers refuse to talk, guessing blindly wastes time. Running{' '}
-    <code>docker network inspect &lt;network-name&gt;</code> reveals the exact IPAM configuration
-    (subnet CIDR, gateway IP), bridge driver options (bridge interface name, MTU, ICC), and the
-    live <code>Containers</code> map showing every attached endpoint&apos;s MAC address and IPv4/IPv6
-    address.
+    Running <code>docker network inspect &lt;network-name&gt;</code> prints the bridge&apos;s subnet
+    range, gateway IP, whether it is <code>--internal</code>, and a live <code>Containers</code> map
+    listing every attached container&apos;s exact name, MAC address, and IPv4 address.
   </p>
 </ConceptExplanation>
 
+<div id="visual-architecture" className="scroll-mt-20">
+  <LessonDiagram diagramId="docker-network-inspection" />
+</div>
+
 <TerminalBlock
-  title="Inspecting a User-Defined Bridge Network"
+  title="Sample Output From docker network inspect app-net"
   command="docker network inspect app-net"
   output={`[
   {
@@ -39,19 +43,15 @@ export const sections = [
     "Driver": "bridge",
     "Internal": false,
     "IPAM": {
-      "Config": [
-        { "Subnet": "172.20.0.0/16", "Gateway": "172.20.0.1" }
-      ]
+      "Config": [{ "Subnet": "172.20.0.0/16", "Gateway": "172.20.0.1" }]
     },
     "Containers": {
       "913a0e44b19c...": {
         "Name": "db",
-        "MacAddress": "02:42:ac:14:00:02",
         "IPv4Address": "172.20.0.2/16"
       },
       "a8f31d9c4b0e...": {
         "Name": "api",
-        "MacAddress": "02:42:ac:14:00:03",
         "IPv4Address": "172.20.0.3/16"
       }
     }
@@ -61,47 +61,40 @@ export const sections = [
 
 <div id="debugging-workflow" className="scroll-mt-20">
   <StepByStep
-    title="Five-Minute Network Troubleshooting Checklist"
+    title="Four-Step Network Troubleshooting Checklist"
     steps={[
       {
-        title: '1. Verify Both Containers Share a User-Defined Network',
+        title: '1. Confirm Both Containers Share One Custom Network',
         description:
-          'Check `docker inspect -f "{{json .NetworkSettings.Networks}}" <container>`. If one is on `bridge` and the other is on `app-net`, they cannot reach each other.',
+          'Check attached networks and IPs. If one container landed on default bridge and the other on app-net, they cannot resolve or route to each other.',
         code: "docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}={{$v.IPAddress}} {{end}}' api db",
       },
       {
-        title: '2. Test Embedded DNS Resolution (127.0.0.11)',
+        title: '2. Test DNS Lookup From Inside the Caller',
         description:
-          'Confirm the caller resolves the peer name to the IP shown in `docker network inspect`. Failure here usually means you are on the default `bridge` network or misspelled the service name.',
+          'Verify 127.0.0.11 resolves the peer container name cleanly.',
         code: 'docker exec api getent hosts db',
       },
       {
-        title: '3. Verify the Target App Is Listening on 0.0.0.0 (Not 127.0.0.1!)',
+        title: '3. Check Listening Address (Must Be 0.0.0.0, Not 127.0.0.1)',
         description:
-          'A classic bug: dev servers (Vite, Flask, Rails, Next.js) often bind to 127.0.0.1 by default. Inside a container, listening on 127.0.0.1 rejects traffic arriving via eth0 from other containers or host -p!',
+          'Make sure the target process is actually listening on all interfaces (0.0.0.0 or *), not strictly loopback 127.0.0.1.',
         code: 'docker exec db ss -tlnp',
       },
       {
-        title: '4. Inspect Subnet Overlaps with Host Routes',
+        title: '4. Check for VPN Subnet Overlaps on the Host',
         description:
-          'Compare `docker network inspect` subnets against `ip route` on the host. If Docker picked 172.18.0.0/16 while your office VPN uses 172.18.0.0/16, packets route to the wrong interface.',
+          'Compare Docker bridge CIDRs against host routes (`ip route`) if connections drop only while connected to a VPN.',
         code: 'ip route | grep 172.',
       },
     ]}
   />
 </div>
 
-<div id="netshoot-sidecar" className="scroll-mt-20">
-  <InfoCallout title="Debug Distroless or Minimal Containers with --network container:<name>">
-    Production images (Distroless, Alpine, scratch) deliberately omit <code>curl</code>,{' '}
-    <code>dig</code>, <code>tcpdump</code>, and <code>ss</code>. Instead of installing debug
-    tools into production images, launch an ephemeral <code>nicolaka/netshoot</code> container that{' '}
-    <strong>shares the target container&apos;s exact NET namespace</strong>:
-  </InfoCallout>
-</div>
-
-<TerminalBlock
-  title="Sharing a Target Container’s NET Namespace for Live Packet Diagnostics"
+<TryItBlock
+  id="try-it"
+  title="Attach netshoot to Inspect Distroless or Alpine Containers"
+  goal="Production images leave out curl, dig, and ss—temporarily share your target container's network stack with nicolaka/netshoot instead!"
   command="docker run --rm -it --network container:api nicolaka/netshoot ss -tlnp && dig db"
   output={`State   Recv-Q  Send-Q   Local Address:Port   Peer Address:Port
 LISTEN  0       511            0.0.0.0:3000        0.0.0.0:*
@@ -110,58 +103,110 @@ LISTEN  0       511            0.0.0.0:3000        0.0.0.0:*
 db.                     600     IN      A       172.20.0.2`}
 />
 
-<div id="common-pitfalls" className="scroll-mt-20">
-  <ComparisonTable
-    caption="Frequent Docker Network Symptoms & Root Causes"
-    headers={['Symptom', 'Most Likely Cause', 'Fix']}
-    rows={[
-      ['Connection refused on peer:port', 'Target app bound to 127.0.0.1 instead of 0.0.0.0, or wrong internal port.', 'Configure server host to 0.0.0.0 and verify listening port via ss -tlnp.'],
-      ['Could not resolve host: db', 'Containers are on default bridge or on two separate custom bridges.', 'Create one user-defined bridge and attach both containers.'],
-      ['External traffic works, VPN/LAN breaks', 'Docker bridge subnet overlaps corporate/VPN CIDR.', 'Configure default-address-pools in /etc/docker/daemon.json or pass --subnet.'],
-      ['curl works intermittently / packet drops', 'MTU mismatch between host VPN/tunnel (e.g. 1420) and bridge default (1500).', 'Set --opt com.docker.network.driver.mtu=1420 on network creation.'],
-    ]}
-  />
+<div id="localhost-binding-trap" className="scroll-mt-20">
+  <WarningCallout title="The #1 Beginner Bug: Dev Server Listening on 127.0.0.1">
+    Many dev servers (Vite, Flask, Rails, Next.js) bind strictly to <code>127.0.0.1</code> by
+    default. Outside Docker that works—inside a container, traffic from <code>-p 3000:3000</code>{' '}
+    or other containers enters through <code>eth0</code>, not <GlossaryTerm term="loopback">lo</GlossaryTerm>,
+    so binding to <code>127.0.0.1</code> drops every connection! Always pass <code>--host 0.0.0.0</code>{' '}
+    (or bind to <code>0.0.0.0</code> in config).
+  </WarningCallout>
 </div>
 
-<WarningCallout title="The 127.0.0.1 Binding Trap">
-  When a web framework prints <code>Listening on http://127.0.0.1:3000</code> inside a container,
-  port mapping (<code>-p 3000:3000</code>) and peer containers will receive{' '}
-  <strong>Connection Reset / Empty Reply / Connection Refused</strong> because traffic enters via{' '}
-  <code>eth0</code>, not <code>lo</code>. Always bind containerized servers to <code>0.0.0.0</code>.
-</WarningCallout>
+<GoDeeper
+  id="under-the-hood"
+  title="Under the Hood: Diagnosing VPN Subnet Clashes & MTU Drops"
+  summary="How default-address-pools and driver MTU tuning resolve enterprise VPN issues"
+>
+  <p>
+    See <GlossaryTerm term="netshoot" /> above for inspecting sockets, routes, and packets via{' '}
+    <code>--network container:&lt;name&gt;</code>. Two subtle production symptoms also appear in{' '}
+    <code>docker network inspect</code>:
+  </p>
+  <ComparisonTable
+    caption="Frequent Docker Network Symptoms & Exact Fixes"
+    headers={['Symptom', 'Root Cause', 'Fix']}
+    rows={[
+      ['Connection refused on peer:port', 'Target app bound to 127.0.0.1 instead of 0.0.0.0, or wrong internal port', 'Bind server to 0.0.0.0 and verify via ss -tlnp'],
+      ['Could not resolve host: db', 'Containers sit on default bridge or on different custom bridges', 'Attach both containers to one user-defined bridge'],
+      ['VPN breaks when containers run', 'Docker bridge subnet overlaps corporate VPN CIDR (e.g., 172.18.0.0/16)', 'Configure default-address-pools in daemon.json or pass --subnet'],
+      ['Large responses hang / time out', 'Host VPN tunnel MTU (e.g. 1420) is smaller than Docker bridge MTU (1500)', 'Pass --opt com.docker.network.driver.mtu=1420'],
+    ]}
+  />
+</GoDeeper>
 
-<KeyTakeaways
+<RecapCard
   items={[
-    'docker network inspect reveals IPAM subnets, gateway IPs, driver options, and every connected container’s IP and MAC.',
-    'Always verify four things in order: shared network membership, DNS resolution, 0.0.0.0 listening socket, and non-overlapping subnets.',
-    'Use --network container:<target> with nicolaka/netshoot to run dig, tcpdump, curl, and ss inside minimal or Distroless containers.',
-    'Configure default-address-pools in daemon.json on developer laptops and servers to avoid VPN CIDR collisions.',
+    'docker network inspect shows subnets, gateway IPs, and every connected container’s name, IP, and MAC.',
+    'Check shared bridge membership, DNS lookup (getent hosts), 0.0.0.0 socket binding, and VPN route collisions in order.',
+    'Use --network container:<target> with nicolaka/netshoot to debug minimal or Distroless containers without modifying images.',
   ]}
 />
 
 <KnowledgeCheck
   questions={[
     {
-      question: 'Your Python Flask container runs with -p 5000:5000, and logs show "Running on http://127.0.0.1:5000", yet curling http://localhost:5000 on the host returns "Empty reply" or "Connection reset". Why?',
+      question: 'Your Python Flask container runs with -p 5000:5000, logs show Running on http://127.0.0.1:5000, yet curl http://localhost:5000 returns "Empty reply" or "Connection reset". Why?',
       options: [
-        'Port 5000 is blocked by Docker.',
-        'Flask bound strictly to the container’s loopback (127.0.0.1), so DNAT traffic arriving on eth0 cannot reach it—Flask must bind to 0.0.0.0.',
-        'Python requires --network host for TCP sockets.',
+        'Port 5000 is blocked on all Linux bridges.',
+        'Flask bound strictly to container loopback 127.0.0.1, so NAT traffic arriving on eth0 cannot reach it—Flask must bind to 0.0.0.0.',
+        'Python requires --network host for TCP.',
+        'Docker Compose disables TCP port 5000 automatically.',
       ],
       correctIndex: 1,
       explanation:
-        'Published -p traffic enters the container via eth0, not loopback lo. Services inside containers must listen on 0.0.0.0 (all container interfaces).',
+        'Published -p packets arrive via eth0, not container lo; servers inside containers must listen on 0.0.0.0.',
     },
     {
-      question: 'How can you run tcpdump or dig from inside a Distroless container that has no shell or package manager?',
-      options: [
-        'You cannot inspect its network without rebuilding the image.',
-        'Run a debug container (e.g., nicolaka/netshoot) with --network container:<name> so it enters the target container’s NET namespace.',
-        'Run docker network inspect --tcpdump.',
-      ],
-      correctIndex: 1,
+      type: 'fill-command',
+      question: 'Complete the command to attach nicolaka/netshoot directly to the network namespace of a Distroless container named api:',
+      template: 'docker run --rm -it --network ____ nicolaka/netshoot ss -tlnp',
+      answer: 'container:api',
+      acceptableAnswers: ['container:api'],
+      placeholder: 'network target',
+      hint: 'Shares the exact network stack of the existing container named api',
       explanation:
-        'Sharing the target’s NET namespace via --network container:<name> lets an ephemeral sidecar see the exact same eth0, routes, sockets, and 127.0.0.11 DNS.',
+        '--network container:api drops netshoot into api’s live NET namespace so you can run ss, dig, or tcpdump without altering the Distroless image.',
+    },
+    {
+      type: 'spot-bug',
+      question: 'Click the line in this Dockerfile that prevents -p 3000:3000 or peer containers from reaching the Vite dev server:',
+      lines: [
+        'FROM node:22-alpine',
+        'WORKDIR /app',
+        'COPY . .',
+        'EXPOSE 3000',
+        'CMD ["npx", "vite", "--host", "127.0.0.1", "--port", "3000"]',
+      ],
+      buggyLineIndex: 4,
+      fixHint: 'Change 127.0.0.1 to 0.0.0.0 so the server listens on all container interfaces including eth0.',
+      explanation:
+        'Traffic from -p mappings and bridge peers arrives on eth0, not loopback 127.0.0.1, so dev servers inside containers must bind to 0.0.0.0.',
+    },
+    {
+      type: 'multi-select',
+      question: 'Which details can you inspect directly in the JSON output of docker network inspect app-net?',
+      options: [
+        'The bridge subnet CIDR and gateway IP under IPAM.Config',
+        'Whether the network is marked Internal (true or false)',
+        'Every attached container’s name and IPv4Address under Containers',
+        'Every container’s environment variables and root password',
+      ],
+      correctIndices: [0, 1, 2],
+      explanation:
+        'docker network inspect shows driver, Internal status, IPAM subnet/gateway, and connected container names, MACs, and IPs—never environment secrets.',
+    },
+    {
+      question: 'What usually causes small HTTP healthchecks to work over Docker yet larger JSON downloads to hang when a corporate VPN is active?',
+      options: [
+        'VPNs disable TCP ports above 1024.',
+        'Docker Compose switches to --network none automatically.',
+        'Container loopback lo drops responses larger than 512 bytes.',
+        'Bridge MTU (default 1500) exceeds the VPN tunnel MTU (such as 1420), causing fragmented packet drops.',
+      ],
+      correctIndex: 3,
+      explanation:
+        'Lowering the Docker network driver MTU (--opt com.docker.network.driver.mtu=1420) keeps packets within the tunnel path MTU.',
     },
   ]}
 />

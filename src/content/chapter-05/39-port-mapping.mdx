@@ -1,158 +1,170 @@
 export const sections = [
-  { id: 'learning-objectives', label: 'Learning Objectives' },
-  { id: 'expose-vs-publish', label: 'EXPOSE vs -p: Documentation vs Forwarding' },
-  { id: 'dnat-pipeline', label: 'Interactive Port Mapping Packet Path' },
-  { id: 'binding-interfaces', label: '0.0.0.0 vs 127.0.0.1 Security Criticality' },
-  { id: 'iptables-and-docker-proxy', label: 'iptables DNAT and docker-proxy Explained' },
-  { id: 'inspecting-mappings', label: 'Inspecting Published Ports' },
-  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'the-problem', label: 'Why EXPOSE Alone Refused Connections' },
+  { id: 'expose-vs-publish', label: 'EXPOSE (Note) vs -p (Doorway)' },
+  { id: 'dnat-pipeline', label: 'Interactive Port Mapping Path' },
+  { id: 'binding-interfaces', label: '0.0.0.0 vs 127.0.0.1 Firewall Trap' },
+  { id: 'port-syntaxes', label: 'Common -p Publishing Formats' },
+  { id: 'try-it', label: 'Bind Safely to Localhost' },
+  { id: 'under-the-hood', label: 'Under the Hood (Go Deeper)' },
+  { id: 'recap', label: 'Quick Recap' },
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
-<LearningObjectives
-  objectives={[
-    'Distinguish Dockerfile EXPOSE (metadata) from docker run -p (actual host-to-container port publishing).',
-    'Trace how inbound packets traverse iptables PREROUTING/DOCKER DNAT rules and why docker-proxy exists.',
-    'Prevent accidental public exposure of databases by binding to 127.0.0.1 instead of 0.0.0.0.',
-  ]}
-/>
+<StoryHook id="the-problem" title="Story: My Dockerfile Has EXPOSE 3000—So Why Does localhost:3000 Refuse Connections?">
+  <p>
+    You write <code>EXPOSE 3000</code> in your Dockerfile, start your container with{' '}
+    <code>docker run -d my-api</code>, open <code>http://localhost:3000</code>, and hit{' '}
+    <em>Connection refused</em>!
+  </p>
+  <p>
+    That surprises almost everyone at first: <code>EXPOSE</code> is only a sticky-note reminder
+    inside the image—it opens <strong>zero</strong> ports on your computer. To actually create a{' '}
+    <GlossaryTerm term="port-mapping" /> doorway, you need <code>-p 3000:3000</code> when running
+    the container.
+  </p>
+</StoryHook>
 
 <ConceptExplanation
   id="expose-vs-publish"
-  title="EXPOSE Does Not Open a Port on the Host"
-  kind="mental-model"
+  title="EXPOSE Is Documentation; -p Actually Forwards Traffic"
 >
   <p>
-    A common misconception is that writing <code>EXPOSE 80</code> in a <code>Dockerfile</code>{' '}
-    makes port 80 reachable from outside the host. In reality, <code>EXPOSE</code> is purely{' '}
-    <strong>image metadata</strong>—documentation telling humans (and the <code>-P</code>{' '}
-    random-port flag) which port the process inside listens on.
+    Every container lives inside its own isolated <GlossaryTerm term="namespace">NET namespace</GlossaryTerm>,
+    so port <code>80</code> inside Container A never collides with port <code>80</code> inside
+    Container B—and neither is visible outside Docker unless you publish it.
   </p>
   <p>
-    To actually forward traffic from a host network interface into a container&apos;s private{' '}
-    <code>NET</code> namespace on a bridge network, you must publish the port at runtime using{' '}
-    <code>-p HOST_PORT:CONTAINER_PORT</code> (or <code>--publish</code>).
+    <code>EXPOSE 80</code> merely documents which port the app inside expects. Passing{' '}
+    <code>-p HOST_PORT:CONTAINER_PORT</code> (or <code>--publish</code>) actually forwards traffic
+    from a port on your computer into that container&apos;s private port.
   </p>
 </ConceptExplanation>
 
 <div id="dnat-pipeline" className="scroll-mt-20">
-  <InteractiveDiagram
-    title="How -p 8080:80 Routes Host Traffic Into a Container"
-    filename="port-mapping-dnat.diagram"
-    nodes={[
-      {
-        id: 'client',
-        label: '1. External or Local Client',
-        sublabel: 'GET http://host-ip:8080',
-        role: 'Sends TCP SYN packet destined for port 8080 on the host.',
-      },
-      {
-        id: 'prerouting',
-        label: '2. iptables NAT (PREROUTING / OUTPUT -> DOCKER)',
-        sublabel: 'DNAT -> 172.18.0.2:80',
-        role: 'Kernel netfilter rewrites destination IP and port from <host>:8080 to container IP 172.18.0.2:80.',
-        details:
-          'External packets hit PREROUTING; local connections originating on the host itself hit the OUTPUT chain.',
-      },
-      {
-        id: 'filter-forward',
-        label: '3. iptables FILTER (FORWARD -> DOCKER)',
-        sublabel: 'ACCEPT established & published port',
-        role: 'Docker inserts an explicit ACCEPT rule permitting traffic to 172.18.0.2:80 while dropping unsolicited traffic to unpublished ports.',
-      },
-      {
-        id: 'container',
-        label: '4. Bridge -> veth -> Container eth0:80',
-        sublabel: 'Nginx receives packet on port 80',
-        role: 'The container process only needs to listen on 0.0.0.0:80 inside its own namespace; it has no idea it was mapped from 8080.',
-      },
+  <InteractiveDiagram diagramId="port-mapping" />
+</div>
+
+<div id="binding-interfaces" className="scroll-mt-20">
+  <WarningCallout title="Watch Out: -p 5432:5432 Bypasses UFW Firewalls on Linux!">
+    Running <code>docker run -p 5432:5432 postgres</code> binds to <code>0.0.0.0:5432</code> (every
+    network card) AND installs Linux <code>iptables</code> forwarding rules <strong>ahead</strong>{' '}
+    of standard UFW firewall rules! Even if UFW says port 5432 is blocked, anyone on the internet may
+    reach Postgres unless you restrict it to loopback (<code>-p 127.0.0.1:5432:5432</code>)—or
+    omit <code>-p</code> altogether for internal databases.
+  </WarningCallout>
+</div>
+
+<div id="port-syntaxes" className="scroll-mt-20">
+  <ComparisonTable
+    caption="Common -p Port Publishing Syntaxes"
+    headers={['Flag', 'Listens On Host', 'Target Inside Container', 'Best Use Case']}
+    rows={[
+      ['-p 8080:80', '0.0.0.0:8080 (all interfaces)', 'TCP port 80', 'Public web servers or reverse proxies'],
+      ['-p 127.0.0.1:5432:5432', '127.0.0.1:5432 (local only)', 'TCP port 5432', 'Admin tools / SSH tunnels without internet exposure'],
+      ['-p 53:53/udp', '0.0.0.0:53 (UDP)', 'UDP port 53', 'DNS, WireGuard, or UDP game/metrics servers'],
+      ['-P (--publish-all)', '0.0.0.0:<random-port>', 'All EXPOSEd ports', 'Parallel CI runs avoiding host port conflicts'],
     ]}
   />
 </div>
 
-<div id="binding-interfaces" className="scroll-mt-20">
-  <WarningCallout title="0.0.0.0 Bypasses UFW/Firewalld on Linux!">
-    When you run <code>docker run -p 5432:5432 postgres</code>, Docker binds to{' '}
-    <code>0.0.0.0:5432</code> by default and inserts <code>PREROUTING</code> +{' '}
-    <code>FORWARD</code> rules in <code>iptables</code> <strong>before</strong> standard{' '}
-    <code>INPUT</code> rules managed by <code>ufw</code> or basic firewall scripts! Even if port
-    5432 appears blocked in UFW, the internet can hit your Postgres container unless you explicitly
-    bind to localhost: <code>-p 127.0.0.1:5432:5432</code> (or omit <code>-p</code> completely
-    and access Postgres only over the internal Docker bridge).
-  </WarningCallout>
-</div>
-
-<ComparisonTable
-  caption="Common -p Publishing Syntaxes"
-  headers={['Flag Syntax', 'Host Interface Bound', 'Container Target', 'When to Use']}
-  rows={[
-    ['-p 8080:80', '0.0.0.0:8080 (all NICs)', 'TCP port 80', 'Publicly reachable web server or reverse proxy.'],
-    ['-p 127.0.0.1:5432:5432', '127.0.0.1:5432 (loopback only)', 'TCP port 5432', 'Local dev tools (psql/GUI) connecting via SSH tunnel or laptop.'],
-    ['-p 53:53/udp', '0.0.0.0:53 (UDP)', 'UDP port 53', 'DNS, WireGuard, or game/metrics UDP servers.'],
-    ['-P (--publish-all)', '0.0.0.0:<ephemeral>', 'All EXPOSEd ports', 'Parallel CI test runners avoiding host port collisions.'],
-  ]}
+<TryItBlock
+  id="try-it"
+  title="Publish Only to Localhost and Verify With docker port"
+  goal="Bind Nginx port 80 safely to 127.0.0.1:8080 instead of exposing 0.0.0.0 publicly."
+  command="docker run -d --name web -p 127.0.0.1:8080:80 nginx:1.27-alpine && docker port web"
+  output={`82b901f23c1a...
+80/tcp -> 127.0.0.1:8080`}
 />
 
-<ConceptExplanation
-  id="iptables-and-docker-proxy"
-  title="Why Does a docker-proxy Process Also Exist?"
-  kind="implementation"
+<GoDeeper
+  id="under-the-hood"
+  title="Under the Hood: iptables DNAT vs docker-proxy"
+  summary="Why both kernel NAT rules and a userland docker-proxy process appear on Linux"
 >
   <p>
-    If you inspect host processes after publishing a port on Linux, you will see a{' '}
-    <code>docker-proxy</code> binary listening on port 8080 alongside the <code>iptables</code>{' '}
-    DNAT rules. Why both?
+    When you publish a port on Linux, Docker installs kernel <code>iptables</code>{' '}
+    <code>PREROUTING</code> / <code>OUTPUT</code> Destination NAT (DNAT) rules that rewrite
+    incoming packets directly to the container&apos;s private IP at wire speed.
   </p>
   <p>
-    In normal operation, kernel <code>iptables</code> handles packet forwarding at wire speed
-    without passing bytes through user space. However, <code>docker-proxy</code> acts as a fallback
-    when kernel hairpin NAT is unavailable (such as older kernels, IPv6 edge cases, or localhost
-    loopback scenarios) and holds the host TCP socket open so other host processes cannot bind to
-    port 8080 simultaneously and cause silent conflicts.
+    Alongside those rules, Docker launches a small user-space <code>docker-proxy</code> process
+    listening on the host port to claim the socket cleanly (preventing another host app from grabbing
+    port 8080 accidentally) and handle localhost/hairpin edge cases on kernels lacking hairpin NAT.
   </p>
-</ConceptExplanation>
+</GoDeeper>
 
-<div id="inspecting-mappings" className="scroll-mt-20">
-  <TerminalBlock
-    title="Checking Host Port Bindings and Mappings"
-    command="docker run -d --name web -p 127.0.0.1:8080:80 nginx:1.27-alpine && docker port web"
-    output={`82b901f23c1a...
-80/tcp -> 127.0.0.1:8080`}
-  />
-</div>
-
-<KeyTakeaways
+<RecapCard
   items={[
-    'Dockerfile EXPOSE is informational metadata; -p / --publish creates the actual host-to-container NAT forwarding.',
-    'Traffic arrives via iptables PREROUTING/OUTPUT DNAT rules (with docker-proxy holding the port and handling userland fallback).',
-    'Default -p 8080:80 binds 0.0.0.0 and can bypass host INPUT firewall rules like UFW.',
-    'Always bind internal admin or database ports to 127.0.0.1:PORT:PORT—or better yet, omit -p so only containers on the bridge can reach them.',
+    'EXPOSE is just documentation inside the image; runtime -p (or -P) opens the actual host port mapping.',
+    'Plain -p 8080:80 binds 0.0.0.0 (all interfaces) and bypasses standard UFW INPUT firewall chains on Linux.',
+    'Pin local-only services to 127.0.0.1:PORT:PORT, or skip -p entirely when only other bridge containers connect.',
   ]}
 />
 
 <KnowledgeCheck
   questions={[
     {
-      question: 'You build an image with EXPOSE 3000 in its Dockerfile and start it with docker run -d my-api (without -p or -P). What happens when you curl http://localhost:3000 on the host?',
+      question: 'You write EXPOSE 3000 in your Dockerfile and launch the container with docker run -d my-api (no -p). What happens when your browser visits http://localhost:3000?',
       options: [
-        'It succeeds because EXPOSE 3000 automatically publishes port 3000.',
-        'Connection refused—EXPOSE only documents the port; you must pass -p 3000:3000 (or -P) to publish it.',
-        'Docker forwards port 3000 to port 80 automatically.',
+        'It connects automatically because EXPOSE 3000 published the port.',
+        'Connection refused—EXPOSE only documents the port; you must pass -p 3000:3000 (or -P) at runtime.',
+        'Docker forwards localhost:3000 to port 80.',
+        'Docker opens port 3000 on 0.0.0.0 only on Linux hosts.',
       ],
       correctIndex: 1,
       explanation:
-        'EXPOSE does not create iptables DNAT rules or host listeners; runtime -p or -P flags are required to publish container ports.',
+        'EXPOSE only saves metadata in the Image Config; -p or -P creates the actual host-to-container port forwarding.',
     },
     {
-      question: 'Why is -p 127.0.0.1:6379:6379 strongly preferred over -p 6379:6379 for a Redis container on a cloud VM?',
-      options: [
-        '127.0.0.1 makes Redis run 10x faster.',
-        '-p 6379:6379 binds 0.0.0.0 and Docker’s iptables FORWARD/PREROUTING rules can expose Redis directly to the internet even if UFW blocks port 6379 on INPUT.',
-        'Redis refuses to start on 0.0.0.0.',
+      type: 'spot-bug',
+      question: 'Click the line that accidentally exposes PostgreSQL to the public internet (bypassing UFW on Linux) instead of binding safely to localhost:',
+      lines: [
+        'docker network create app-net',
+        'docker run -d --name db \\',
+        '  --network app-net \\',
+        '  -p 5432:5432 \\',
+        '  postgres:16-alpine',
       ],
-      correctIndex: 1,
+      buggyLineIndex: 3,
+      fixHint: 'Bind to loopback with -p 127.0.0.1:5432:5432 (or omit -p if only bridge containers connect).',
       explanation:
-        'Docker’s NAT rules execute in PREROUTING/FORWARD before host INPUT rules, exposing 0.0.0.0-bound ports publicly unless explicitly restricted to 127.0.0.1.',
+        'Plain -p 5432:5432 binds to 0.0.0.0:5432 and inserts iptables PREROUTING/FORWARD rules ahead of standard UFW INPUT firewall rules.',
+    },
+    {
+      type: 'fill-command',
+      question: 'Complete the command to inspect active host-to-container port mappings for a running container named web:',
+      template: 'docker ____ web',
+      answer: 'port',
+      acceptableAnswers: ['port'],
+      placeholder: 'subcommand',
+      hint: 'Prints mapped protocols, host interface IPs, and ports',
+      explanation:
+        'docker port web prints each container port and the exact host interface and port it is mapped to.',
+    },
+    {
+      type: 'multi-select',
+      question: 'Which statements about Docker port publishing flags are accurate?',
+      options: [
+        '-p 8080:80 listens on 0.0.0.0:8080 (all host interfaces) by default.',
+        '-p 53:53/udp forwards UDP traffic instead of TCP.',
+        '-P (--publish-all) maps every EXPOSEd port to a random available host port.',
+        'EXPOSE 8080 automatically opens port 8080 on the host when docker run starts.',
+      ],
+      correctIndices: [0, 1, 2],
+      explanation:
+        '-p defaults to 0.0.0.0 and TCP unless an IP or /udp suffix is specified, and -P publishes all EXPOSEd ports dynamically. EXPOSE alone publishes nothing.',
+    },
+    {
+      question: 'On Linux, why does Docker run a userland docker-proxy process alongside kernel iptables DNAT rules for published ports?',
+      options: [
+        'iptables cannot forward TCP packets on Linux.',
+        'docker-proxy encrypts all unencrypted HTTP traffic automatically.',
+        'It claims the host socket cleanly and handles localhost/hairpin edge cases when kernel hairpin NAT is unavailable.',
+        'It replaces the container’s eth0 interface.',
+      ],
+      correctIndex: 2,
+      explanation:
+        'Kernel DNAT rules handle wire-speed packet forwarding, while docker-proxy reserves the host port and handles hairpin/localhost fallback cases.',
     },
   ]}
 />

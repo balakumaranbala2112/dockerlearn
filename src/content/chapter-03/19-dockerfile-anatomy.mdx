@@ -1,38 +1,52 @@
 export const sections = [
-  { id: 'learning-objectives', label: 'Learning Objectives' },
-  { id: 'declarative-blueprint', label: 'The Declarative Image Blueprint' },
-  { id: 'example-dockerfile', label: 'Annotated Production Dockerfile' },
-  { id: 'instruction-categories', label: 'Filesystem Layers vs Metadata Instructions' },
+  { id: 'analogy', label: 'Analogy: The Image Recipe' },
+  { id: 'declarative-blueprint', label: 'Layers vs Metadata Instructions' },
+  { id: 'visual-architecture', label: 'Visual Architecture' },
+  { id: 'example-dockerfile', label: 'Annotated Dockerfile' },
+  { id: 'instruction-categories', label: 'Every Core Instruction Explained' },
   { id: 'cmd-vs-entrypoint', label: 'CMD vs ENTRYPOINT & Exec Form' },
-  { id: 'copy-vs-add', label: 'COPY vs ADD' },
-  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'under-the-hood', label: 'Under the Hood (Go Deeper)' },
+  { id: 'try-builder', label: 'Build Your Own Dockerfile' },
+  { id: 'recap', label: 'Quick Recap' },
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
-<LearningObjectives
-  objectives={[
-    'Read and write every core Dockerfile instruction (`FROM`, `WORKDIR`, `COPY`, `RUN`, `ENV`, `ARG`, `EXPOSE`, `USER`, `CMD`, `ENTRYPOINT`).',
-    'Distinguish instructions that add filesystem layers from instructions that only update Image Config metadata.',
-    'Choose JSON exec form (`["node", "server.js"]`) over shell form so PID 1 receives `SIGTERM` cleanly.',
-  ]}
-/>
+<AnalogyCard
+  id="analogy"
+  title="Steps That Add Ingredients vs Labels on the Box"
+  metaphor="Recipe Instructions"
+>
+  <p>
+    Think of a <GlossaryTerm term="dockerfile" /> like a printable recipe card that builds a{' '}
+    <GlossaryTerm term="image">Docker image</GlossaryTerm> from top to bottom.
+  </p>
+  <p>
+    Some instructions (<code>RUN</code> and <code>COPY</code>) actually add files to the plate—like
+    adding ingredients into layers. Other instructions (<code>ENV</code>, <code>EXPOSE</code>,{' '}
+    <code>USER</code>, and <code>CMD</code>) just stick tiny notes onto the outside of the box
+    saying how to serve it later, adding zero bytes of extra files.
+  </p>
+</AnalogyCard>
 
 <ConceptExplanation
   id="declarative-blueprint"
-  title="What a Dockerfile Actually Describes"
-  kind="mental-model"
+  title="Reading a Dockerfile Top to Bottom"
 >
   <p>
-    A <strong>Dockerfile</strong> is a declarative build script that turns a base image plus your
-    source artifacts into an immutable OCI image. Every instruction either creates a new read-only
-    filesystem layer (by running commands or copying files) or writes runtime metadata into the
-    Image Config JSON.
+    Instead of writing a messy setup script that runs manually after a server boots, a Dockerfile
+    describes the exact environment step by step. Each line does one predictable job:
   </p>
   <p>
-    Because Docker evaluates instructions top to bottom, treating your Dockerfile as a deterministic
-    pipeline—rather than an ad-hoc shell script—keeps builds fast, auditable, and reproducible.
+    Start from a clean base operating system (<code>FROM</code>), pick a folder (
+    <code>WORKDIR</code>), copy your code (<code>COPY</code>), install dependencies (
+    <code>RUN</code>), set safe permissions (<code>USER</code>), and declare what command should run
+    when the container starts (<code>ENTRYPOINT</code> / <code>CMD</code>).
   </p>
 </ConceptExplanation>
+
+<div id="visual-architecture" className="scroll-mt-20">
+  <LessonDiagram diagramId="dockerfile-anatomy" />
+</div>
 
 <div id="example-dockerfile" className="scroll-mt-20">
   <CodeBlock
@@ -41,28 +55,28 @@ export const sections = [
     code={`# syntax=docker/dockerfile:1
 FROM node:22-alpine
 
-# Build-time argument (not persisted in runtime ENV)
+# Build-time parameter (available during build, not kept at runtime)
 ARG APP_VERSION=1.0.0
 
-# Create & switch to working directory (auto-creates if missing)
+# Create and switch into /app inside the image
 WORKDIR /app
 
-# Copy dependency manifests and install packages
+# Copy lockfiles first and install only production packages
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 
-# Copy application source
+# Copy application source code
 COPY src/ ./src/
 
-# Metadata-only directives (zero filesystem bloat)
+# Metadata labels (adds zero file bloat)
 ENV NODE_ENV=production \\
     APP_VERSION=$APP_VERSION
 EXPOSE 3000
 
-# Drop root privileges before starting the app
+# Run as a non-root user for safety
 USER node
 
-# Exec-form entrypoint so Node runs directly as PID 1
+# JSON exec form so Node runs directly as PID 1
 ENTRYPOINT ["node", "src/server.js"]
 CMD ["--port", "3000"]`}
   />
@@ -70,90 +84,147 @@ CMD ["--port", "3000"]`}
 
 <div id="instruction-categories" className="scroll-mt-20">
   <ComparisonTable
-    caption="Core Dockerfile Instructions: Layers vs Metadata"
-    headers={['Instruction', 'Effect on Image', 'Key Architectural Behavior']}
+    caption="Core Dockerfile Instructions at a Glance"
+    headers={['Instruction', 'What It Changes', 'How Beginners Use It']}
     highlightColumn={1}
     rows={[
-      ['FROM <image>', 'Initializes base layers', 'Sets the starting rootfs and Image Config; every stage begins with FROM'],
-      ['RUN <cmd>', 'Creates filesystem layer', 'Executes command during build and commits resulting filesystem diff'],
-      ['COPY <src> <dst>', 'Creates filesystem layer', 'Copies files from build context (or prior stage via `--from`) into image'],
-      ['WORKDIR <path>', 'Metadata + dir creation', 'Sets working directory for subsequent RUN, COPY, CMD, ENTRYPOINT'],
-      ['ENV <k>=<v>', 'Metadata only (Config JSON)', 'Persists environment variables into built image and running containers'],
-      ['ARG <name>', 'Build-time only', 'Available only during `docker build` after declaration; omitted from runtime ENV'],
-      ['EXPOSE <port>', 'Documentation metadata', 'Documents listening port in Image Config; does NOT publish port (`-p` does)'],
-      ['USER <uid|name>', 'Metadata only', 'Sets UID/GID for subsequent RUN steps and default container runtime process'],
-      ['ENTRYPOINT / CMD', 'Metadata only', 'Defines default executable and arguments when container starts'],
+      ['FROM <image>', 'Starts base layers', 'First line of every stage; picks base OS/runtime (e.g. `node:22-alpine`)'],
+      ['RUN <command>', 'Adds filesystem layer', 'Installs packages or compiles code while building the image'],
+      ['COPY <src> <dst>', 'Adds filesystem layer', 'Copies local project files (or artifacts from earlier stages) into image'],
+      ['WORKDIR <path>', 'Creates dir + metadata', 'Sets the current folder for later `RUN`, `COPY`, and `CMD` lines'],
+      ['ENV <k>=<v>', 'Metadata only', 'Sets environment variables baked into running containers'],
+      ['ARG <name>', 'Build-time variable only', 'Passes temporary build flags (disappears once container runs)'],
+      ['EXPOSE <port>', 'Documentation metadata', 'Documents the app’s listening port (`-p` still required to publish!)'],
+      ['USER <name>', 'Metadata only', 'Switches away from root so subsequent steps and the app run safer'],
+      ['ENTRYPOINT / CMD', 'Metadata only', 'Sets default startup executable and default arguments'],
     ]}
   />
 </div>
 
 <ConceptExplanation
   id="cmd-vs-entrypoint"
-  title="`ENTRYPOINT` vs `CMD` and Why Exec Form Matters"
-  kind="implementation"
+  title="ENTRYPOINT vs CMD and Why Square Brackets Matter"
 >
   <p>
-    <code>ENTRYPOINT</code> defines the fixed executable of your container, while <code>CMD</code>{' '}
-    supplies default arguments (or a default command if no <code>ENTRYPOINT</code> is set). Passing
-    arguments at the end of <code>docker run myimage --port 8080</code> overrides <code>CMD</code>{' '}
-    while preserving <code>ENTRYPOINT</code>.
+    <code>ENTRYPOINT</code> sets the main program your container always runs, while{' '}
+    <code>CMD</code> supplies default flags (or a fallback command when no <code>ENTRYPOINT</code>{' '}
+    is given). If someone passes extra arguments at the end of <code>docker run myimage --port 8080</code>,
+    those arguments replace <code>CMD</code> while keeping <code>ENTRYPOINT</code> intact.
   </p>
   <p>
-    Always write <code>ENTRYPOINT</code> and <code>CMD</code> in <strong>JSON exec form</strong> (
-    <code>["node", "src/server.js"]</code>) rather than shell form (
-    <code>node src/server.js</code>). Shell form wraps your process inside{' '}
-    <code>/bin/sh -c</code>, which swallows <code>SIGTERM</code> signals during{' '}
-    <code>docker stop</code> and causes 10-second shutdown hangs.
+    Always write <code>ENTRYPOINT</code> and <code>CMD</code> in{' '}
+    <GlossaryTerm term="exec-form">JSON exec form</GlossaryTerm> (for example{' '}
+    <code>["node", "src/server.js"]</code>) instead of plain text without brackets. Without brackets
+    (&ldquo;shell form&rdquo;), Docker wraps your command inside <code>/bin/sh -c</code>—which can
+    swallow shutdown signals (<GlossaryTerm term="sigterm">SIGTERM</GlossaryTerm>) and make{' '}
+    <code>docker stop</code> freeze for 10 seconds every time.
   </p>
 </ConceptExplanation>
 
-<div id="copy-vs-add" className="scroll-mt-20">
-  <InfoCallout title="Prefer `COPY` Over `ADD`">
-    <code>COPY</code> performs a transparent, predictable file copy. <code>ADD</code> adds hidden
-    magic behavior: it automatically extracts local <code>.tar</code> archives and fetches remote
-    URLs (without verifying checksums cleanly). Unless you intentionally want automatic local tar
-    extraction, always use <code>COPY</code>.
-  </InfoCallout>
-</div>
-
-<WarningCallout title="`EXPOSE` Does Not Open Firewall or Host Ports">
-  Writing <code>EXPOSE 3000</code> in a Dockerfile is purely informational metadata for operators
-  and tools (and used by <code>docker run -P</code>). To actually reach a container from your host
-  browser or external network, you still must publish ports explicitly with{' '}
-  <code>docker run -p 3000:3000</code>.
+<WarningCallout title="EXPOSE Does Not Open Ports on Your Laptop">
+  Writing <code>EXPOSE 3000</code> in a Dockerfile is helpful documentation for teammates and
+  tools, but it does <strong>not</strong> actually publish port <code>3000</code> to your browser.
+  You still must pass <code>-p 3000:3000</code> when running the container.
 </WarningCallout>
 
-<KeyTakeaways
+<GoDeeper
+  id="under-the-hood"
+  title="Under the Hood: COPY vs ADD, and ARG vs ENV"
+  summary="When to prefer COPY over ADD and why build-time ARG values stay out of ENV"
+>
+  <p>
+    Both <code>COPY</code> and <code>ADD</code> copy files into an image, but <code>ADD</code> has
+    surprise side effects: it automatically unpacks local <code>.tar</code> archives and can
+    download remote URLs (without verifying signatures nicely). Stick to <code>COPY</code> unless
+    you intentionally want automatic local tar extraction.
+  </p>
+  <p>
+    Also keep <code>ARG</code> and <code>ENV</code> separate: <code>ENV</code> persists inside the
+    Image Config JSON for every future container, whereas <code>ARG</code> vanishes once{' '}
+    <code>docker build</code> finishes (unless copied into an <code>ENV</code> line like{' '}
+    <code>ENV APP_VERSION=$APP_VERSION</code>).
+  </p>
+</GoDeeper>
+
+<div id="try-builder" className="scroll-mt-20">
+  <DockerfileBuilder compact />
+</div>
+
+<RecapCard
   items={[
-    '`RUN` and `COPY` create filesystem layers; `ENV`, `EXPOSE`, `USER`, `CMD`, and `ENTRYPOINT` only update Image Config metadata.',
-    'Use JSON exec form (`["app", "--flag"]`) for `ENTRYPOINT` and `CMD` so your binary is PID 1 and handles `SIGTERM` directly.',
-    'Prefer `COPY` over `ADD`, and remember `ARG` exists only at build time whereas `ENV` persists at runtime.',
+    'RUN and COPY create new read-only filesystem layers; ENV, EXPOSE, USER, CMD, and ENTRYPOINT update metadata.',
+    'Use JSON exec form (["node", "server.js"]) so your app runs directly as PID 1 and handles docker stop cleanly.',
+    'Prefer COPY over ADD, use WORKDIR instead of RUN cd, and pass -p at runtime even when EXPOSE is declared.',
   ]}
 />
 
 <KnowledgeCheck
   questions={[
     {
-      question: 'Why should `ENTRYPOINT` and `CMD` use JSON exec form (`["python", "app.py"]`) instead of shell form (`python app.py`)?',
+      question: 'Why is JSON exec form (["python", "app.py"]) strongly preferred over shell form (python app.py) for CMD and ENTRYPOINT?',
       options: [
-        'Exec form runs the binary directly as PID 1 without wrapping it in `/bin/sh -c`, ensuring `SIGTERM` reaches the application.',
-        'Exec form skips downloading base image layers.',
-        'Shell form cannot read `ENV` variables.',
+        'Shell form cannot load files copied into the image via COPY.',
+        'Exec form automatically compresses filesystem layers by 50%.',
+        'Exec form runs Python directly as PID 1 so SIGTERM shutdown signals from docker stop reach your app immediately instead of getting swallowed by /bin/sh -c.',
+        'Shell form only works when building Windows containers.',
       ],
-      correctIndex: 0,
+      correctIndex: 2,
       explanation:
-        'Shell form spawns `/bin/sh -c` as PID 1, which often does not forward `SIGTERM` to child processes during `docker stop`.',
+        'Without square brackets, Docker wraps the command inside /bin/sh -c, which often fails to forward SIGTERM cleanly during docker stop and causes 10-second hangs.',
     },
     {
-      question: 'Which Dockerfile instruction makes a variable available ONLY during `docker build` and NOT inside the running container by default?',
+      type: 'spot-bug',
+      question: 'Click the line in this Dockerfile that causes docker stop to hang for 10 seconds before force-killing the server:',
+      lines: [
+        'FROM node:22-alpine',
+        'WORKDIR /app',
+        'COPY package.json package-lock.json ./',
+        'RUN npm ci --omit=dev',
+        'COPY src/ ./src/',
+        'ENV NODE_ENV=production',
+        'USER node',
+        'CMD node src/server.js',
+      ],
+      buggyLineIndex: 7,
+      fixHint: 'Use JSON exec form: CMD ["node", "src/server.js"] so Node runs directly as PID 1.',
+      explanation:
+        'CMD node src/server.js uses shell form, wrapping Node inside /bin/sh -c so SIGTERM signals are not forwarded cleanly to the Node process.',
+    },
+    {
+      type: 'multi-select',
+      question: 'Which Dockerfile instructions record only metadata or runtime configuration without adding new filesystem bytes?',
+      options: [
+        'ENV NODE_ENV=production',
+        'COPY src/ ./src/',
+        'EXPOSE 3000',
+        'RUN npm ci --omit=dev',
+      ],
+      correctIndices: [0, 2],
+      explanation:
+        'ENV, EXPOSE, USER, CMD, and ENTRYPOINT update the image config JSON (0B metadata), whereas COPY and RUN commit new filesystem layers.',
+    },
+    {
+      type: 'fill-command',
+      question: 'You declared EXPOSE 3000 in your Dockerfile. Complete the docker run command to actually publish container port 3000 to host port 3000:',
+      template: 'docker run -d ____ 3000:3000 my-api',
+      answer: '-p',
+      acceptableAnswers: ['--publish'],
+      placeholder: 'flag',
+      hint: 'Short flag that maps host_port:container_port',
+      explanation:
+        'EXPOSE only documents the listening port inside the image metadata; -p (or --publish) is still required at runtime to publish the port to your host.',
+    },
+    {
+      question: 'Which instruction passes a variable only during docker build and leaves it out of running containers?',
       options: [
         'ARG',
         'ENV',
         'WORKDIR',
+        'EXPOSE',
       ],
       correctIndex: 0,
       explanation:
-        '`ARG` defines build-time parameters scoped to the build stage; `ENV` persists into the Image Config for runtime containers.',
+        'ARG is scoped to build time and disappears once the build finishes unless explicitly copied into an ENV instruction; ENV persists into running containers.',
     },
   ]}
 />

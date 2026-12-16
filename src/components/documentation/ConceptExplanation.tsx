@@ -30,16 +30,18 @@ export function ConceptExplanation({
   const badge = kind ? KIND_LABELS[kind] : null;
 
   return (
-    <section id={id} className="my-7 space-y-3 scroll-mt-20">
+    <section id={id} className="my-8 space-y-3.5 scroll-mt-20">
       <div className="flex flex-wrap items-center gap-2.5">
-        <h2 className="text-lg font-semibold tracking-tight text-foreground">{title}</h2>
+        <h2 className="font-display text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+          {title}
+        </h2>
         {badge && (
-          <Badge variant={badge.variant} className="text-[11px]">
+          <Badge variant={badge.variant} className="text-xs">
             {badge.label}
           </Badge>
         )}
       </div>
-      <div className="space-y-3 text-sm leading-7 text-muted-foreground">{children}</div>
+      <div className="lesson-prose space-y-4">{children}</div>
     </section>
   );
 }

@@ -1,123 +1,129 @@
 export const sections = [
-  { id: 'learning-objectives', label: 'Learning Objectives' },
-  { id: 'timeline-overview', label: 'From Monolith to Open Standards' },
-  { id: 'milestones', label: 'Interactive Evolution Timeline' },
-  { id: 'oci-and-containerd', label: 'Actual Implementation: OCI & containerd' },
-  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'overview', label: 'How Docker Grew Up' },
+  { id: 'milestones', label: 'Evolution Timeline Diagram' },
+  { id: 'open-standards', label: 'Why Open Standards Matter' },
+  { id: 'under-the-hood', label: 'Under the Hood (Go Deeper)' },
+  { id: 'recap', label: 'Quick Recap' },
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
-<LearningObjectives
-  objectives={[
-    'Trace Docker’s architectural evolution from an LXC wrapper to modular OCI-compliant components.',
-    'Understand why Docker replaced LXC with libcontainer and later donated containerd and runc.',
-    'Recognize how BuildKit, Compose V2, and rootless mode modernized Docker.',
-  ]}
-/>
-
-<ConceptExplanation
-  id="timeline-overview"
-  title="From Monolithic LXC Wrapper to Modular Cloud-Native Standards"
-  kind="implementation"
->
+<ConceptExplanation id="overview" title="How Docker Evolved Into Open Industry Standards">
   <p>
-    Docker’s internal architecture today looks dramatically different from its 2013 release. Over a
-    decade of production usage, Docker decoupled its monolithic daemon into open, standardized
-    building blocks shared across the entire cloud-native ecosystem—including Kubernetes, Podman,
-    and cloud container services.
+    The Docker you install today is cleaner and faster than the very first 2013 version. Over time,
+    Docker broke its big all-in-one engine into smaller, open-source building blocks that anyone in
+    the industry can share.
+  </p>
+  <p>
+    Because of that split, an image you build with <code>docker build</code> on your laptop runs
+    not only on Docker—it also runs seamlessly on Kubernetes, AWS, Google Cloud, and Podman.
   </p>
 </ConceptExplanation>
 
 <div id="milestones" className="scroll-mt-20">
-  <InteractiveDiagram
-    title="Docker Architectural Evolution Timeline (2013 – Present)"
-    filename="docker-evolution.diagram"
-    nodes={[
-      {
-        id: '2013-lxc',
-        label: '2013 · Docker 0.1 (LXC + AUFS)',
-        sublabel: 'Initial Open-Source Release',
-        role: 'Docker began as a Python/Go wrapper orchestrating LXC user-space tools and AUFS storage.',
-        details: 'Tight coupling to external LXC versions caused behavior differences across Linux distributions.',
-      },
-      {
-        id: '2014-libcontainer',
-        label: '2014 · Docker 0.9 (libcontainer)',
-        sublabel: 'Native Go Kernel Integration',
-        role: 'Docker replaced LXC with its own Go library (`libcontainer`) calling Linux namespaces and cgroups directly.',
-      },
-      {
-        id: '2015-oci',
-        label: '2015 · OCI & runc',
-        sublabel: 'Open Container Initiative Founded',
-        role: 'Docker donated `libcontainer` and image specs to the Linux Foundation’s OCI, spawning `runc` as the universal low-level runtime.',
-      },
-      {
-        id: '2017-containerd',
-        label: '2017 · containerd & Moby Split',
-        sublabel: 'CNCF Graduated Supervisor',
-        role: 'Docker extracted container lifecycle supervision into `containerd`, allowing Kubernetes and Docker Engine to share the same runtime core.',
-      },
-      {
-        id: '2018-buildkit',
-        label: '2018–2022 · BuildKit & Compose V2',
-        sublabel: 'Parallel DAG Builds + Integrated CLI',
-        role: 'BuildKit introduced parallel build graphs, mount secrets, and rootless builds; Compose migrated from Python (`docker-compose`) to Go (`docker compose`).',
-      },
-    ]}
-  />
+  <InteractiveDiagram diagramId="docker-evolution" />
 </div>
 
-<div id="oci-and-containerd" className="scroll-mt-20">
+<div id="open-standards" className="scroll-mt-20">
   <StepByStep
-    title="Why Open Standards (OCI) Matter to You"
+    title="What Modern Docker Gives You Out of the Box"
     steps={[
       {
-        title: 'OCI Image Specification',
+        title: 'Universal OCI Images',
         description:
-          'An image built with `docker build` adheres to an open specification—so it runs identically in containerd, CRI-O, AWS ECS, Google Cloud Run, and Kubernetes.',
+          'Images follow the open OCI standard, so every major cloud and container tool reads the exact same format.',
       },
       {
-        title: 'OCI Runtime Specification',
+        title: 'Faster Parallel Builds (BuildKit)',
         description:
-          'Defines the standard `config.json` + `rootfs` bundle consumed by `runc`, `crun`, or sandboxed runtimes like gVisor and Kata Containers.',
+          'Modern Docker builds independent steps at the same time and caches smartly so builds stay fast.',
       },
       {
-        title: 'Modern BuildKit & Compose V2 Defaults',
+        title: 'Built-In Compose V2',
         description:
-          'Modern Docker Engine uses BuildKit by default and integrates Compose directly as `docker compose` (V2) rather than the deprecated Python V1 binary.',
+          'Multi-container apps now use the built-in `docker compose` command instead of the old separate `docker-compose` script.',
         code: 'docker compose version\n# Docker Compose version v2.x',
       },
     ]}
   />
 </div>
 
-<InfoCallout title="Kubernetes Deprecated dockershim, Not Docker Images">
-  When Kubernetes removed <code>dockershim</code> in v1.24, it simply dropped the extra translation
-  shim in front of Docker Engine and talked directly to <code>containerd</code>. Standard images
-  built with <code>docker build</code> continue working unchanged because they follow OCI specs.
-</InfoCallout>
+<GoDeeper
+  id="under-the-hood"
+  title="Under the Hood: OCI, runc, containerd & Kubernetes"
+  summary="How Docker donated its core engine pieces to the open-source community"
+>
+  <p>
+    In 2014, Docker replaced its external LXC dependency with its own native Go library called{' '}
+    <code>libcontainer</code>. A year later (2015), Docker helped launch the{' '}
+    <GlossaryTerm term="oci">Open Container Initiative (OCI)</GlossaryTerm> and donated{' '}
+    <code>runc</code> as the open low-level container runtime.
+  </p>
+  <p>
+    In 2017, Docker split out <code>containerd</code> as an independent supervisor daemon (now a
+    CNCF graduated project). When Kubernetes later removed <code>dockershim</code> in v1.24, it
+    did <em>not</em> drop support for Docker images—it simply started talking directly to{' '}
+    <code>containerd</code> using the exact same OCI image format.
+  </p>
+</GoDeeper>
 
-<KeyTakeaways
+<RecapCard
   items={[
-    'Docker transitioned from an LXC wrapper (2013) to native Go libcontainer (2014), OCI runc (2015), and modular containerd (2017).',
-    'Open Container Initiative (OCI) specs ensure images built by Docker run across any compliant container runtime or cloud orchestrator.',
-    'Modern Docker features BuildKit (parallel DAG builds, secret mounts) and Compose V2 (`docker compose`).',
+    'Docker evolved from a 2013 wrapper into modular open standards shared across the cloud industry.',
+    'Images created with docker build follow the OCI standard and run across Docker, Kubernetes, and major clouds.',
+    'Modern Docker ships with BuildKit for faster builds and built-in Compose V2 (docker compose).',
   ]}
 />
 
 <KnowledgeCheck
   questions={[
     {
-      question: 'Why did Docker images continue working on Kubernetes after `dockershim` was removed?',
+      question: 'If you build an image using docker build, why does it still run on Kubernetes today even after Kubernetes removed dockershim in v1.24?',
       options: [
-        'Because `docker build` produces OCI-compliant images that containerd and CRI-O pull and run natively.',
-        'Because Kubernetes rewrote all applications in Go.',
-        'Because Kubernetes still requires Docker Desktop.',
+        'Kubernetes still requires rewriting every Dockerfile into XML.',
+        'Kubernetes automatically boots a full VirtualBox VM for each Dockerfile.',
+        'Kubernetes silently invokes the docker build CLI on every pod startup.',
+        'Docker builds standard OCI images that Kubernetes runtimes like containerd and CRI-O execute directly.',
       ],
-      correctIndex: 0,
+      correctIndex: 3,
       explanation:
-        'Kubernetes dropped dockershim in favor of talking directly to containerd/CRI-O, both of which consume standard OCI images.',
+        'Standard Docker images follow the Open Container Initiative (OCI) format, so Kubernetes talks directly to containerd using the exact same image format.',
+    },
+    {
+      type: 'order-steps',
+      question: 'Order these milestones in Docker’s evolution toward open industry standards from earliest to latest.',
+      steps: [
+        'Docker splits out containerd as an independent supervisor daemon (2017).',
+        'Docker replaces external LXC with its own native Go library libcontainer (2014).',
+        'Kubernetes removes dockershim and talks directly to containerd for OCI images (v1.24).',
+        'Docker helps launch the Open Container Initiative (OCI) and donates runc (2015).',
+      ],
+      correctOrder: [1, 3, 0, 2],
+      explanation:
+        'Docker introduced libcontainer in 2014, donated runc to OCI in 2015, spun out containerd in 2017, and Kubernetes later connected directly to containerd.',
+    },
+    {
+      type: 'fill-command',
+      question: 'Complete the modern built-in Docker Compose V2 command to check the installed Compose version.',
+      template: 'docker ____ version',
+      answer: 'compose',
+      acceptableAnswers: ['compose'],
+      placeholder: 'subcommand',
+      hint: 'Compose V2 is built into the Docker CLI using a space instead of a hyphen',
+      explanation:
+        'Docker Compose V2 is integrated directly into the Docker CLI as docker compose.',
+    },
+    {
+      type: 'multi-select',
+      question: 'Which capabilities ship out of the box with modern Docker? (Select all that apply)',
+      options: [
+        'BuildKit for parallel build steps and smarter caching.',
+        'Mandatory reliance on the old external LXC scripts.',
+        'Universal OCI-standard images compatible across clouds, Podman, and Kubernetes.',
+        'Built-in Type-1 bare-metal hypervisors replacing Linux.',
+      ],
+      correctIndices: [0, 2],
+      explanation:
+        'Modern Docker produces open OCI images, uses BuildKit for fast parallel builds, and includes Compose V2.',
     },
   ]}
 />

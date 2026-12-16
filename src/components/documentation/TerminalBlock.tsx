@@ -31,42 +31,42 @@ export function TerminalBlock({
   return (
     <div
       className={cn(
-        'my-5 overflow-hidden rounded-lg border border-code-border bg-code-bg',
+        'my-6 overflow-hidden rounded-xl border border-code-border bg-code-bg shadow-2xs',
         className
       )}
     >
-      <div className="flex items-center justify-between border-b border-code-border bg-surface px-3.5 py-2">
-        <div className="flex items-center gap-2 text-xs font-medium text-foreground">
-          <Terminal className="h-3.5 w-3.5 text-brand" />
+      <div className="flex items-center justify-between border-b border-code-border bg-surface px-4 py-2.5">
+        <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+          <Terminal className="h-4 w-4 text-brand" />
           <span className="font-mono">{title}</span>
         </div>
         <button
           type="button"
           onClick={handleCopy}
           aria-label="Copy terminal command"
-          className="inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer"
         >
           {copied ? (
             <>
-              <Check className="h-3 w-3 text-emerald-500" />
+              <Check className="h-3.5 w-3.5 text-success" />
               <span>Copied</span>
             </>
           ) : (
             <>
-              <Copy className="h-3 w-3" />
+              <Copy className="h-3.5 w-3.5" />
               <span>Copy</span>
             </>
           )}
         </button>
       </div>
 
-      <div className="overflow-x-auto p-4 font-mono text-xs leading-6">
-        <div className="flex items-start gap-2 text-foreground">
-          <span className="select-none text-brand">$</span>
+      <div className="overflow-x-auto p-4 font-mono text-sm leading-6">
+        <div className="flex items-start gap-2.5 text-foreground">
+          <span className="select-none font-bold text-brand">$</span>
           <pre className="whitespace-pre-wrap break-all">{cleanCommand}</pre>
         </div>
         {output && (
-          <pre className="mt-3 border-t border-code-border pt-3 whitespace-pre-wrap text-[11px] leading-5 text-muted-foreground">
+          <pre className="mt-3 border-t border-code-border pt-3 whitespace-pre-wrap text-xs leading-6 text-muted-foreground">
             {output.trim()}
           </pre>
         )}

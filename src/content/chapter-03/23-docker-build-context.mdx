@@ -1,142 +1,161 @@
 export const sections = [
-  { id: 'learning-objectives', label: 'Learning Objectives' },
-  { id: 'what-is-build-context', label: 'What Is the Build Context?' },
+  { id: 'the-problem', label: 'Why docker build Froze Sending 40 GB' },
+  { id: 'what-is-build-context', label: 'What the Trailing Dot Actually Means' },
   { id: 'context-transfer-flow', label: 'Client-to-Daemon Context Flow' },
-  { id: 'context-scoping', label: 'Directory Scope & Path Boundaries' },
-  { id: 'remote-contexts', label: 'Git & Tarball Build Contexts' },
-  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'context-scoping', label: 'Common Build Context Commands' },
+  { id: 'try-it', label: 'Build Directly From Git' },
+  { id: 'under-the-hood', label: 'Under the Hood (Go Deeper)' },
+  { id: 'recap', label: 'Quick Recap' },
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
-<LearningObjectives
-  objectives={[
-    'Define the Docker build context and explain why the dot (`.`) in `docker build .` specifies the context root, not the Dockerfile path.',
-    'Trace how the CLI transfers context files to the Docker daemon or BuildKit worker.',
-    'Avoid slow builds and broken `COPY ../` errors by scoping build contexts cleanly.',
-  ]}
-/>
+<StoryHook id="the-problem" title="Story: Why Did docker build ~ Freeze Trying to Send 40 GB?">
+  <p>
+    A developer drops a quick test <code>Dockerfile</code> in their home directory (<code>~</code>)
+    and runs <code>docker build .</code>. Suddenly the terminal hangs with:{' '}
+    <code>Sending build context to Docker daemon 14.2 GB...</code>!
+  </p>
+  <p>
+    What just happened? The little dot <code>.</code> at the end of <code>docker build .</code> does{' '}
+    <em>not</em> mean &ldquo;here is my Dockerfile.&rdquo; It tells Docker to package up that{' '}
+    <strong>entire folder</strong> and ship it as the <GlossaryTerm term="build-context" />—including
+    Downloads, Photos, and every subdirectory!
+  </p>
+</StoryHook>
 
 <ConceptExplanation
   id="what-is-build-context"
-  title="The Dot in `docker build .` Is Not Just a Flag"
-  kind="mental-model"
+  title="Why the CLI Ships a Workspace Folder to the Builder"
 >
   <p>
-    Remember from Chapter 02 that Docker uses a <strong>client-server architecture</strong>: the{' '}
-    <code>docker</code> CLI might live on your laptop while <code>dockerd</code> runs inside a
-    Docker Desktop VM or on a remote build server. Because the daemon cannot read arbitrary folders
-    on your host disk directly, the CLI must first ship a workspace directory—called the{' '}
-    <strong>build context</strong>—to the builder.
+    Remember from Chapter 2 that Docker splits the <GlossaryTerm term="cli" /> from the engine (
+    <GlossaryTerm term="daemon">dockerd</GlossaryTerm> or remote builder). Because the builder might
+    live inside a VM or on a remote cloud server, it cannot read random folders off your laptop disk.
   </p>
   <p>
-    When you run <code>docker build -t myapp .</code>, the trailing <code>.</code> tells Docker to
-    use your <strong>current working directory</strong> as the build context root for every{' '}
-    <code>COPY</code> and <code>ADD</code> instruction.
+    So when you run <code>docker build -t myapp .</code>, the CLI zips up the folder you passed at
+    the end (<code>.</code>) and sends it to the builder. Every <code>COPY</code> instruction inside
+    your Dockerfile can only read paths located inside that sent workspace.
   </p>
 </ConceptExplanation>
 
 <div id="context-transfer-flow" className="scroll-mt-20">
-  <InteractiveDiagram
-    title="How the Build Context Travels from Client to Builder"
-    filename="build-context-flow.diagram"
-    nodes={[
-      {
-        id: 'scan',
-        label: '1. CLI Evaluates Context Root + .dockerignore',
-        sublabel: 'docker build -t app:1.0 .',
-        role: 'Scans the target directory (or Git URL) and filters out excluded paths matched by `.dockerignore`.',
-        details: 'With legacy builders, every remaining file is tarred up immediately; with BuildKit, files are streamed incrementally over gRPC.',
-      },
-      {
-        id: 'transfer',
-        label: '2. Transfer to Builder Worker',
-        sublabel: 'gRPC FileSync (BuildKit) · tar stream (legacy)',
-        role: 'Sends the Dockerfile and requested context files across the Unix socket, VM boundary, or SSH/TCP connection.',
-        details: 'Notice `Sending build context to Docker daemon 1.84GB` in legacy builds when `.dockerignore` is missing!',
-      },
-      {
-        id: 'copy-exec',
-        label: '3. `COPY` & `ADD` Read Strictly Inside Context',
-        sublabel: 'Sandboxed to Context Root',
-        role: 'All relative paths in `COPY src/ /app/src/` resolve relative to the context root—never outside it.',
-        details: 'Attempting `COPY ../shared ./shared` fails intentionally for build reproducibility and daemon security.',
-      },
-    ]}
-  />
+  <InteractiveDiagram diagramId="docker-build-context" />
 </div>
 
 <div id="context-scoping" className="scroll-mt-20">
   <ComparisonTable
-    caption="Common Build Context Scenarios"
-    headers={['Command', 'Context Root', 'Dockerfile Location', 'Result']}
+    caption="Choosing the Right Build Context Root"
+    headers={['Command', 'Context Root Sent', 'Dockerfile Path', 'Best For']}
     highlightColumn={1}
     rows={[
-      ['docker build .', 'Current directory (`.`)', './Dockerfile', 'Standard single-project build'],
-      ['docker build -f docker/prod.Dockerfile .', 'Current directory (`.`)', './docker/prod.Dockerfile', 'Monorepo or root access with clean subfolder Dockerfile'],
-      ['docker build ./services/api', './services/api', './services/api/Dockerfile', 'Scoped strictly to one microservice folder'],
-      ['docker build ~ (NEVER DO THIS)', 'Entire home directory!', '~/Dockerfile', 'Attempts to scan/transfer Downloads, Photos, SSH keys'],
+      ['docker build .', 'Current folder (`.`)', './Dockerfile', 'Standard single-app repository'],
+      ['docker build -f docker/prod.Dockerfile .', 'Repo root (`.`)', './docker/prod.Dockerfile', 'Clean Dockerfile organization in subfolders or monorepos'],
+      ['docker build ./services/api', './services/api', './services/api/Dockerfile', 'Isolating a single microservice folder'],
+      ['docker build ~ (Avoid!)', 'Entire home folder!', '~/Dockerfile', 'Mistake: ships Downloads, SSH keys, and personal files'],
     ]}
   />
 </div>
 
-<WarningCallout title="Why `COPY ../common /app/common` Fails">
-  The builder sandbox cannot climb above the build context root with <code>../</code> because
-  parent directories are never transferred to the daemon. In a monorepo where a service needs shared
-  libraries from a sibling directory, run <code>docker build -f services/api/Dockerfile .</code>{' '}
-  from the <strong>repository root</strong> so both <code>services/api/</code> and{' '}
-  <code>packages/shared/</code> sit inside the context—and pair it with a tight{' '}
-  <code>.dockerignore</code>.
+<WarningCallout title="Why COPY ../common Fails">
+  The builder sandbox cannot climb upward with <code>../</code> to grab files outside the build
+  context root, because parent folders were never sent! In a monorepo where a service needs a
+  sibling <code>packages/shared</code> folder, run{' '}
+  <code>docker build -f services/api/Dockerfile .</code> from the <strong>repo root</strong> paired
+  with a tight <code>.dockerignore</code>.
 </WarningCallout>
 
-<div id="remote-contexts" className="scroll-mt-20">
-  <TerminalBlock
-    title="Building Directly from a Remote Git Repository Context"
-    command="docker build -t my-tool:main https://github.com/acme/cli-tool.git#main:docker"
-    output={`[+] Building 12.4s (8/8) FINISHED
+<TryItBlock
+  id="try-it"
+  title="Use a Remote Git Repository as Your Build Context"
+  goal="You don’t even need a local folder—Docker can clone a Git repo branch directly as the build context."
+  command="docker build -t my-tool:main https://github.com/acme/cli-tool.git#main:docker"
+  output={`[+] Building 12.4s (8/8) FINISHED
  => [internal] load git source https://github.com/acme/cli-tool.git#main:docker
  => [internal] load metadata for docker.io/library/golang:1.23-alpine
  => exporting to image sha256:41f8c2b9...`}
-  />
-</div>
+/>
 
-<InfoCallout title="BuildKit Named Contexts (`--build-context`)">
-  Modern BuildKit also supports attaching secondary directories or images with{' '}
-  <code>docker build --build-context shared=../shared-assets .</code>, allowing{' '}
-  <code>COPY --from=shared . /assets</code> without pulling your entire monorepo into the main
-  context.
-</InfoCallout>
+<GoDeeper
+  id="under-the-hood"
+  title="Under the Hood: BuildKit Lazy File Sync & Named Contexts (--build-context)"
+  summary="How modern BuildKit avoids transferring unused files and attaches secondary directories"
+>
+  <p>
+    Whereas the legacy Docker builder archived the entire workspace into one tarball upfront, modern{' '}
+    <GlossaryTerm term="buildkit" /> streams files incrementally over gRPC—fetching only the paths
+    actually referenced by <code>COPY</code>/<code>ADD</code> instructions (still respecting{' '}
+    <code>.dockerignore</code> rules).
+  </p>
+  <p>
+    BuildKit also lets you mount secondary directories or published images via named contexts, such
+    as <code>docker build --build-context shared=../shared-assets .</code> followed by{' '}
+    <code>COPY --from=shared . /assets</code>—without pulling your whole monorepo into the main
+    context.
+  </p>
+</GoDeeper>
 
-<KeyTakeaways
+<RecapCard
   items={[
-    'The path argument at the end of `docker build` defines the build context sent to the builder, not just where the Dockerfile lives.',
-    '`COPY` and `ADD` can only reference paths inside the build context root (`../` escapes are forbidden).',
-    'In monorepos, pass the repository root as context with `-f path/to/Dockerfile`, or use BuildKit `--build-context` to keep transfers minimal.',
+    'The trailing path in docker build . sets the build context root, not the Dockerfile path.',
+    'COPY cannot escape upward (../) beyond the build context root.',
+    'Scope builds to a dedicated project folder or run from the repo root with -f and .dockerignore.',
   ]}
 />
 
 <KnowledgeCheck
   questions={[
     {
-      question: 'You run `docker build -f infra/Dockerfile .` from `/repo`. Inside `infra/Dockerfile`, what directory does `COPY package.json ./` look in?',
+      question: 'You run docker build -f infra/Dockerfile . while inside /repo. Where does COPY package.json ./ look for package.json?',
       options: [
-        '/repo/package.json (the build context root `.`).',
-        '/repo/infra/package.json.',
-        'Your home directory `~/package.json`.',
+        '/repo/infra/package.json (next to the Dockerfile)',
+        '/repo/package.json (inside the build context root .)',
+        '~/package.json in your home directory',
+        '/var/lib/docker/package.json inside the daemon directory',
       ],
-      correctIndex: 0,
+      correctIndex: 1,
       explanation:
-        '`COPY` resolves source paths relative to the build context root (`.`), regardless of where the `-f` Dockerfile is located.',
+        'Regardless of where the -f Dockerfile is located, COPY resolves relative source paths starting from the build context root (.).',
     },
     {
-      question: 'Why does `COPY ../shared-lib /app/lib` fail during `docker build .`?',
-      options: [
-        'Paths outside the build context root are not sent to the Docker builder and cannot be accessed by `COPY`.',
-        '`COPY` only accepts absolute host paths starting with `/Users`.',
-        'Docker does not support copying directories.',
+      type: 'spot-bug',
+      question: 'Click the line that fails during docker build ./services/api because the builder cannot climb outside the build context:',
+      lines: [
+        'FROM node:22-alpine',
+        'WORKDIR /app',
+        'COPY package.json package-lock.json ./',
+        'RUN npm ci --omit=dev',
+        'COPY ../shared ./shared',
+        'COPY src/ ./src/',
+        'CMD ["node", "src/server.js"]',
       ],
-      correctIndex: 0,
+      buggyLineIndex: 4,
+      fixHint: 'Build from the repo root using docker build -f services/api/Dockerfile . (with .dockerignore) or pass --build-context shared=../shared.',
       explanation:
-        'For security and portability across client-server boundaries, the builder is sandboxed to the transferred build context.',
+        'Files above the build context root are never sent to the builder sandbox, so parent traversal with ../ always fails.',
+    },
+    {
+      type: 'fill-command',
+      question: 'Complete the BuildKit command to attach ../shared-assets as a secondary named context called shared without expanding the main context:',
+      template: 'docker build ____ shared=../shared-assets .',
+      answer: '--build-context',
+      placeholder: 'flag',
+      hint: 'Allows COPY --from=shared inside the Dockerfile',
+      explanation:
+        '--build-context name=path attaches an extra local directory or image so the Dockerfile can reference it via COPY --from=shared.',
+    },
+    {
+      type: 'multi-select',
+      question: 'Which statements accurately describe how the Docker build context works?',
+      options: [
+        'The trailing path in docker build . sets the build context root, not the Dockerfile directory',
+        'Running docker build . from your home folder (~) exposes Downloads, SSH keys, and personal directories to the build',
+        'Modern BuildKit streams files incrementally over gRPC, fetching only paths referenced by COPY or ADD (respecting .dockerignore)',
+        'Passing -f docker/prod.Dockerfile automatically shrinks the build context to the docker/ folder',
+      ],
+      correctIndices: [0, 1, 2],
+      explanation:
+        'The trailing argument defines the context root sent to the builder; -f only picks the Dockerfile path without changing the context root.',
     },
   ]}
 />

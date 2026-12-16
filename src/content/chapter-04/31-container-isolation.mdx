@@ -1,21 +1,29 @@
 export const sections = [
-  { id: 'learning-objectives', label: 'Learning Objectives' },
-  { id: 'isolation-architecture', label: 'Interactive Container Isolation Diagram' },
+  { id: 'analogy', label: 'Analogy: Walls vs Budgets' },
+  { id: 'isolation-architecture', label: 'Container Isolation Diagram' },
   { id: 'linux-namespaces', label: 'The Seven Linux Namespaces' },
-  { id: 'cgroups-v2', label: 'Control Groups (cgroups v2)' },
-  { id: 'security-boundaries', label: 'Namespaces Are Not the Whole Security Story' },
-  { id: 'inspecting-namespaces', label: 'Inspecting Kernel Namespaces on Linux' },
-  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'cgroups-v2', label: 'cgroups v2 Resource Limits' },
+  { id: 'try-it', label: 'See Real Namespace IDs' },
+  { id: 'under-the-hood', label: 'Under the Hood (Go Deeper)' },
+  { id: 'recap', label: 'Quick Recap' },
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
-<LearningObjectives
-  objectives={[
-    'Distinguish clearly between what Linux namespaces isolate (resource visibility) and what cgroups enforce (resource consumption).',
-    'Describe the role of PID, NET, MNT, UTS, IPC, USER, and CGROUP namespaces in shaping a container.',
-    'Identify how additional kernel controls—capabilities, seccomp, and LSMs—harden the shared-kernel boundary.',
-  ]}
-/>
+<AnalogyCard
+  id="analogy"
+  title="Hotel Keycards (Namespaces) vs Circuit Breakers (cgroups)"
+  metaphor="Visibility vs Budgets"
+>
+  <p>
+    Running several apps on one Linux machine needs two separate protections:
+  </p>
+  <p>
+    A <GlossaryTerm term="namespace" /> works like a <strong>hotel room keycard</strong>—it makes
+    each guest see only their own room, bed, and phone line without noticing other guests. A{' '}
+    <GlossaryTerm term="cgroup" /> works like an <strong>electrical circuit breaker</strong>—it stops
+    one guest from plugging in ten space heaters and tripping power for the whole building!
+  </p>
+</AnalogyCard>
 
 <div id="isolation-architecture" className="scroll-mt-20">
   <LessonDiagram diagramId="container-isolation" />
@@ -23,128 +31,163 @@ export const sections = [
 
 <ConceptExplanation
   id="linux-namespaces"
-  title="Namespaces: Partitioning What a Process Can See"
-  kind="implementation"
+  title="Namespaces: Controlling What a Container Can See"
 >
   <p>
-    A <strong>Linux namespace</strong> wraps a global kernel resource in an abstraction so processes
-    inside the namespace appear to have their own private instance. When you run a container, Docker
-    configures a set of namespaces per container (though containers can selectively share them, such
-    as sharing a network namespace in Kubernetes pods or with <code>--network container:name</code>).
+    A Linux namespace wraps a global OS resource—such as process IDs, network cards, or folders—so
+    processes inside a container only see their own private slice. Docker automatically spins up up
+    to seven namespaces when launching a container:
   </p>
 </ConceptExplanation>
 
 <ComparisonTable
-  caption="Core Linux Namespaces Used by Containers"
-  headers={['Namespace', 'Kernel Flag', 'What It Isolates Inside the Container']}
+  caption="The Seven Linux Namespaces Behind Every Container"
+  headers={['Namespace', 'Kernel Flag', 'What It Hides / Gives Each Container']}
   rows={[
-    ['PID', 'CLONE_NEWPID', 'Process ID numbering; the app sees itself as PID 1 and cannot see or signal host processes.'],
-    ['NET', 'CLONE_NEWNET', 'Network interfaces (lo, eth0), IP addresses, routing tables, iptables rules, and port bindings.'],
-    ['MNT', 'CLONE_NEWNS', 'Filesystem mount points; gives the container an isolated root directory via OverlayFS pivot_root.'],
-    ['UTS', 'CLONE_NEWUTS', 'Hostname and NIS domain name (defaults to the short 12-char container ID unless --hostname is set).'],
-    ['IPC', 'CLONE_NEWIPC', 'System V IPC objects and POSIX message queues / shared memory segments.'],
-    ['USER', 'CLONE_NEWUSER', 'UID/GID mappings; allows UID 0 (root) inside the container to map to an unprivileged UID on the host (optional/rootless).'],
-    ['CGROUP', 'CLONE_NEWCGROUP', 'Virtualizes /proc/self/cgroup paths so a container sees itself at the root of its own cgroup subtree.'],
+    ['PID', 'CLONE_NEWPID', 'Private process list starting at PID 1; cannot see or kill neighbor apps'],
+    ['NET', 'CLONE_NEWNET', 'Own IP address, eth0 interface, port bindings, and routing table'],
+    ['MNT', 'CLONE_NEWNS', 'Own root filesystem (/) isolated via OverlayFS'],
+    ['UTS', 'CLONE_NEWUTS', 'Own hostname (defaults to the 12-character container ID)'],
+    ['IPC', 'CLONE_NEWIPC', 'Private shared memory segments and message queues'],
+    ['USER', 'CLONE_NEWUSER', 'Maps UID 0 (root inside) to an ordinary unprivileged user outside (rootless mode)'],
+    ['CGROUP', 'CLONE_NEWCGROUP', 'Hides host cgroup paths so containers see only their own limit folder'],
   ]}
 />
 
 <ConceptExplanation
   id="cgroups-v2"
-  title="Control Groups (cgroups v2): Limiting What a Process Can Use"
-  kind="implementation"
+  title="cgroups v2: Capping CPU, Memory, and Disk Bandwidth"
 >
   <p>
-    Namespaces alone do not stop a container from consuming 100% of host CPU cores or exhausting
-    every megabyte of RAM. That job belongs to <strong>Control Groups (cgroups)</strong>. Modern
-    Linux distributions (Ubuntu 22.04+, Debian 11+, Fedora, RHEL 9+) use unified{' '}
-    <strong>cgroups v2</strong> mounted at <code>/sys/fs/cgroup</code>.
+    Namespaces alone won&apos;t stop a runaway loop from eating 100% of host RAM or CPU.{' '}
+    <strong>Control Groups (cgroups v2)</strong> mounted at <code>/sys/fs/cgroup</code> let Docker
+    enforce strict hardware ceilings per container.
   </p>
   <p>
-    Notice a subtle detail: inside a container, tools like <code>free -m</code> or <code>top</code>{' '}
-    read <code>/proc/meminfo</code> and <code>/proc/cpuinfo</code>, which are not virtualized by
-    namespaces—so they still report the host&apos;s total RAM and CPU cores unless a runtime
-    library is cgroup-aware (modern JVM, Go <code>GOMAXPROCS</code>/<code>GOMEMLIMIT</code>, and
-    .NET check <code>/sys/fs/cgroup/memory.max</code> and <code>cpu.max</code>).
+    Watch out for one classic surprise: standard tools like <code>free -m</code> or <code>top</code>{' '}
+    inside a container read <code>/proc/meminfo</code>, which namespaces do <em>not</em> filter—so
+    they still show the server&apos;s full RAM! Modern runtimes (Java, Go <code>GOMEMLIMIT</code>,
+    .NET) specifically check <code>/sys/fs/cgroup/memory.max</code> instead.
   </p>
 </ConceptExplanation>
 
-<div id="security-boundaries" className="scroll-mt-20">
-  <ComponentDetails
-    title="Defense-in-Depth Beyond Namespaces & cgroups"
-    items={[
-      {
-        name: 'Linux Capabilities (Dropped by Default)',
-        mechanism: '14 default caps instead of full root',
-        role: 'Even as UID 0 inside a container, Docker drops dangerous root privileges like CAP_SYS_ADMIN, CAP_SYS_MODULE, and CAP_NET_ADMIN.',
-      },
-      {
-        name: 'seccomp-bpf Syscall Filter',
-        mechanism: 'Blocks ~44 risky syscalls by default',
-        role: 'Prevents container processes from invoking kernel-level syscalls like kexec_load, reboot, or keyctl.',
-      },
-      {
-        name: 'AppArmor / SELinux Profiles',
-        mechanism: 'Mandatory Access Control (MAC)',
-        role: 'Restricts writes to sensitive /proc and /sys paths and prevents container breakouts via host filesystem labels.',
-      },
-    ]}
-  />
-</div>
-
-<div id="inspecting-namespaces" className="scroll-mt-20">
-  <TerminalBlock
-    title="Comparing Host PID vs Container PID and Namespace Inodes"
-    command="docker top web && ls -l /proc/$(docker inspect -f '{{.State.Pid}}' web)/ns"
-    output={`UID   PID    PPID   CMD
+<TryItBlock
+  id="try-it"
+  title="View Container Namespace IDs on Linux"
+  goal="Inspect a container's processes with docker top and list the actual kernel namespace handles under /proc/<pid>/ns."
+  command="docker top web && ls -l /proc/$(docker inspect -f '{{.State.Pid}}' web)/ns"
+  output={`UID   PID    PPID   CMD
 root  4142   4120   nginx: master process nginx -g daemon off;
-101   4189   4142   nginx: worker process
 
 lrwxrwxrwx 1 root root 0 ipc -> 'ipc:[4026532714]'
 lrwxrwxrwx 1 root root 0 mnt -> 'mnt:[4026532712]'
 lrwxrwxrwx 1 root root 0 net -> 'net:[4026532717]'
-lrwxrwxrwx 1 root root 0 pid -> 'pid:[4026532715]'
-lrwxrwxrwx 1 root root 0 uts -> 'uts:[4026532713]'`}
-  />
-</div>
+lrwxrwxrwx 1 root root 0 pid -> 'pid:[4026532715]'`}
+/>
 
-<WarningCallout title="Why --privileged Disables Almost All Isolation">
-  Passing <code>--privileged</code> grants all Linux capabilities, disables seccomp and AppArmor
-  confinement, and exposes host devices under <code>/dev</code>. Never use{' '}
-  <code>--privileged</code> in production unless running specialized infrastructure agents—prefer
-  targeted capability grants such as <code>--cap-add NET_BIND_SERVICE</code>.
-</WarningCallout>
+<GoDeeper
+  id="under-the-hood"
+  title="Under the Hood: Capabilities, seccomp-bpf, and Why --privileged Is Dangerous"
+  summary="How Docker strips root powers inside the shared kernel"
+>
+  <p>
+    Because every container still calls the <strong>same shared host Linux kernel</strong>, Docker
+    adds three extra security layers beyond namespaces and cgroups:
+  </p>
+  <ul>
+    <li>
+      <strong>Dropped Linux Capabilities:</strong> Even as root inside a container, dangerous powers
+      like loading kernel modules (<code>CAP_SYS_MODULE</code>) or changing system clocks are stripped—leaving only ~14 safe defaults.
+    </li>
+    <li>
+      <strong><GlossaryTerm term="seccomp" /> Filter:</strong> Blocks roughly 44 risky system calls
+      (such as <code>reboot</code> or <code>kexec_load</code>) by default.
+    </li>
+    <li>
+      <strong>AppArmor / SELinux:</strong> Enforces mandatory path rules blocking access to sensitive
+      host kernel trees.
+    </li>
+  </ul>
+  <p>
+    Passing <code>--privileged</code> turns off almost all of these safeguards and exposes host{' '}
+    <code>/dev</code> hardware. Never use <code>--privileged</code> when a single capability like{' '}
+    <code>--cap-add NET_BIND_SERVICE</code> is enough!
+  </p>
+</GoDeeper>
 
-<KeyTakeaways
+<RecapCard
   items={[
-    'Namespaces isolate visibility (PIDs, network stack, mounts, hostname, IPC, users), while cgroups enforce resource budgets.',
-    'Containers share the host Linux kernel; any syscall runs directly on that single kernel.',
-    'Docker pairs namespaces and cgroups with dropped capabilities, a default seccomp profile, and AppArmor/SELinux to shrink the kernel attack surface.',
+    'Namespaces isolate what a container can see (PIDs, network stack, mounts, hostname, IPC, users).',
+    'cgroups v2 control how much CPU, RAM, and disk bandwidth a container is allowed to spend.',
+    'Because containers share one host kernel, Docker adds capability drops, seccomp-bpf, and AppArmor/SELinux—avoid --privileged.',
   ]}
 />
 
 <KnowledgeCheck
   questions={[
     {
-      question: 'Which kernel mechanism gives each container its own private IP address, routing table, and loopback interface?',
+      question: 'You cap a container at --memory=512m on a 32 GB Linux server, yet running free -m inside the container shows 32 GB. Why?',
       options: [
-        'cgroups v2 memory controller',
-        'The NET namespace (CLONE_NEWNET)',
-        'The UTS namespace (CLONE_NEWUTS)',
+        'Docker ignores --memory flags whenever free -m is installed.',
+        '512m refers only to CPU L3 cache rather than RAM.',
+        'Namespaces automatically grant every container full host memory.',
+        'cgroups enforce the 512 MB cap via /sys/fs/cgroup/memory.max, but free -m reads /proc/meminfo which namespaces do not virtualize.',
       ],
-      correctIndex: 1,
+      correctIndex: 3,
       explanation:
-        'CLONE_NEWNET isolates the entire network stack (interfaces, routes, sockets, iptables), whereas UTS only isolates hostname/domainname.',
+        'Standard Linux tools like free -m read unfiltered /proc/meminfo, whereas modern runtimes (JVM, Go GOMEMLIMIT, .NET) check /sys/fs/cgroup/memory.max.',
     },
     {
-      question: 'Inside a container capped with --memory=512m on a 32 GB Linux host, why might older tools like free -m still show 32 GB?',
+      type: 'spot-bug',
+      question: 'Click the flag in this launch command that dangerously disables capability drops, seccomp-bpf, AppArmor/SELinux, and exposes host /dev devices:',
+      lines: [
+        'docker run -d \\',
+        '  --name edge-proxy \\',
+        '  --memory=512m \\',
+        '  --cpus=1.0 \\',
+        '  --privileged \\',
+        '  -p 80:80 \\',
+        '  nginx:1.27-alpine',
+      ],
+      buggyLineIndex: 4,
+      fixHint: 'Remove --privileged and grant only the specific capability needed, such as --cap-add NET_BIND_SERVICE.',
+      explanation:
+        'Because containers share the host kernel, --privileged strips almost every containment boundary. Use least-privilege --cap-add flags instead.',
+    },
+    {
+      type: 'multi-select',
+      question: 'Which kernel containment layers does Docker apply by default because containers share one host Linux kernel?',
       options: [
-        'Docker ignores --memory flags on Linux.',
-        'cgroups enforce the 512 MB cap in the kernel, but /proc/meminfo is not virtualized by standard Linux namespaces.',
-        'free -m reads swap space instead of RAM.',
+        'Dropping dangerous Linux capabilities (like CAP_SYS_MODULE), keeping only ~14 safe defaults',
+        'A seccomp-bpf filter blocking roughly 44 risky system calls such as reboot and kexec_load',
+        'AppArmor or SELinux profiles blocking access to sensitive host kernel paths',
+        'Spinning up a separate hardware hypervisor and dedicated kernel for each container',
+      ],
+      correctIndices: [0, 1, 2],
+      explanation:
+        'Alongside namespaces and cgroups, Docker relies on dropped capabilities, seccomp-bpf filters, and AppArmor/SELinux to protect the shared host kernel.',
+    },
+    {
+      type: 'fill-command',
+      question: 'Complete the Docker command to inspect the running processes inside container web from the host:',
+      template: 'docker ____ web',
+      answer: 'top',
+      placeholder: 'subcommand',
+      hint: 'Displays PID, UID, and CMD of processes inside a running container',
+      explanation:
+        'docker top lists the processes running inside a container along with their host PIDs and UIDs.',
+    },
+    {
+      question: 'Which Linux namespace gives a container its own IP address, eth0 interface, port space, and routing table?',
+      options: [
+        'The UTS namespace (CLONE_NEWUTS)',
+        'The NET namespace (CLONE_NEWNET)',
+        'The IPC namespace (CLONE_NEWIPC)',
+        'The MNT namespace (CLONE_NEWNS)',
       ],
       correctIndex: 1,
       explanation:
-        'Memory limits are enforced via cgroup accounting, not /proc virtualization; modern runtimes explicitly inspect /sys/fs/cgroup/memory.max.',
+        'CLONE_NEWNET isolates the network stack, whereas UTS only isolates hostname, IPC isolates shared memory/queues, and MNT isolates mount points.',
     },
   ]}
 />

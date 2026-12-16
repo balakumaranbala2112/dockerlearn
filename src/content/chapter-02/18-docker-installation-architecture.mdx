@@ -1,155 +1,166 @@
 export const sections = [
-  { id: 'learning-objectives', label: 'Learning Objectives' },
-  { id: 'kernel-requirement', label: 'Why OS Matters for Docker' },
-  { id: 'linux-native', label: 'Native Execution on Linux' },
-  { id: 'macos-windows-vm', label: 'macOS & Windows (WSL 2 / Virtualization)' },
-  { id: 'platform-comparison', label: 'Platform Architecture Comparison' },
-  { id: 'performance-gotchas', label: 'Filesystem & Networking Differences' },
-  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'the-problem', label: 'Why Mac & Windows Need Docker Desktop' },
+  { id: 'kernel-requirement', label: 'Linux Containers Need a Linux Kernel' },
+  { id: 'macos-windows-vm', label: 'Architecture Across Linux, Mac & Windows' },
+  { id: 'platform-comparison', label: 'Linux vs macOS vs Windows' },
+  { id: 'try-it', label: 'See Which Kernel Docker Uses' },
+  { id: 'under-the-hood', label: 'Under the Hood (Go Deeper)' },
+  { id: 'recap', label: 'Quick Recap' },
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
-<LearningObjectives
-  objectives={[
-    'Explain why Docker Engine runs natively on Linux without a hypervisor.',
-    'Describe how Docker Desktop (and OrbStack/Colima) run Linux containers on macOS and Windows using a lightweight Linux VM or WSL 2.',
-    'Identify cross-platform bind-mount performance pitfalls and how to avoid them.',
-  ]}
-/>
+<StoryHook id="the-problem" title="Story: Why Did Docker Install in 30 Seconds on Ubuntu, Yet Needs Docker Desktop on Mac & Windows?">
+  <p>
+    On a Linux server, installing Docker takes one lightweight package command and starts up in a
+    blink. On a MacBook or Windows laptop, Docker asks you to install <strong>Docker Desktop</strong>{' '}
+    (or OrbStack / Rancher Desktop), which allocates a background slice of RAM.
+  </p>
+  <p>
+    Why the difference? It comes down to one rule you saw in Chapter 1: Linux containers always
+    share a Linux <GlossaryTerm term="kernel" />—and macOS and Windows don’t have one natively!
+  </p>
+</StoryHook>
 
 <ConceptExplanation
   id="kernel-requirement"
-  title="Linux Containers Always Need a Linux Kernel"
-  kind="platform"
+  title="Native on Linux, Tiny Linux VM Everywhere Else"
 >
   <p>
-    Because Linux containers are built directly out of Linux kernel primitives (<code>namespaces</code>,{' '}
-    <code>cgroups</code>, <code>OverlayFS</code>, and Linux syscalls), a macOS XNU kernel or a
-    Windows NT kernel cannot execute Linux ELF binaries natively on its own.
+    Because Linux containers rely directly on Linux kernel features (<GlossaryTerm term="namespace">namespaces</GlossaryTerm>,{' '}
+    <GlossaryTerm term="cgroup">cgroups</GlossaryTerm>, and <GlossaryTerm term="overlayfs" />), a
+    macOS or Windows kernel cannot run Linux container processes directly by itself.
   </p>
   <p>
-    This creates a fundamental architectural difference between running Docker on a{' '}
-    <strong>Linux host</strong> versus running Docker on a <strong>macOS or Windows workstation</strong>.
-  </p>
-</ConceptExplanation>
-
-<ConceptExplanation
-  id="linux-native"
-  title="Linux Hosts: Direct Native Execution"
-  kind="implementation"
->
-  <p>
-    On Ubuntu, Debian, Fedora, or RHEL, installing <code>docker-ce</code> runs{' '}
-    <code>dockerd</code>, <code>containerd</code>, and <code>runc</code> directly as standard Linux
-    systemd services. Every container is just a regular Linux process visible in the host kernel
-    process tree, with zero hypervisor, zero VM memory reservation, and native NVMe bind-mount speed.
+    On <strong>Linux</strong>, Docker Engine runs right on your machine’s kernel with zero virtual
+    machine in between. On <strong>macOS</strong> and <strong>Windows</strong>, Docker Desktop
+    quietly boots one small, fast Linux virtual machine in the background (using Apple’s
+    virtualization on Mac, or <GlossaryTerm term="wsl2" /> on Windows) so all your Linux containers
+    still run inside a genuine Linux kernel.
   </p>
 </ConceptExplanation>
 
 <div id="macos-windows-vm" className="scroll-mt-20">
-  <InteractiveDiagram
-    title="Docker Desktop on macOS & Windows (WSL 2)"
-    filename="docker-installation-arch.diagram"
-    nodes={[
-      {
-        id: 'host-cli',
-        label: 'Host CLI & Docker Desktop UI',
-        sublabel: 'macOS (darwin) or Windows (win32)',
-        role: 'Native `docker` CLI on your laptop sends REST API requests over a forwarded socket or Windows named pipe (`//./pipe/docker_engine`).',
-        details: 'You run commands normally in Terminal, iTerm2, PowerShell, or VS Code.',
-      },
-      {
-        id: 'vm-layer',
-        label: 'Lightweight Linux VM Boundary',
-        sublabel: 'macOS Virtualization.framework · Windows WSL 2 Hyper-V',
-        role: 'Boots a minimal, purpose-built Linux kernel in ~2 seconds to supply namespaces, cgroups v2, and OverlayFS.',
-        details: 'On Windows, WSL 2 runs a real Microsoft-maintained Linux kernel inside a lightweight utility VM.',
-      },
-      {
-        id: 'vm-engine',
-        label: 'dockerd + containerd + runc (Inside VM)',
-        sublabel: 'Linux User-Space Engine',
-        role: 'Executes all container builds and Linux container workloads inside the Linux VM rather than on the host kernel.',
-        details: 'Port publishing (`-p 8080:80`) is automatically proxied from the VM back to host `localhost`.',
-      },
-      {
-        id: 'fs-bridge',
-        label: 'Host File Sharing Bridge',
-        sublabel: 'VirtioFS (macOS) · 9P / Plan9 (WSL 2)',
-        role: 'Translates `-v $(pwd):/app` bind mounts across the VM boundary between APFS/NTFS and the Linux container rootfs.',
-        details: 'Crossing the VM filesystem boundary is the #1 cause of slow dev builds on macOS/Windows.',
-      },
-    ]}
-  />
+  <InteractiveDiagram diagramId="docker-installation-arch" />
 </div>
 
 <div id="platform-comparison" className="scroll-mt-20">
   <ComparisonTable
-    caption="Docker Architecture Across Operating Systems"
-    headers={['Aspect', 'Linux (Docker Engine)', 'macOS (Docker Desktop / OrbStack)', 'Windows (WSL 2 Backend)']}
+    caption="How Docker Runs Across Operating Systems"
+    headers={['Feature', 'Linux (Docker Engine)', 'macOS (Docker Desktop)', 'Windows (WSL 2 Backend)']}
     highlightColumn={1}
     rows={[
-      ['Hypervisor / VM required?', 'No (runs directly on host kernel)', 'Yes (Apple Virtualization.framework)', 'Yes (WSL 2 lightweight utility VM)'],
-      ['Daemon socket path', '/var/run/docker.sock', '~/.docker/run/docker.sock', '//./pipe/docker_engine (or WSL sock)'],
-      ['Host network mode (`--network host`)', 'Shares real host NICs', 'Shares VM NIC (limited host parity)', 'Supported via Desktop opt-in / WSL'],
-      ['Bind mount I/O speed', 'Native NVMe speed', 'Fast with VirtioFS, slower on large trees', 'Fastest inside WSL ext4 (`\\\\wsl$`), slow on `/mnt/c`'],
-      ['Production standard', 'Yes (all cloud Kubernetes/Docker hosts)', 'Developer workstations only', 'Developer workstations (or Windows containers)'],
+      ['Needs a tiny background VM?', 'No — runs directly on host kernel', 'Yes (Apple Virtualization)', 'Yes (WSL 2 Linux utility VM)'],
+      ['Where CLI talks to daemon', '/var/run/docker.sock', '~/.docker/run/docker.sock', 'Windows named pipe or WSL sock'],
+      ['Code mount speed', 'Full native disk speed', 'Fast with VirtioFS (slightly slower on huge repos)', 'Fast inside WSL ext4 (`~`), slow on `/mnt/c`'],
+      ['Where you use it', 'Production cloud servers & Linux dev boxes', 'Developer laptops', 'Developer laptops (or Windows Server containers)'],
     ]}
   />
 </div>
 
-<div id="performance-gotchas" className="scroll-mt-20">
-  <WarningCallout title="Avoid Storing WSL 2 Project Files on `/mnt/c/`">
-    On Windows with WSL 2, keeping source code on the Windows NTFS drive (<code>C:\dev\app</code>,
-    accessed via <code>/mnt/c/...</code>) forces every file read through the 9P cross-OS bridge—making{' '}
-    <code>npm install</code> or test suites up to 10x slower. Store Linux project repos inside the
-    WSL 2 native ext4 filesystem (for example <code>~/projects/app</code>) for near-native speed.
-  </WarningCallout>
-</div>
-
-<InfoCallout title="Windows Containers vs Linux Containers on Windows">
-  Windows Server can also run native <strong>Windows Containers</strong> (using Windows Server Core
-  or Nano Server images on the Windows kernel). However, over 95% of industry workloads run Linux
-  containers, which on Windows use the WSL 2 Linux kernel backend.
-</InfoCallout>
-
-<TerminalBlock
-  title="Checking Host OS, Architecture, and Kernel Version Inside Docker"
+<TryItBlock
+  id="try-it"
+  title="Reveal the Kernel Running Your Containers"
+  goal="Run this on a MacBook or Windows laptop: notice OSType=linux and a linuxkit or WSL 2 kernel—proving your containers sit inside a hidden Linux VM."
   command="docker info --format 'OSType={{.OSType}} Arch={{.Architecture}} Kernel={{.KernelVersion}}'"
   output={`OSType=linux Arch=arm64 Kernel=6.10.14-linuxkit`}
 />
 
-<KeyTakeaways
+<GoDeeper
+  id="under-the-hood"
+  title="Under the Hood: File-Sharing Bridges (9P vs VirtioFS) & Windows Containers"
+  summary="Why folder placement matters on Windows WSL 2 and macOS"
+>
+  <p>
+    When you mount your source code folder from macOS or Windows into a Linux container during local
+    development, file reads must cross the boundary between your host OS and the hidden Linux VM.
+    macOS uses <strong>VirtioFS</strong> for fast sharing, while Windows WSL 2 exposes your{' '}
+    <code>{'C:\\'}</code> drive inside Linux at <code>/mnt/c/</code> via the <strong>9P protocol</strong>.
+  </p>
+  <p>
+    Note that Windows Server can also run native <strong>Windows Containers</strong> (built from
+    Windows Server Core images on the Windows NT kernel), though the vast majority of web apps and
+    cloud deployments run Linux containers via WSL 2 on Windows or native Linux in the cloud.
+  </p>
+</GoDeeper>
+
+<WarningCallout title="Speed Tip for Windows WSL 2: Keep Repos Inside ~/projects, Not C:\">
+  If you store a Node.js or Python project on <code>C:\dev\app</code> (accessed in WSL 2 as{' '}
+  <code>/mnt/c/dev/app</code>), every file read crosses the Windows-to-Linux 9P bridge—making{' '}
+  <code>npm install</code> or test watchers dramatically slower. Clone Linux Docker projects inside
+  the WSL 2 filesystem (<code>~/projects/app</code>) for near-native Linux speed!
+</WarningCallout>
+
+<RecapCard
   items={[
-    'On Linux, Docker runs directly on the host kernel with zero VM overhead.',
-    'On macOS and Windows, Docker Desktop transparently boots a lightweight Linux VM (Virtualization.framework or WSL 2) so Linux containers have a real Linux kernel.',
-    'Bind-mounting thousands of files across the VM boundary hurts dev performance; on Windows WSL 2, keep repositories inside the Linux ext4 filesystem.',
+    'On Linux, Docker runs natively on the host kernel with zero VM overhead.',
+    'On macOS and Windows, Docker Desktop runs one lightweight background Linux VM (`linuxkit` or WSL 2) to host Linux containers cleanly.',
+    'Because your laptop’s `docker` CLI connects transparently to that VM over HTTP, your Dockerfiles and commands behave identically across OSes.',
   ]}
 />
 
 <KnowledgeCheck
   questions={[
     {
-      question: 'When `docker info` on a Mac reports `Kernel=6.10.14-linuxkit`, what are you seeing?',
+      question: 'When you run docker info on macOS and see Kernel=6.10.14-linuxkit, what kernel is that?',
       options: [
-        'The Linux kernel running inside Docker Desktop’s background Linux VM.',
-        'The macOS XNU kernel masquerading as Linux.',
-        'A remote server in Docker Hub.',
+        'The macOS XNU kernel renamed for Docker compatibility.',
+        'A remote kernel rented in the cloud on Docker Hub.',
+        'The Linux kernel running inside Docker Desktop’s lightweight background Linux VM.',
+        'A browser sandbox kernel used only for terminal previews.',
       ],
-      correctIndex: 0,
+      correctIndex: 2,
       explanation:
-        'macOS lacks a Linux kernel, so Docker Desktop runs a lightweight `linuxkit` VM to host `dockerd`, `containerd`, and your Linux containers.',
+        'macOS lacks a Linux kernel, so Docker Desktop boots a lightweight Linux VM (linuxkit) where dockerd and your Linux containers actually run.',
     },
     {
-      question: 'Why are `npm install` or hot-reloading builds significantly faster on Windows WSL 2 when files live in `~/code` inside WSL instead of `C:\\code` (`/mnt/c/code`)?',
+      question: 'Why does Docker run natively on Ubuntu Linux without any virtual machine, unlike on Windows or macOS?',
       options: [
-        'Files inside WSL live on a native Linux ext4 filesystem rather than crossing the slower 9P Windows-to-Linux file sharing bridge.',
-        'WSL 2 disables SHA-256 verification for `~/code`.',
-        'Windows Defender compiles JavaScript faster inside `~`.',
+        'Linux already provides namespaces, cgroups, and OverlayFS directly in its host kernel.',
+        'Ubuntu automatically disables container isolation.',
+        'Docker was originally compiled only for Intel processors.',
+        'Ubuntu embeds a hidden Windows VM in the background.',
       ],
       correctIndex: 0,
       explanation:
-        'Reading/writing thousands of small files over `/mnt/c` incurs cross-OS 9P protocol overhead, whereas the WSL 2 ext4 disk operates natively inside the Linux kernel.',
+        'Linux containers are built directly out of Linux kernel features, so a Linux host runs dockerd, containerd, and runc as native processes.',
+    },
+    {
+      type: 'multi-select',
+      question: 'Which statements accurately compare Docker setups across Linux, macOS, and Windows WSL 2? (Select all that apply)',
+      options: [
+        'On macOS, Docker Desktop uses VirtioFS to share host project folders with its Linux VM.',
+        'On Windows WSL 2, keeping repos on C:\\ (/mnt/c/) is faster than storing them inside ~/projects on WSL ext4.',
+        'On Linux, the CLI talks to /var/run/docker.sock with full native disk speed and zero VM overhead.',
+        'Linux containers execute directly on the macOS kernel without any virtualization.',
+      ],
+      correctIndices: [0, 2],
+      explanation:
+        'Linux runs natively with full disk speed, macOS uses VirtioFS with a Linux VM, and Windows WSL 2 is much faster inside its native Linux ext4 filesystem (~) than across /mnt/c/.',
+    },
+    {
+      type: 'fill-command',
+      question: 'Complete the command to inspect the OSType, CPU Architecture, and KernelVersion powering your Docker Engine.',
+      template: "docker ____ --format 'OSType={{.OSType}} Arch={{.Architecture}} Kernel={{.KernelVersion}}'",
+      answer: 'info',
+      acceptableAnswers: ['info'],
+      placeholder: 'subcommand',
+      hint: 'Displays system-wide details about your Docker Engine and host kernel',
+      explanation:
+        'docker info reveals OSType=linux and the underlying kernel version—proving on Mac and Windows that containers sit inside a Linux VM.',
+    },
+    {
+      type: 'spot-bug',
+      question: 'Spot the line in this Windows WSL 2 workflow that forces npm install and file watchers across the slow 9P cross-OS bridge.',
+      lines: [
+        '# Windows WSL 2 local Docker project setup',
+        'wsl -d Ubuntu',
+        'cd /mnt/c/dev/my-node-app',
+        'docker compose up -d',
+      ],
+      buggyLineIndex: 2,
+      fixHint: 'Clone and work on Linux Docker projects inside WSL 2 native ext4 storage (such as ~/projects/my-node-app) instead of /mnt/c/...',
+      explanation:
+        'Accessing C:\\ via /mnt/c/ crosses the Windows-to-Linux 9P bridge on every file read, making package installs and hot-reloading dramatically slower.',
     },
   ]}
 />

@@ -1,92 +1,51 @@
 export const sections = [
-  { id: 'learning-objectives', label: 'Learning Objectives' },
-  { id: 'mern-topology-overview', label: 'Production MERN Stack Topology' },
-  { id: 'mern-request-flow', label: 'Tracing Browser, API, and MongoDB Flows' },
-  { id: 'multi-tier-compose', label: 'Full Production MERN Compose Configuration' },
-  { id: 'react-build-and-api-proxy', label: 'React Build-Time Env Pitfalls & Same-Origin Routing' },
-  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'the-problem', label: 'Why React + Express + Mongo Need Different Plumbing in Prod' },
+  { id: 'analogy', label: 'Front Window, Kitchen Counter & Vault' },
+  { id: 'mern-request-flow', label: 'Tracing MERN Requests End to End' },
+  { id: 'multi-tier-compose', label: 'Three-Tier MERN Compose Blueprint' },
+  { id: 'react-build-and-api-proxy', label: 'The React VITE_ Build-Time Env Trap' },
+  { id: 'try-it', label: 'Try It: Prove Database Network Isolation' },
+  { id: 'recap', label: 'Recap' },
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
-<LearningObjectives
-  objectives={[
-    'Architect a three-tier Dockerized MERN (MongoDB, Express, React, Node.js) stack with strict network segmentation.',
-    'Eliminate CORS complexity by serving the compiled React SPA and proxying /api requests through a single Nginx container.',
-    'Avoid the classic React/Vite build-time environment variable trap when promoting one image across environments.',
-    'Configure MongoDB healthchecks, authentication, and named volume persistence safely inside Compose.',
-  ]}
-/>
+<StoryHook id="the-problem" title="Why Local MERN Setups Fall Apart in Production">
+  <p>
+    On your laptop, Vite runs a dev server on <code>:5173</code>, Express runs on <code>:5000</code>,
+    and MongoDB listens on <code>:27017</code>—forcing you to fight CORS errors and cookies across
+    different ports. Worse, newcomers deploy that exact React dev server to production or pass{' '}
+    <code>VITE_API_URL</code> in Compose <code>environment:</code> expecting the browser to read it.
+  </p>
+  <p>
+    In production, React is just static JavaScript and CSS served by Nginx. Put Nginx in front of
+    both the static React bundle and <code>/api/*</code> routes, and isolate MongoDB on an{' '}
+    <code>internal: true</code> network behind Express.
+  </p>
+</StoryHook>
 
-<ConceptExplanation
-  id="mern-topology-overview"
-  title="Production MERN Stack Topology"
-  kind="mental-model"
+<AnalogyCard
+  id="analogy"
+  title="Storefront Counter, Kitchen & Back Vault"
+  metaphor="Same domain = zero CORS · Separated rooms = safe database"
 >
   <p>
-    In local development, teams typically run Vite or React on <code>localhost:5173</code>, Express
-    on <code>localhost:5000</code>, and MongoDB on <code>localhost:27017</code>, wiring CORS rules
-    between them. In production, running a React dev server inside a container wastes CPU/RAM and
-    exposes source maps.
+    When a customer visits your bakery, one front counter (Nginx on port 443) hands out printed
+    menus (React static assets) and passes food orders (<code>/api/*</code>) into the kitchen
+    (Express). The kitchen grabs ingredients from the locked pantry (MongoDB on{' '}
+    <code>db_net</code>)—customers standing at the front counter can never walk directly into the
+    pantry.
   </p>
-  <p>
-    A production Dockerized MERN architecture compiles React into static HTML/JS/CSS files during a
-    multi-stage build, serves those files from <strong>Nginx</strong>, proxies{' '}
-    <code>/api/*</code> to the <strong>Express/Node.js</strong> container over an edge network,
-    and connects Express to <strong>MongoDB</strong> on an <code>internal: true</code> backend
-    network backed by a persistent named volume.
-  </p>
-</ConceptExplanation>
+</AnalogyCard>
 
 <div id="mern-request-flow" className="scroll-mt-20">
-  <InteractiveDiagram
-    title="End-to-End Dockerized MERN Request Flow"
-    filename="mern-stack.flow"
-    nodes={[
-      {
-        id: 'browser',
-        label: '1. Browser Client',
-        sublabel: 'HTTPS GET / or /api/orders',
-        role: 'All browser traffic arrives on a single origin (https://shop.example.com) on port 443.',
-        details:
-          'Single-origin routing removes cross-origin CORS preflight requests and simplifies HttpOnly auth cookies.',
-      },
-      {
-        id: 'nginx-spa',
-        label: '2. Nginx Frontend + Reverse Proxy',
-        sublabel: 'Static React Dist + /api Proxy',
-        role: 'Serves compiled React assets from /usr/share/nginx/html for UI routes, and forwards /api/* to http://api:5000.',
-        details:
-          'Uses try_files $uri /index.html so client-side React Router paths (/dashboard, /orders/42) never 404 on page reload.',
-      },
-      {
-        id: 'express-api',
-        label: '3. Express / Node.js API Container',
-        sublabel: 'Non-Root · Port 5000 (Internal Only)',
-        role: 'Validates JWT/session cookies, executes business logic, and connects to MongoDB via mongodb://mongo:27017/appdb.',
-        details:
-          'Attached to both frontend_net (reachable by Nginx) and backend_net (to reach MongoDB).',
-      },
-      {
-        id: 'mongodb',
-        label: '4. MongoDB Container + Named Volume',
-        sublabel: 'backend_net (internal: true) · mongo_data',
-        role: 'Stores documents in a persistent Docker named volume mounted at /data/db, completely unreachable from Nginx or the public internet.',
-        details:
-          'Healthcheck runs mongosh ping so Express starts only after MongoDB accepts connections.',
-      },
-    ]}
-  />
+  <InteractiveDiagram diagramId="dockerized-mern-arch" />
 </div>
 
-<ConceptExplanation
-  id="multi-tier-compose"
-  title="Full Production MERN Compose Configuration"
-  kind="production"
->
+<ConceptExplanation id="multi-tier-compose" title="Segmented Production MERN Compose Architecture">
   <p>
-    Below is a clean, segmented MERN Compose stack. Notice how <code>web</code> (Nginx with React
-    assets) cannot talk directly to <code>mongo</code>—only <code>api</code> bridges the two
-    networks.
+    Look at the network boundary below: <code>web</code> (Nginx serving React) joins only{' '}
+    <code>edge_net</code>, <code>mongo</code> joins only <code>db_net</code> (marked{' '}
+    <code>internal: true</code>), and <code>api</code> (Express) safely bridges the two:
   </p>
 </ConceptExplanation>
 
@@ -200,39 +159,32 @@ COPY --from=build /app/dist /usr/share/nginx/html
 EXPOSE 80`}
 />
 
-<ConceptExplanation
-  id="react-build-and-api-proxy"
-  title="React Build-Time Env Pitfalls & Same-Origin Routing"
-  kind="implementation"
->
+<ConceptExplanation id="react-build-and-api-proxy" title="React Runs in the Browser—Not Inside the Container">
   <p>
-    Unlike Node.js backend containers, React/Vite applications run inside the user’s browser—not
-    inside the container! Environment variables prefixed with <code>VITE_</code> or{' '}
-    <code>REACT_APP_</code> are <strong>inlined into JavaScript bundles at build time</strong>.
-    Setting <code>VITE_API_BASE_URL</code> in <code>compose.yaml</code> under <code>environment:</code>{' '}
-    at runtime has zero effect on the already-compiled static bundle.
-  </p>
-  <p>
-    By hardcoding a relative path like <code>/api</code> at build time and routing{' '}
-    <code>/api/*</code> through Nginx on the same domain, one immutable frontend image works
-    identically across local staging, QA, and production domains with zero CORS configuration.
+    Variables like <code>VITE_API_BASE_URL</code> or <code>REACT_APP_API_URL</code> get baked as
+    plain strings directly into bundled JavaScript during <code>docker build</code>. Changing them
+    later inside Compose <code>environment:</code> does nothing—so baking a relative{' '}
+    <code>/api</code> path lets one identical frontend image work on localhost, staging, and
+    production with zero CORS rules.
   </p>
 </ConceptExplanation>
 
 <ComparisonTable
   caption="Separate Origins vs Unified Reverse Proxy in MERN"
-  headers={['Aspect', 'Separate Ports (frontend :3000, api :5000)', 'Unified Reverse Proxy (Nginx :443)']}
+  headers={['Aspect', 'Separate Ports (:3000 & :5000)', 'Unified Nginx Proxy (:443)']}
   highlightColumn={2}
   rows={[
-    ['CORS & Preflight OPTIONS', 'Required on every cross-origin call', 'Not needed (same-origin requests)'],
-    ['Auth Cookies (HttpOnly; SameSite)', 'Complex cross-site cookie rules', 'Works seamlessly on same origin'],
-    ['Image Portability', 'Frontend must bake staging/prod API URLs separately', 'Relative /api works across every environment'],
-    ['Public Attack Surface', 'Both frontend and Express API ports exposed', 'Only Nginx 80/443 exposed; API & Mongo hidden'],
+    ['CORS & Preflight OPTIONS', 'Required on cross-origin calls', 'Not needed (same origin)'],
+    ['Auth Cookies (HttpOnly)', 'Complex SameSite cross-site setup', 'Works seamlessly on same domain'],
+    ['Image Portability', 'Needs rebuild per staging/prod URL', 'Relative /api works everywhere'],
+    ['Attack Surface', 'Frontend and API both exposed', 'Only Nginx 80/443 exposed publicly'],
   ]}
 />
 
-<TerminalBlock
-  title="Boot the MERN stack and verify isolated network connectivity"
+<TryItBlock
+  id="try-it"
+  title="Boot MERN and Verify Frontend-to-Database Isolation"
+  goal="Start the stack and prove that the public-facing web container cannot resolve or reach MongoDB directly."
   command={`docker compose up -d --build
 docker compose ps
 docker compose exec web ping -c 1 mongo`}
@@ -244,51 +196,103 @@ mern-web-1     mern-web         Up 12s
 ping: bad address 'mongo'`}
 />
 
-<WarningCallout title="Never Connect Mongoose to localhost Inside a Container">
-  A classic beginner error in MERN containers is leaving{' '}
-  <code>mongodb://localhost:27017/mydb</code> in the Express app. Inside the API container,{' '}
-  <code>localhost</code> refers to the API container’s own loopback interface—not the MongoDB
-  container! Always connect to the Compose service name: <code>mongodb://...@mongo:27017/mydb</code>.
+<WarningCallout title="Replace localhost Inside Express MongoDB Strings">
+  <p>
+    Leaving <code>mongodb://localhost:27017/mydb</code> in your Express backend works on your laptop
+    but crashes inside Docker—inside the API container, <code>localhost</code> means the API
+    container itself! Always connect using the Compose service name:{' '}
+    <code>mongodb://...@mongo:27017/mydb</code>.
+  </p>
 </WarningCallout>
 
-<InfoCallout title="Check Mongoose Connection Retry Behavior">
-  Even with <code>depends_on: condition: service_healthy</code>, network blips can occur. Ensure
-  your Express startup script configures Mongoose retry logic or exits cleanly on initial fatal
-  error so Docker’s <code>restart: unless-stopped</code> policy recovers gracefully.
-</InfoCallout>
+<GoDeeper title="Under the Hood: Transient Startup Retries in Mongoose">
+  <p>
+    Even when <code>depends_on: condition: service_healthy</code> passes, brief network hiccups can
+    occur during container restarts. Pair Mongoose startup connection retries (or a clean fast exit
+    so Docker&apos;s <code>restart: unless-stopped</code> retries cleanly) with named{' '}
+    <GlossaryTerm term="volume">MongoDB volumes</GlossaryTerm> so data persists safely across API
+    and database upgrades.
+  </p>
+</GoDeeper>
 
-<KeyTakeaways
+<RecapCard
   items={[
-    'Compile React into static assets during a multi-stage Dockerfile and serve them via Nginx rather than running Vite/webpack dev servers in production.',
-    'Proxying /api/* through the same Nginx container that serves React eliminates CORS overhead and keeps Express and MongoDB off public host ports.',
-    'Vite/React environment variables are baked at build time—use relative /api paths so a single frontend image runs in any environment.',
-    'Segment MERN into edge_net (Nginx + Express) and internal db_net (Express + MongoDB) so the frontend container can never reach MongoDB directly.',
+    'Compile React into static HTML/JS/CSS assets via multi-stage builds and serve them with Nginx—never a Vite dev server.',
+    'Route /api/* through the same Nginx domain as React to remove CORS overhead and keep Express and MongoDB private.',
+    'Bake relative /api paths during build because VITE_* variables cannot be changed via runtime container environment vars.',
+    'Separate edge_net and internal db_net so even a compromised frontend proxy cannot resolve MongoDB.',
   ]}
 />
 
 <KnowledgeCheck
   questions={[
     {
-      question: 'Why does changing VITE_API_URL in compose.yaml environment: fail to update a running React container?',
+      question:
+        'Why does changing VITE_API_BASE_URL in compose.yaml environment: fail to change where your React app sends API calls?',
       options: [
-        'Docker Compose strips variables starting with VITE_.',
-        'Vite bundles static JS at docker build time, so runtime container environment variables are never read by the browser.',
-        'Nginx blocks environment variables from reaching port 80.',
+        'Nginx blocks environment variables from reaching port 80',
+        'Docker Compose automatically ignores variables starting with VITE_',
+        'Vite compiles static JS inside the user browser at build time, so runtime container environment variables are never seen',
+        'React requires a container restart every 5 minutes to reload environment vars',
       ],
-      correctIndex: 1,
+      correctIndex: 2,
       explanation:
-        'React/Vite code runs in the user’s browser using static JS bundled during the build stage; runtime env vars in the Nginx container do not alter static files.',
+        'Browser JavaScript bundles inline build-time constants during npm run build; serving behind a relative /api proxy keeps images portable.',
     },
     {
-      question: 'In the terminal output above, why did ping mongo from the web (Nginx) container fail?',
+      question:
+        'In the MERN verification check, why did ping mongo from the web (Nginx) container return bad address?',
       options: [
-        'MongoDB crashed.',
-        'The web container is only attached to edge_net, while mongo is isolated on db_net.',
-        'Nginx disables ICMP ping inside containers.',
+        'MongoDB crashed during startup',
+        'Because web belongs only to edge_net while mongo sits solely on internal db_net',
+        'Nginx containers forbid all DNS lookups',
+        'Docker Compose disables ICMP inside containers by default',
       ],
       correctIndex: 1,
       explanation:
-        'Network segmentation prevents the public-facing Nginx container from resolving or reaching the MongoDB container directly.',
+        'Network segmentation hides MongoDB DNS records from the public-facing Nginx container so only api can bridge both tiers.',
+    },
+    {
+      question:
+        'Why does a unified Nginx proxy handling both static React files and /api/* eliminate CORS errors?',
+      options: [
+        'The browser sees every page and API call coming from the exact same origin (scheme + domain + port)',
+        'Nginx disables browser security headers globally',
+        'MongoDB adds Access-Control-Allow-Origin automatically',
+        'Express automatically switches off HTTP OPTIONS requests inside Docker',
+      ],
+      correctIndex: 0,
+      explanation:
+        'When frontend assets and /api endpoints share the exact same domain and port, requests are same-origin.',
+    },
+    {
+      type: 'spot-bug',
+      question:
+        'Click the line in this Express database config that fails with `ECONNREFUSED` when running inside a Docker container:',
+      lines: [
+        '// backend/config/db.js',
+        'const mongoUri = process.env.MONGO_URI',
+        '  || "mongodb://localhost:27017/mydb";',
+        'await mongoose.connect(mongoUri);',
+      ],
+      buggyLineIndex: 2,
+      fixHint: 'Replace `localhost` with the Compose service name `mongo` (e.g. `mongodb://mongo:27017/mydb`) or read `/run/secrets/mongo_uri`.',
+      explanation:
+        'Inside the API container, `localhost` refers to the API container itself rather than the separate `mongo` container on the Docker network.',
+    },
+    {
+      type: 'multi-select',
+      question:
+        'Which architectural choices keep a production MERN Compose deployment secure and portable? Select all that apply.',
+      options: [
+        'Serving compiled React static files with Nginx instead of deploying a Vite dev server',
+        'Baking a relative `VITE_API_BASE_URL=/api` path during `docker build` so the same image works in staging and production',
+        'Isolating `mongo` on an `internal: true` `db_net` network while only `api` bridges `edge_net` and `db_net`',
+        'Publishing port `27017:27017` on `mongo` so the browser can query MongoDB directly',
+      ],
+      correctIndices: [0, 1, 2],
+      explanation:
+        'Static Nginx hosting, relative `/api` paths, and segmented `edge_net`/`db_net` networks keep the frontend portable and MongoDB unreachable from the internet.',
     },
   ]}
 />

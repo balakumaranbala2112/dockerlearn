@@ -1,77 +1,57 @@
 export const sections = [
-  { id: 'learning-objectives', label: 'Learning Objectives' },
-  { id: 'what-is-tmpfs', label: 'What tmpfs Mounts Are' },
-  { id: 'tmpfs-internals', label: 'In-Memory Kernel Mechanics & Flags' },
-  { id: 'use-cases', label: 'Security & High-Churn Scratch Use Cases' },
-  { id: 'platform-limits', label: 'Linux-Only Behavior & OOM Risk' },
-  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'analogy', label: 'Analogy: The Disappearing Whiteboard' },
+  { id: 'what-is-tmpfs', label: 'RAM-Only Temporary Storage' },
+  { id: 'visual-architecture', label: 'Visual Architecture' },
+  { id: 'hardened-examples', label: 'Hardened --read-only + tmpfs Pattern' },
+  { id: 'use-cases', label: 'When tmpfs Makes Sense' },
+  { id: 'memory-warning', label: 'RAM & Swap Caution' },
+  { id: 'under-the-hood', label: 'Under the Hood (Go Deeper)' },
+  { id: 'recap', label: 'Quick Recap' },
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
-<LearningObjectives
-  objectives={[
-    'Configure in-memory tmpfs mounts with explicit size limits and file mode permissions.',
-    'Identify security and performance workloads suited for tmpfs instead of volumes or OverlayFS.',
-    'Guard against RAM exhaustion and understand platform constraints on Linux vs Windows containers.',
-  ]}
-/>
+<AnalogyCard
+  id="analogy"
+  title="A Whiteboard That Wipes Itself the Moment You Leave"
+  metaphor="Memory-Only Scratchpad"
+>
+  <p>
+    Sometimes you want files to <strong>never touch a hard drive at all</strong>—for example,
+    short-lived decrypted API tokens or temporary scratch files inside a locked-down container.
+  </p>
+  <p>
+    A <GlossaryTerm term="tmpfs" /> gives your container a private slice of RAM memory mounted as a
+    normal folder (like <code>/tmp</code>). It reads and writes at memory speed and vanishes the
+    instant the container stops.
+  </p>
+</AnalogyCard>
 
 <ConceptExplanation
   id="what-is-tmpfs"
-  title="What tmpfs Mounts Are"
-  kind="mental-model"
+  title="Why Keep Temporary Files Strictly in Memory?"
 >
   <p>
-    Not every file needs to survive a container restart—sometimes you explicitly want files to{' '}
-    <strong>never touch a physical disk at all</strong>. A <code>tmpfs</code> mount creates a
-    temporary filesystem backed strictly by host memory (RAM) inside the container&apos;s mount
-    namespace.
+    Unlike volumes or bind mounts, a <code>tmpfs</code> mount cannot be shared across containers
+    and never leaves anything behind in <code>/var/lib/docker</code> or on host disks—not even when
+    a container restarts or crashes.
   </p>
   <p>
-    Because bytes written to a <code>tmpfs</code> mount bypass block storage and OverlayFS, writes
-    are ultra-fast and leave zero forensic trace on disk once the container stops.
+    That makes it a favorite companion to <code>--read-only</code> containers: lock the whole root
+    filesystem read-only for security, then grant one tiny, executable-blocked{' '}
+    <code>tmpfs</code> folder at <code>/tmp</code> or <code>/var/run</code> for PID files and short
+    scratch work.
   </p>
 </ConceptExplanation>
 
-<ConceptExplanation
-  id="tmpfs-internals"
-  title="In-Memory Kernel Mechanics & Flags"
-  kind="implementation"
->
-  <p>
-    When you pass <code>--mount type=tmpfs,dst=/run/secrets</code> or{' '}
-    <code>--tmpfs /tmp:rw,noexec,nosuid,size=64m</code>, the Linux kernel mounts a virtual{' '}
-    <code>tmpfs</code> filesystem over that directory. Unlike volumes or bind mounts,{' '}
-    <code>tmpfs</code> mounts cannot be shared across multiple containers and disappear the moment
-    the container exits or is stopped.
-  </p>
-</ConceptExplanation>
+<div id="visual-architecture" className="scroll-mt-20">
+  <LessonDiagram diagramId="tmpfs-mounts" />
+</div>
 
-<ComponentDetails
-  title="Important tmpfs Configuration Options"
-  items={[
-    {
-      name: 'tmpfs-size (size=...)',
-      mechanism: 'Bytes cap (e.g. 64m, 256m)',
-      role: 'Caps the maximum RAM the tmpfs mount can consume; without a cap, Linux defaults to up to 50% of host RAM.',
-    },
-    {
-      name: 'tmpfs-mode (mode=...)',
-      mechanism: 'Octal POSIX permissions (e.g. 0700, 1777)',
-      role: 'Sets directory permissions at mount time—critical when non-root users write to /tmp or /run.',
-    },
-    {
-      name: 'noexec,nosuid,nodev',
-      mechanism: 'Kernel mount hardening flags',
-      role: 'Blocks executing uploaded binaries or honoring setuid bits from temporary scratch directories (available via --tmpfs).',
-    },
-  ]}
-/>
-
-<CodeBlock
-  language="bash"
-  filename="tmpfs-examples.sh"
-  code={`# Explicit --mount syntax with 64 MiB cap and strict owner permissions
+<div id="hardened-examples" className="scroll-mt-20">
+  <CodeBlock
+    language="bash"
+    filename="tmpfs-examples.sh"
+    code={`# Explicit --mount syntax with 64 MiB size cap and strict 0700 permissions
 docker run -d \\
   --name auth-worker \\
   --read-only \\
@@ -79,94 +59,115 @@ docker run -d \\
   --mount type=tmpfs,dst=/run/session-keys,tmpfs-size=16777216,tmpfs-mode=0700 \\
   my-api:latest
 
-# Equivalent --tmpfs shorthand supporting noexec,nosuid security options
+# Or --tmpfs shorthand supporting noexec,nosuid hardening
 docker run -d \\
   --name hardened-nginx \\
   --read-only \\
   --tmpfs /var/cache/nginx:rw,noexec,nosuid,size=128m \\
   --tmpfs /var/run:rw,noexec,nosuid,size=16m \\
   nginx:alpine`}
-/>
-
-<div id="use-cases" className="scroll-mt-20">
-  <ComparisonTable
-    caption="When tmpfs Is the Right Choice vs OverlayFS or Volumes"
-    headers={['Workload', 'Best Mount Choice', 'Why']}
-    rows={[
-      [
-        'Read-only rootfs runtime scratch (/tmp, /var/run)',
-        'tmpfs',
-        'Lets hardened --read-only containers write PID files and sockets safely without disk persistence.',
-      ],
-      [
-        'Ephemeral decrypted tokens or TLS keys',
-        'tmpfs',
-        'Keeps plaintext credentials out of disk snapshots and OverlayFS upperdir.',
-      ],
-      [
-        'High-churn temporary build artifacts',
-        'tmpfs',
-        'Eliminates disk I/O bottlenecks when plenty of RAM is available.',
-      ],
-      [
-        'PostgreSQL / MongoDB database files',
-        'Named Volume',
-        'Data must survive restarts and container replacement.',
-      ],
-    ]}
-    highlightColumn={1}
   />
 </div>
 
-<div id="platform-limits" className="scroll-mt-20">
-  <InfoCallout title="Linux-Only Feature (Including Docker Desktop Linux VM)">
-    <code>tmpfs</code> mounts are a Linux kernel feature. They work seamlessly on native Linux
-    hosts and inside Linux containers running under Docker Desktop for macOS and Windows (because
-    Docker Desktop runs a Linux VM), but they are <strong>not supported for native Windows
-    containers</strong>.
-  </InfoCallout>
+<div id="use-cases" className="scroll-mt-20">
+  <ComparisonTable
+    caption="When to Pick tmpfs Instead of Volumes or OverlayFS"
+    headers={['Workload', 'Best Mount', 'Reason']}
+    highlightColumn={1}
+    rows={[
+      ['PID files & cache in --read-only containers', 'tmpfs', 'Lets locked-down containers run apps that need a writable /tmp or /var/run'],
+      ['Decrypted runtime session keys', 'tmpfs', 'Keeps plaintext secrets out of disk snapshots and container layers'],
+      ['High-speed temporary build scratch', 'tmpfs', 'Skips physical SSD I/O completely when spare RAM exists'],
+      ['PostgreSQL or MongoDB data', 'Named Volume', 'Databases must persist across stops, restarts, and upgrades'],
+    ]}
+  />
 </div>
 
-<WarningCallout title="Always Set a tmpfs Size Limit Alongside Container Memory Limits">
-  Memory consumed by a <code>tmpfs</code> mount counts directly against the container&apos;s cgroup
-  memory limit (<code>--memory</code>). If an application writes 400 MiB into an uncapped{' '}
-  <code>tmpfs</code> inside a container with a <code>512m</code> memory limit, the kernel OOM
-  killer will terminate the container (exit code <code>137</code>). Also note that under memory
-  pressure, Linux can swap <code>tmpfs</code> pages to swap space if swap is enabled on the host.
-</WarningCallout>
+<div id="memory-warning" className="scroll-mt-20">
+  <WarningCallout title="Always Cap tmpfs-size So Apps Can’t OOM-Crash">
+    Every megabyte written into a <code>tmpfs</code> mount counts directly against your container&apos;s{' '}
+    <code>--memory</code> limit! If an uncapped <code>tmpfs</code> fills up 400 MB inside a{' '}
+    <code>512m</code> container, the Linux <GlossaryTerm term="oom-killer" /> will kill the
+    container with exit code <code>137</code>. (Also note: <code>tmpfs</code> works on Linux and
+    Docker Desktop Linux containers, not native Windows Server containers.)
+  </WarningCallout>
+</div>
 
-<KeyTakeaways
+<GoDeeper
+  id="under-the-hood"
+  title="Under the Hood: tmpfs-size, tmpfs-mode, and noexec / nosuid Hardening"
+  summary="How kernel mount flags prevent attackers from running binaries dropped into /tmp"
+>
+  <p>
+    Even when a security flaw lets someone upload a malicious script into <code>/tmp</code>, passing{' '}
+    <code>noexec,nosuid,nodev</code> via <code>--tmpfs</code> tells the Linux kernel to refuse
+    executing anything stored in that folder. Always set <code>size=</code> (otherwise Linux lets a
+    single tmpfs consume up to 50% of total host RAM) and explicit octal modes (<code>1777</code>{' '}
+    for shared <code>/tmp</code> or <code>0700</code> for private key folders).
+  </p>
+</GoDeeper>
+
+<RecapCard
   items={[
-    'tmpfs mounts store files strictly in volatile host memory, never writing to the container writable layer or host disk.',
-    'All data inside a tmpfs mount is discarded immediately when the container stops.',
-    'Combining --read-only root filesystems with small, noexec tmpfs mounts for /tmp and /run is a standard container hardening pattern.',
-    'Always specify tmpfs-size because tmpfs memory counts against container cgroup memory limits.',
+    'tmpfs mounts keep temporary files strictly in volatile RAM memory—leaving zero traces on disk.',
+    'All data inside a tmpfs mount disappears immediately the moment the container stops.',
+    'Always specify tmpfs-size (and noexec/nosuid where possible) because tmpfs bytes count toward --memory limits.',
   ]}
 />
 
 <KnowledgeCheck
   questions={[
     {
-      question: 'When are files stored inside a container tmpfs mount deleted?',
+      question: 'When are files written inside a tmpfs mount automatically wiped?',
       options: [
         'Immediately when the container stops.',
         'Only after running docker volume prune.',
-        'Never—they persist inside /var/lib/docker/volumes.',
+        'Never—they stay on disk inside /var/lib/docker/volumes.',
+        'Only when the entire host server reboots.',
       ],
       correctIndex: 0,
       explanation:
-        'Unlike the container writable layer (which survives docker stop until docker rm), a tmpfs mount is destroyed as soon as the container stops.',
+        'Unlike a container writable layer (which survives stop until rm), an in-memory tmpfs mount disappears as soon as the container stops.',
     },
     {
-      question: 'Why should you pair `--read-only` containers with `--tmpfs /tmp:rw,noexec,nosuid,size=64m`?',
-      options: [
-        'Many apps need writable /tmp space for sockets or temp files, and noexec + size=64m prevents arbitrary binary execution and unbounded RAM growth.',
-        'Because --read-only automatically turns every bind mount into tmpfs.',
-        'Because tmpfs persists /tmp across container upgrades.',
+      type: 'spot-bug',
+      question: 'Click the line that risks an OOM kill (exit code 137) if an app writes 450 MB of temp files inside this 512 MB container:',
+      lines: [
+        'docker run -d \\',
+        '  --name auth-worker \\',
+        '  --read-only \\',
+        '  --memory=512m \\',
+        '  --mount type=tmpfs,dst=/tmp \\',
+        '  my-api:latest',
       ],
-      correctIndex: 0,
+      buggyLineIndex: 4,
+      fixHint: 'Set an explicit size cap such as tmpfs-size=67108864 (64 MiB) or --tmpfs /tmp:rw,noexec,nosuid,size=64m.',
       explanation:
-        'A bounded, non-executable tmpfs mount satisfies runtime temp-file requirements while keeping the rootfs immutable and preventing DoS memory exhaustion.',
+        'tmpfs usage counts directly toward the container’s --memory cgroup limit; an uncapped tmpfs can grow up to 50% of host RAM and trigger the Linux OOM killer.',
+    },
+    {
+      type: 'fill-command',
+      question: 'Complete the command to harden Nginx with a read-only root filesystem and a non-executable 64 MB RAM mount at /tmp:',
+      template: 'docker run -d --read-only ____ /tmp:rw,noexec,nosuid,size=64m nginx:alpine',
+      answer: '--tmpfs',
+      acceptableAnswers: ['--tmpfs'],
+      placeholder: 'flag',
+      hint: 'Shorthand flag supporting noexec,nosuid,size= options',
+      explanation:
+        '--tmpfs lets you attach an in-memory scratch folder with kernel mount hardening options like noexec, nosuid, and size=64m.',
+    },
+    {
+      type: 'multi-select',
+      question: 'Which statements accurately describe Docker tmpfs mounts?',
+      options: [
+        'Files live strictly in volatile Linux RAM and leave zero traces on host disks or container layers.',
+        'Bytes written into tmpfs count toward the container’s --memory limit.',
+        'Passing noexec,nosuid prevents executing malicious scripts dropped into /tmp.',
+        'Two running containers can share the same tmpfs mount simultaneously.',
+      ],
+      correctIndices: [0, 1, 2],
+      explanation:
+        'tmpfs is memory-only, charged to memory cgroups, and supports noexec/nosuid hardening—but unlike named volumes, tmpfs cannot be shared across containers.',
     },
   ]}
 />

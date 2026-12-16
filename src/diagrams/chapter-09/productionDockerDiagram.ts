@@ -1,12 +1,12 @@
-import { MarkerType } from '@xyflow/react';
+import { compileDiagramSpec } from '@/components/diagrams/engine/layoutEngine';
 import type { FlowDiagramDefinition } from '@/components/diagrams/engine/types';
 
-export const productionDockerDiagram: FlowDiagramDefinition = {
+export const productionDockerDiagram: FlowDiagramDefinition = compileDiagramSpec({
   id: 'production-docker',
-  kind: 'flow',
   title: 'Production Docker Topology on AWS EC2',
   chapterLabel: 'Chapter 09 · Topic 67 & 71',
   lessonUrl: '/docs/production-docker/production-docker-architecture',
+  layout: 'layered-stack',
   summary:
     'End-to-end production topology: TLS reverse proxy, multi-stage static frontend, non-root Node API, persistent EBS database volume, and log aggregation.',
   explanation:
@@ -14,76 +14,56 @@ export const productionDockerDiagram: FlowDiagramDefinition = {
   nodes: [
     {
       id: 'client',
-      type: 'archNode',
-      position: { x: 270, y: 15 },
-      data: {
-        label: 'Users / HTTPS Traffic',
-        sublabel: 'TLS 1.3 (:443) · EC2 Security Group',
-        layerTag: 'Edge',
-        category: 'client',
-        description: 'Public traffic filtered by AWS Security Group allowing only 80, 443, and restricted SSH/SSM.',
-        details: ['Backend ports (3000, 27017) remain blocked at both AWS Security Group and Docker bridge layers.'],
-      },
+      label: 'Users / HTTPS Traffic',
+      sublabel: 'TLS 1.3 (:443) · EC2 Security Group',
+      layerTag: 'Edge',
+      category: 'client',
+      description: 'Public traffic filtered by AWS Security Group allowing only 80, 443, and restricted SSH/SSM.',
+      details: ['Backend ports (3000, 27017) remain blocked at both AWS Security Group and Docker bridge layers.'],
     },
     {
       id: 'proxy',
-      type: 'archNode',
-      position: { x: 270, y: 135 },
-      data: {
-        label: 'Reverse Proxy (Nginx / Caddy)',
-        sublabel: 'TLS Termination + Gzip + Rate Limits',
-        layerTag: 'Proxy',
-        category: 'daemon',
-        description: 'Serves React static build assets and proxies `/api/*` requests to internal containers.',
-        details: ['Handles automatic Let’s Encrypt TLS renewals (Caddy/Certbot).'],
-      },
+      label: 'Reverse Proxy (Nginx / Caddy)',
+      sublabel: 'TLS Termination + Gzip + Rate Limits',
+      layerTag: 'Proxy',
+      category: 'network',
+      description: 'Serves React static build assets and proxies `/api/*` requests to internal containers.',
+      details: ['Handles automatic Let’s Encrypt TLS renewals (Caddy/Certbot).'],
     },
     {
       id: 'api',
-      type: 'archNode',
-      position: { x: 110, y: 275 },
-      data: {
-        label: 'Node.js API (Multi-stage)',
-        sublabel: 'Non-Root · Memory Limit · Healthcheck',
-        layerTag: 'App Tier',
-        category: 'app',
-        description: 'Stateless API built with multi-stage Dockerfile, running with `--init` or graceful SIGTERM draining.',
-        details: ['Constrained by memory/CPU limits and `restart: unless-stopped`.'],
-      },
+      label: 'Node.js API (Multi-stage)',
+      sublabel: 'Non-Root · Memory Limit · Healthcheck',
+      layerTag: 'App Tier',
+      category: 'app',
+      description: 'Stateless API built with multi-stage Dockerfile, running with `--init` or graceful SIGTERM draining.',
+      details: ['Constrained by memory/CPU limits and `restart: unless-stopped`.'],
     },
     {
       id: 'db',
-      type: 'archNode',
-      position: { x: 430, y: 275 },
-      data: {
-        label: 'MongoDB / PostgreSQL',
-        sublabel: 'Internal Network Only + EBS Volume',
-        layerTag: 'Data Tier',
-        category: 'registry',
-        description: 'Attached only to an internal Docker network (`internal: true`) with data persisted to an EBS-backed named volume.',
-        details: ['Scheduled automated backups shipped off-host to Amazon S3.'],
-      },
+      label: 'MongoDB / PostgreSQL',
+      sublabel: 'Internal Network Only + EBS Volume',
+      layerTag: 'Data Tier',
+      category: 'storage',
+      description: 'Attached only to an internal Docker network (`internal: true`) with data persisted to an EBS-backed named volume.',
+      details: ['Scheduled automated backups shipped off-host to Amazon S3.'],
     },
     {
       id: 'observability',
-      type: 'archNode',
-      position: { x: 270, y: 410 },
-      data: {
-        label: 'Logging & Monitoring',
-        sublabel: 'json-file (max-size) · cAdvisor · Prometheus',
-        layerTag: 'Observability',
-        category: 'runtime',
-        description: 'Bounded log rotation prevents disk exhaustion while cAdvisor/Prometheus track container CPU, RAM, and restarts.',
-        details: ['Always configure `max-size` and `max-file` on production logging drivers.'],
-      },
+      label: 'Logging & Monitoring',
+      sublabel: 'json-file (max-size) · cAdvisor · Prometheus',
+      layerTag: 'Observability',
+      category: 'runtime',
+      description: 'Bounded log rotation prevents disk exhaustion while cAdvisor/Prometheus track container CPU, RAM, and restarts.',
+      details: ['Always configure `max-size` and `max-file` on production logging drivers.'],
     },
   ],
   edges: [
-    { id: 'e-cl-pr', source: 'client', target: 'proxy', type: 'archEdge', data: { protocol: 'HTTPS :443' }, markerEnd: { type: MarkerType.ArrowClosed } },
-    { id: 'e-pr-api', source: 'proxy', target: 'api', type: 'archEdge', data: { protocol: 'http://api:3000' }, markerEnd: { type: MarkerType.ArrowClosed } },
-    { id: 'e-api-db', source: 'api', sourceHandle: 'right', target: 'db', targetHandle: 'left', type: 'archEdge', data: { protocol: 'Internal Net' }, markerEnd: { type: MarkerType.ArrowClosed } },
-    { id: 'e-api-obs', source: 'api', target: 'observability', type: 'archEdge', data: { protocol: 'stdout + metrics' }, markerEnd: { type: MarkerType.ArrowClosed } },
-    { id: 'e-db-obs', source: 'db', target: 'observability', type: 'archEdge', data: { protocol: 'stdout + metrics' }, markerEnd: { type: MarkerType.ArrowClosed } },
+    { id: 'e-cl-pr', source: 'client', target: 'proxy', protocol: 'HTTPS :443' },
+    { id: 'e-pr-api', source: 'proxy', target: 'api', protocol: 'http://api:3000' },
+    { id: 'e-api-db', source: 'api', target: 'db', protocol: 'Internal Net' },
+    { id: 'e-api-obs', source: 'api', target: 'observability', protocol: 'stdout + metrics' },
+    { id: 'e-db-obs', source: 'db', target: 'observability', protocol: 'stdout + metrics' },
   ],
   steps: [
     {
@@ -115,4 +95,4 @@ export const productionDockerDiagram: FlowDiagramDefinition = {
       activeEdgeIds: ['e-api-obs', 'e-db-obs'],
     },
   ],
-};
+});

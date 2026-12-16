@@ -1,12 +1,12 @@
-import { MarkerType } from '@xyflow/react';
+import { compileDiagramSpec } from '@/components/diagrams/engine/layoutEngine';
 import type { FlowDiagramDefinition } from '@/components/diagrams/engine/types';
 
-export const dockerSecurityDiagram: FlowDiagramDefinition = {
+export const dockerSecurityDiagram: FlowDiagramDefinition = compileDiagramSpec({
   id: 'docker-security',
-  kind: 'flow',
   title: 'Docker Defense-in-Depth Security Architecture',
   chapterLabel: 'Chapter 08 · Topic 61',
   lessonUrl: '/docs/docker-security/docker-security-architecture',
+  layout: 'layered-stack',
   summary:
     'Layers non-root execution, capability dropping, read-only rootfs, seccomp filtering, and socket protection to shrink the container attack surface.',
   explanation:
@@ -14,77 +14,57 @@ export const dockerSecurityDiagram: FlowDiagramDefinition = {
   nodes: [
     {
       id: 'nonroot',
-      type: 'archNode',
-      position: { x: 260, y: 15 },
-      data: {
-        label: '1. Non-Root User & Minimal Image',
-        sublabel: 'USER appuser (UID 10001) · Distroless',
-        layerTag: 'Image / User',
-        category: 'solution',
-        description: 'Eliminates UID 0 inside the container and strips shells/package managers (`curl`, `sh`, `apt`) attackers abuse.',
-        details: ['Prevents trivial root file ownership abuse if a volume is misconfigured.'],
-        cliCommand: 'USER 10001:10001',
-      },
+      label: '1. Non-Root User & Minimal Image',
+      sublabel: 'USER appuser (UID 10001) · Distroless',
+      layerTag: 'Image / User',
+      category: 'solution',
+      description: 'Eliminates UID 0 inside the container and strips shells/package managers (`curl`, `sh`, `apt`) attackers abuse.',
+      details: ['Prevents trivial root file ownership abuse if a volume is misconfigured.'],
+      cliCommand: 'USER 10001:10001',
     },
     {
       id: 'caps',
-      type: 'archNode',
-      position: { x: 260, y: 130 },
-      data: {
-        label: '2. Dropped Linux Capabilities',
-        sublabel: '--cap-drop=ALL · --security-opt=no-new-privileges',
-        layerTag: 'Capabilities',
-        category: 'runtime',
-        description: 'Strips fine-grained kernel privileges like CAP_NET_RAW or CAP_SYS_ADMIN and blocks setuid escalation.',
-        details: ['Add back only explicitly required capabilities (e.g. CAP_NET_BIND_SERVICE).'],
-        cliCommand: 'docker run --cap-drop=ALL --security-opt=no-new-privileges:true app',
-      },
+      label: '2. Dropped Linux Capabilities',
+      sublabel: '--cap-drop=ALL · --security-opt=no-new-privileges',
+      layerTag: 'Capabilities',
+      category: 'security',
+      description: 'Strips fine-grained kernel privileges like CAP_NET_RAW or CAP_SYS_ADMIN and blocks setuid escalation.',
+      details: ['Add back only explicitly required capabilities (e.g. CAP_NET_BIND_SERVICE).'],
+      cliCommand: 'docker run --cap-drop=ALL --security-opt=no-new-privileges:true app',
     },
     {
       id: 'ro-fs',
-      type: 'archNode',
-      position: { x: 260, y: 245 },
-      data: {
-        label: '3. Read-Only Root Filesystem',
-        sublabel: '--read-only + tmpfs /tmp',
-        layerTag: 'Filesystem',
-        category: 'daemon',
-        description: 'Prevents attackers from writing web shells or modifying binaries inside the container at runtime.',
-        details: ['Mount ephemeral writable scratch paths as `tmpfs` with `noexec`.'],
-      },
+      label: '3. Read-Only Root Filesystem',
+      sublabel: '--read-only + tmpfs /tmp',
+      layerTag: 'Filesystem',
+      category: 'storage',
+      description: 'Prevents attackers from writing web shells or modifying binaries inside the container at runtime.',
+      details: ['Mount ephemeral writable scratch paths as `tmpfs` with `noexec`.'],
     },
     {
       id: 'lsm',
-      type: 'archNode',
-      position: { x: 260, y: 360 },
-      data: {
-        label: '4. Seccomp & AppArmor / SELinux',
-        sublabel: 'Syscall Allowlist + MAC Policy',
-        layerTag: 'Kernel Guard',
-        category: 'kernel',
-        description: 'Default Docker seccomp blocks ~44 hazardous syscalls (`reboot`, `kexec_load`, `mount`) before they reach the kernel.',
-        details: ['AppArmor/SELinux enforce mandatory access control on host paths and capabilities.'],
-      },
+      label: '4. Seccomp & AppArmor / SELinux',
+      sublabel: 'Syscall Allowlist + MAC Policy',
+      layerTag: 'Kernel Guard',
+      category: 'kernel',
+      description: 'Default Docker seccomp blocks ~44 hazardous syscalls (`reboot`, `kexec_load`, `mount`) before they reach the kernel.',
+      details: ['AppArmor/SELinux enforce mandatory access control on host paths and capabilities.'],
     },
     {
       id: 'socket',
-      type: 'archNode',
-      position: { x: 560, y: 245 },
-      data: {
-        label: 'Protected Docker Socket',
-        sublabel: 'Never mount /var/run/docker.sock',
-        layerTag: 'Control Plane',
-        category: 'problem',
-        description: 'Access to docker.sock equals full host root privilege because any caller can spawn a `--privileged -v /:/host` container.',
-        details: ['Use rootless Docker or restricted API proxies if container orchestration metadata is needed.'],
-      },
+      label: 'Protected Docker Socket',
+      sublabel: 'Never mount /var/run/docker.sock',
+      layerTag: 'Control Plane',
+      category: 'problem',
+      description: 'Access to docker.sock equals full host root privilege because any caller can spawn a `--privileged -v /:/host` container.',
+      details: ['Use rootless Docker or restricted API proxies if container orchestration metadata is needed.'],
     },
   ],
   edges: [
-    { id: 'e-1-2', source: 'nonroot', target: 'caps', type: 'archEdge', data: { protocol: 'Privilege Reduction' }, markerEnd: { type: MarkerType.ArrowClosed } },
-    { id: 'e-2-3', source: 'caps', target: 'ro-fs', type: 'archEdge', data: { protocol: 'Immutable Runtime' }, markerEnd: { type: MarkerType.ArrowClosed } },
-    { id: 'e-3-4', source: 'ro-fs', target: 'lsm', type: 'archEdge', data: { protocol: 'Syscall Filter' }, markerEnd: { type: MarkerType.ArrowClosed } },
-    { id: 'e-3-sock', source: 'ro-fs', sourceHandle: 'right', target: 'socket', targetHandle: 'left', type: 'archEdge', data: { protocol: 'Isolated From' }, markerEnd: { type: MarkerType.ArrowClosed } },
+    { id: 'e-1-2', source: 'nonroot', target: 'caps', protocol: 'Privilege Reduction' },
+    { id: 'e-2-3', source: 'caps', target: 'ro-fs', protocol: 'Immutable Runtime' },
+    { id: 'e-3-4', source: 'ro-fs', target: 'lsm', protocol: 'Syscall Filter' },
+    { id: 'e-3-sock', source: 'ro-fs', target: 'socket', protocol: 'Isolated From' },
   ],
   steps: [
     {
@@ -116,4 +96,4 @@ export const dockerSecurityDiagram: FlowDiagramDefinition = {
       activeEdgeIds: ['e-3-4'],
     },
   ],
-};
+});

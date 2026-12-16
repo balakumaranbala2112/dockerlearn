@@ -1,169 +1,156 @@
 export const sections = [
-  { id: 'learning-objectives', label: 'Learning Objectives' },
-  { id: 'the-parity-gap', label: 'Why Identical Code Fails' },
-  { id: 'environment-drift-diagram', label: 'Environment Mismatch Flow' },
-  { id: 'implicit-assumptions', label: 'Mental Model vs Reality' },
-  { id: 'real-world-example', label: 'Real-World Failure Example' },
-  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'the-problem', label: 'The Classic Excuse' },
+  { id: 'hidden-ingredients', label: 'Code Is Only Half the Story' },
+  { id: 'analogy', label: 'Analogy: Two Different Kitchens' },
+  { id: 'parity-diagram', label: 'Environment Mismatch Flow' },
+  { id: 'under-the-hood', label: 'Under the Hood (Go Deeper)' },
+  { id: 'try-it', label: 'Spot the Mismatch' },
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
-<LearningObjectives
-  objectives={[
-    'Explain why application behavior depends on both source code and the surrounding execution environment.',
-    'Identify the hidden host variables (libc, native binaries, path conventions, env vars) that break environment parity.',
-    'Recognize why macOS and Windows developer laptops diverge from Linux production servers.',
-  ]}
-/>
-
-<ConceptExplanation
-  id="the-parity-gap"
-  title="Why Identical Code Fails Across Machines"
-  kind="mental-model"
->
+<StoryHook id="the-problem" title="The Classic Developer Phrase">
   <p>
-    A common beginner assumption is that software behavior is determined entirely by application
-    source code and a language package file like <code>package.json</code> or{' '}
-    <code>requirements.txt</code>. In reality, application code is only the top layer of a deep
-    runtime stack.
+    Every developer has said it at least once: <em>&ldquo;Wait—it works fine on my machine!&rdquo;</em>
   </p>
   <p>
-    Every process relies on the host operating system kernel, C standard library (
-    <code>glibc</code> vs <code>musl</code>), dynamically linked shared objects, pre-installed CLI
-    tools (<code>ffmpeg</code>, <code>openssl</code>, <code>python3</code>), locale/timezone
-    settings, and case-sensitivity rules on the filesystem.
+    You test a feature on your MacBook or Windows laptop. All tests are green. You push your code,
+    and ten minutes later it crashes on the Linux test server.
+  </p>
+</StoryHook>
+
+<ConceptExplanation id="hidden-ingredients" title="Your Code Does Not Run in a Vacuum">
+  <p>
+    Most beginners assume that if two computers have the same source code and the same{' '}
+    <code>package.json</code> (or <code>requirements.txt</code>), the app will behave identically.
+  </p>
+  <p>
+    In reality, your code quietly leans on things around it: the exact Node.js or Python version,
+    command-line tools installed on your laptop, hidden environment variables, and even how your
+    operating system handles file names.
   </p>
 </ConceptExplanation>
 
-<div id="environment-drift-diagram" className="scroll-mt-20">
-  <InteractiveDiagram
-    title="Environment Parity Breakdown: Laptop vs Production"
-    filename="works-on-my-machine.diagram"
-    nodes={[
-      {
-        id: 'laptop',
-        label: 'Developer Laptop (macOS / Windows)',
-        sublabel: 'Case-insensitive FS · Homebrew · Node 22.11',
-        role: 'Code executes against local OS binaries, cached global CLI tools, and local .env secrets.',
-        details: 'Example: `import UserService from "./userservice"` works on macOS APFS/NTFS but throws MODULE_NOT_FOUND on Linux ext4.',
-      },
-      {
-        id: 'ci',
-        label: 'CI Runner (Ubuntu 24.04)',
-        sublabel: 'Fresh Ephemeral VM · Node 20.18',
-        role: 'Missing a system package installed manually on the developer laptop causes native builds or PDF generators to fail.',
-      },
-      {
-        id: 'prod',
-        label: 'Production Server (Debian / RHEL)',
-        sublabel: 'Case-sensitive ext4 · Older libssl · Strict Env',
-        role: 'Different OpenSSL versions, missing native shared libraries, or mismatched timezone defaults crash requests at runtime.',
-      },
-    ]}
-  />
+<AnalogyCard
+  id="analogy"
+  title="Baking the Same Recipe in Two Different Kitchens"
+  metaphor="Recipe vs Kitchen"
+>
+  <p>
+    Sharing only your source code is like handing a friend a cake recipe without checking their
+    kitchen. Maybe your oven runs at Celsius and theirs runs at Fahrenheit. Maybe you already had
+    baking powder in your pantry, and they don’t.
+  </p>
+  <p>
+    Docker solves this by letting you ship the <strong>entire pre-stocked kitchen</strong> (your
+    <GlossaryTerm term="image">Docker image</GlossaryTerm>) along with the recipe.
+  </p>
+</AnalogyCard>
+
+<div id="parity-diagram" className="scroll-mt-20">
+  <InteractiveDiagram diagramId="works-on-my-machine" />
 </div>
 
-<ConceptExplanation
-  id="implicit-assumptions"
-  title="Implicit Host Assumptions vs Explicit Packaging"
-  kind="implementation"
+<GoDeeper
+  id="under-the-hood"
+  title="Under the Hood: Case Sensitivity, Native Libs & CPU Arch"
+  summary="Technical culprits behind Mac/Windows vs Linux failures"
 >
   <p>
-    When you run an app directly on a host, your code inherits dozens of implicit assumptions.
-    Package managers like npm or pip only pin language-level libraries—they do <em>not</em> pin
-    system libraries, OS compilers, or kernel behavior.
+    Three technical mismatches cause most &ldquo;works on my machine&rdquo; bugs:
   </p>
-</ConceptExplanation>
+  <ul>
+    <li>
+      <strong>Filesystem Case Sensitivity:</strong> macOS (APFS) and Windows (NTFS) treat{' '}
+      <code>User.ts</code> and <code>user.ts</code> as the same file by default. Linux (<code>ext4</code>)
+      treats them as two separate files and throws a missing-module error.
+    </li>
+    <li>
+      <strong>Compiled System Libraries:</strong> Packages like <code>sharp</code> or{' '}
+      <code>bcrypt</code> link against C libraries like <code>glibc</code> or <code>libvips</code>{' '}
+      that may be missing or older on production servers.
+    </li>
+    <li>
+      <strong>CPU Architecture:</strong> Apple Silicon Macs use <code>arm64</code> chips, while
+      many cloud servers use <code>amd64</code> (x86_64). Building multi-platform images with{' '}
+      <code>docker buildx</code> keeps both aligned.
+    </li>
+  </ul>
+</GoDeeper>
 
-<ComponentDetails
-  title="Hidden Factors That Break Environment Parity"
-  items={[
-    {
-      name: 'Filesystem Case Sensitivity',
-      mechanism: 'APFS / NTFS vs ext4',
-      role: 'macOS and Windows default to case-insensitive filesystems, hiding import casing typos until code deploys to case-sensitive Linux.',
-    },
-    {
-      name: 'System Shared Libraries',
-      mechanism: 'libssl · libvips · glibc',
-      role: 'Native addons (sharp, bcrypt, psycopg2) dynamically link against host C libraries that vary across OS releases.',
-    },
-    {
-      name: 'Runtime & Tooling Versions',
-      mechanism: 'Node 22 vs 18 · Python 3.12 vs 3.9',
-      role: 'Subtle language standard library changes or missing CLI utilities (curl, git, imagemagick) break runtime assumptions.',
-    },
-    {
-      name: 'OS-Specific Line Endings & Paths',
-      mechanism: 'CRLF vs LF · \\ vs /',
-      role: 'Shell scripts saved with Windows CRLF endings fail on Linux with `/usr/bin/env: bash\\r: No such file or directory`.',
-    },
-  ]}
-/>
-
-<ConceptExplanation
-  id="real-world-example"
-  title="Real-World Example: The Native Image Library Crash"
-  kind="platform"
+<TryItBlock
+  id="try-it"
+  title="Check Your Own Runtime Footprint"
+  goal="See how even a simple script depends on your machine’s exact OS and runtime version."
+  command={`node -p 'process.platform + " / " + process.arch + " / " + process.version'`}
+  output="linux / x64 / v22.14.0"
 >
-  <p>
-    Suppose an engineer builds an image-resizing endpoint on macOS using a Node.js library backed
-    by native C++ bindings. Locally, Homebrew already installed <code>libvips</code>. When the
-    artifact deploys to a clean Linux server, the server lacks the exact shared library version and
-    crashes on the first upload.
-  </p>
-</ConceptExplanation>
-
-<TerminalBlock
-  title="Production Linux crash caused by missing host shared library"
-  command="node dist/server.js"
-  output={`Error: libvips.so.42: cannot open shared object file: No such file or directory
-    at Object.Module._extensions..node (node:internal/modules/cjs/loader:1464:18)`}
-/>
-
-<InfoCallout title="How Containers Change the Contract">
-  Containers solve the &ldquo;works on my machine&rdquo; problem by shipping the{' '}
-  <strong>entire user-space filesystem</strong> (OS libraries, runtime, system tools, and app
-  code) together as a single immutable image, rather than shipping source code onto an unknown host.
-</InfoCallout>
-
-<WarningCallout title="Platform Caveat: CPU Architecture Still Matters">
-  Even with Docker, an image built for Apple Silicon (<code>linux/arm64</code>) will either run
-  under slower QEMU emulation or fail on an <code>x86_64</code> (<code>linux/amd64</code>) cloud
-  server unless built with multi-platform manifests (<code>docker buildx build --platform</code>).
-</WarningCallout>
-
-<KeyTakeaways
-  items={[
-    'Language package lockfiles (package-lock.json, poetry.lock) do not lock OS libraries, binaries, or filesystem semantics.',
-    'The "Works on My Machine" failure stems from hidden environmental differences between dev laptops and Linux servers.',
-    'Shipping an immutable container image turns implicit host assumptions into explicit, versioned build steps.',
-  ]}
-/>
+  Notice how your laptop and production server can print completely different platforms, CPU
+  architectures, and versions—even from the exact same Git repository.
+</TryItBlock>
 
 <KnowledgeCheck
   questions={[
     {
-      question: 'Why does a `package-lock.json` or `requirements.txt` alone not prevent "works on my machine" failures?',
+      question: 'Why does sharing a package.json or requirements.txt not guarantee your app works on another computer?',
       options: [
-        'Because lockfiles only pin language-level packages, not OS shared libraries, system tools, or runtime versions.',
-        'Because lockfiles are ignored in production.',
-        'Because Linux cannot read JSON files.',
+        'Lockfiles are deleted automatically by Git on push.',
+        'Linux production servers cannot parse JSON or text files.',
+        'Source code is automatically rewritten into another language on Linux.',
+        'It locks language packages, not OS tools, C libraries, file-casing rules, or runtime versions.',
+      ],
+      correctIndex: 3,
+      explanation:
+        'Application lockfiles only describe language packages—not the surrounding operating system, compiled C libraries, or pre-installed tools.',
+    },
+    {
+      type: 'multi-select',
+      question: 'Which hidden mismatches commonly cause "works on my machine" failures between laptops and Linux servers? (Select all that apply)',
+      options: [
+        'Case-insensitive macOS/Windows filesystems hiding import casing typos until hitting Linux ext4.',
+        'Different CPU architectures such as arm64 on Apple Silicon vs amd64 in the cloud.',
+        'Using different terminal color themes on laptops versus servers.',
+        'Missing or older compiled C system libraries like glibc or libvips.',
+      ],
+      correctIndices: [0, 1, 3],
+      explanation:
+        'Filesystem case sensitivity, compiled native C libraries, and CPU architecture differences are the top technical culprits.',
+    },
+    {
+      type: 'spot-bug',
+      question: 'The file on disk is named UserService.ts. Click the line that works on macOS/Windows but will fail on a case-sensitive Linux server.',
+      lines: [
+        "import express from 'express';",
+        "import { getUser } from './userService';",
+        'const app = express();',
+        'app.listen(3000);',
+      ],
+      buggyLineIndex: 1,
+      fixHint: "Change './userService' to './UserService' so the import casing matches the file on Linux ext4.",
+      explanation:
+        'macOS (APFS) and Windows (NTFS) are case-insensitive by default, whereas Linux (ext4) treats userService and UserService as different files.',
+    },
+    {
+      type: 'fill-command',
+      question: 'Complete the Docker command used to build multi-platform images for both amd64 and arm64 CPUs.',
+      template: 'docker ____ build --platform linux/amd64,linux/arm64 -t my-app:1.0 .',
+      answer: 'buildx',
+      acceptableAnswers: ['buildx'],
+      placeholder: 'builder plugin',
+      hint: 'Docker CLI plugin for multi-architecture builds',
+      explanation:
+        'docker buildx build creates multi-platform images so Apple Silicon (arm64) laptops and x86_64 (amd64) cloud servers stay aligned.',
+    },
+    {
+      question: 'In the recipe-versus-kitchen analogy, what does Docker let you ship alongside your code?',
+      options: [
+        'The entire pre-stocked kitchen (runtime, tools, and libraries) packaged as a Docker image.',
+        'A hardware upgrade kit mailed to every data center.',
+        'A manual checklist for operations engineers to follow over SSH.',
+        'A copy of your laptop IDE settings and keyboard shortcuts.',
       ],
       correctIndex: 0,
       explanation:
-        'Application lockfiles leave out OS-level dependencies like glibc, OpenSSL, native compilers, and filesystem behavior.',
-    },
-    {
-      question: 'Which Linux vs macOS/Windows filesystem difference frequently causes deployment bugs?',
-      options: [
-        'Linux filesystems cannot store nested folders.',
-        'Linux filesystems (e.g., ext4) are case-sensitive, whereas macOS/Windows defaults are case-insensitive.',
-        'Linux does not support relative file paths.',
-      ],
-      correctIndex: 1,
-      explanation:
-        'An import path with mismatched casing succeeds on case-insensitive macOS/Windows disks and fails on Linux.',
+        'A Docker image bundles your code together with its exact runtime, libraries, and environment.',
     },
   ]}
 />

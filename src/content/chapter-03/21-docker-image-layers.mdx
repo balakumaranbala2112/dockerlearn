@@ -1,36 +1,40 @@
 export const sections = [
-  { id: 'learning-objectives', label: 'Learning Objectives' },
-  { id: 'union-filesystem', label: 'Union Filesystems & OverlayFS' },
+  { id: 'the-problem', label: 'Why Deleting Didn’t Shrink the Image' },
+  { id: 'union-filesystem', label: 'How Layers Stack Into One Folder' },
   { id: 'layers-diagram', label: 'Interactive Image Layers Diagram' },
-  { id: 'overlayfs-mechanics', label: 'Copy-on-Write & Whiteout Deletions' },
-  { id: 'layer-inspection', label: 'Inspecting Layers with `docker history`' },
-  { id: 'deletion-trap', label: 'The Layer Deletion Footprint Trap' },
-  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'try-it', label: 'Inspect Every Layer’s Size' },
+  { id: 'bad-vs-good', label: 'Download & Delete in One Step' },
+  { id: 'under-the-hood', label: 'Under the Hood (Go Deeper)' },
+  { id: 'recap', label: 'Quick Recap' },
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
-<LearningObjectives
-  objectives={[
-    'Visualize how OverlayFS merges stacked read-only `lowerdir` layers with one writable `upperdir` into a single `merged` root filesystem.',
-    'Explain Copy-on-Write (`copy-up`) and why deleting a file from an earlier layer creates a whiteout marker instead of shrinking the image.',
-    'Inspect layer sizes and commands using `docker history` to spot hidden layer bloat.',
-  ]}
-/>
+<StoryHook id="the-problem" title="Story: I Deleted a 400 MB File—So Why Is My Image Still 400 MB?">
+  <p>
+    You write <code>RUN curl ... -o sdk.tar.gz</code> to download a 400 MB installer, unpack it on
+    the next line, and then add <code>RUN rm sdk.tar.gz</code> at the bottom to keep the image
+    lightweight.
+  </p>
+  <p>
+    Yet when the build finishes, your image is still 400 MB heavier! Why? Because Docker image layers
+    work like ink on stacked sheets of glass: erasing a word on sheet #4 only draws correction
+    tape over sheet #3—the original 400 MB sheet underneath stays in the stack forever.
+  </p>
+</StoryHook>
 
 <ConceptExplanation
   id="union-filesystem"
-  title="How Multiple Layers Become One Unified `/` Directory"
-  kind="mental-model"
+  title="One Folder Built Out of Stacked Read-Only Slices"
 >
   <p>
-    Inside a container, your application sees one normal Linux filesystem—<code>/bin</code>,{' '}
-    <code>/etc</code>, <code>/usr</code>, <code>/app</code>. Behind the scenes, Linux{' '}
-    <strong>OverlayFS</strong> (<code>overlay2</code> in Docker) stacks multiple immutable directories
-    on top of one another and projects them as a single unified view.
+    Inside your running container, your code sees one ordinary Linux folder tree (<code>/bin</code>,{' '}
+    <code>/etc</code>, <code>/app</code>). Behind the scenes, Docker stacks the immutable read-only
+    image layers from your Dockerfile and merges them into one seamless view using{' '}
+    <GlossaryTerm term="overlayfs" />.
   </p>
   <p>
-    If two layers contain a file at the exact same path (for example <code>/etc/nginx/nginx.conf</code>),
-    the higher layer wins and masks the lower layer without mutating the lower layer’s bytes.
+    If layer 2 adds a file and layer 3 overwrites that same path, you see only layer 3’s version—yet
+    layer 2’s bytes still sit inside the image archive below it.
   </p>
 </ConceptExplanation>
 
@@ -38,106 +42,114 @@ export const sections = [
   <LessonDiagram diagramId="docker-image-layers" />
 </div>
 
-<div id="overlayfs-mechanics" className="scroll-mt-20">
-  <ComponentDetails
-    title="OverlayFS Directory Roles & Runtime Behavior"
-    items={[
-      {
-        name: 'lowerdir (Read-Only Image Stack)',
-        mechanism: 'Ordered list of unpacked image layers',
-        role: 'Contains every immutable layer from `FROM` up to the final Dockerfile `RUN`/`COPY`. Shared across all containers running this image.',
-      },
-      {
-        name: 'upperdir (Container Read-Write Layer)',
-        mechanism: 'Private directory per container',
-        role: 'Stores newly created files, modified files (via Copy-on-Write), and whiteout markers for deleted files.',
-      },
-      {
-        name: 'merged (Container Root Mount)',
-        mechanism: 'Unified mount point exposed as `/`',
-        role: 'What the container process actually sees after `pivot_root`. Reads resolve top-down from `upperdir` then `lowerdir`.',
-      },
-      {
-        name: 'Copy-up & Whiteout Files',
-        mechanism: 'Kernel CoW · char device `0/0` `.wh.<file>`',
-        role: 'Editing a lower-layer file copies it up to `upperdir` first; deleting a lower-layer file writes a zero-byte whiteout entry that hides it.',
-      },
-    ]}
-  />
-</div>
-
-<div id="layer-inspection" className="scroll-mt-20">
-  <TerminalBlock
-    title="Inspecting Layer Sizes with `docker history`"
-    command="docker history nginx:1.27-alpine --no-trunc=false"
-    output={`IMAGE          CREATED       CREATED BY                                      SIZE
+<TryItBlock
+  id="try-it"
+  title="See Every Layer’s Size With docker history"
+  goal="Notice how metadata instructions (CMD, EXPOSE) take 0B while RUN and ADD hold all the megabytes."
+  command="docker history nginx:1.27-alpine --no-trunc=false"
+  output={`IMAGE          CREATED       CREATED BY                                      SIZE
 a1b2c3d4e5f6   2 weeks ago   CMD ["nginx" "-g" "daemon off;"]                0B
 <missing>      2 weeks ago   EXPOSE map[80/tcp:{}]                           0B
 <missing>      2 weeks ago   COPY 30-tune-worker-processes.sh /docker-ent…   4.62kB
 <missing>      2 weeks ago   RUN /bin/sh -c set -x && apk add --no-cache …   35.1MB
 <missing>      2 weeks ago   ADD alpine-minirootfs-3.20.3-x86_64.tar.gz /    7.8MB`}
-  />
-</div>
+/>
 
-<div id="deletion-trap" className="scroll-mt-20">
-  <WarningCallout title="Deleting a File in a Later `RUN` Step Never Shrinks the Image">
-    <p>
-      Because every committed layer is immutable, downloading a 400 MB installer in one{' '}
-      <code>RUN</code> step and running <code>rm installer.tar.gz</code> in the <em>next</em>{' '}
-      <code>RUN</code> step keeps the full 400 MB inside the first layer and adds a whiteout file
-      in the second layer!
-    </p>
-    <p>
-      Always download, extract, and clean up temporary artifacts inside a{' '}
-      <strong>single chained `RUN` instruction</strong> (or use a multi-stage build).
-    </p>
-  </WarningCallout>
-</div>
-
-<CodeBlock
-  language="dockerfile"
-  filename="Bad vs Good Cleanup Across Layers"
-  code={`# BAD: 400 MB stays trapped forever in Layer 1!
+<div id="bad-vs-good" className="scroll-mt-20">
+  <CodeBlock
+    language="dockerfile"
+    filename="Download, Unpack & Clean Up in One RUN"
+    code={`# BAD: 400 MB stays trapped forever inside Layer 1!
 RUN curl -fsSL https://example.com/sdk.tar.gz -o /tmp/sdk.tar.gz
 RUN tar -xzf /tmp/sdk.tar.gz -C /opt && rm /tmp/sdk.tar.gz
 
-# GOOD: Download, extract, and delete before committing the single layer
+# GOOD: Clean up BEFORE the layer is saved!
 RUN curl -fsSL https://example.com/sdk.tar.gz -o /tmp/sdk.tar.gz \\
     && tar -xzf /tmp/sdk.tar.gz -C /opt \\
     && rm /tmp/sdk.tar.gz`}
-/>
+  />
+</div>
 
-<KeyTakeaways
+<GoDeeper
+  id="under-the-hood"
+  title="Under the Hood: OverlayFS lowerdir, upperdir, Copy-Up & Whiteouts"
+  summary="How Linux merges layers and marks deleted files using .wh.* whiteout entries"
+>
+  <p>
+    OverlayFS combines read-only image slices (<code>lowerdir</code>) with one container-private
+    writable folder (<code>upperdir</code>) to produce the single <code>merged</code> directory
+    mounted as <code>/</code>.
+  </p>
+  <p>
+    When a container edits a file from the image, Linux performs <strong>Copy-on-Write</strong> (copying
+    that file up into <code>upperdir</code> first). When a layer or container deletes a lower-layer
+    file, OverlayFS writes a tiny hidden marker called a <strong>whiteout file</strong> (a
+    zero-byte character device or <code>.wh.&lt;filename&gt;</code>) that masks the original file
+    without freeing a single byte from the immutable layer beneath.
+  </p>
+</GoDeeper>
+
+<RecapCard
   items={[
-    'OverlayFS stacks read-only image layers (`lowerdir`) underneath one container-private `upperdir` to form the `merged` root filesystem.',
-    'Metadata instructions (`CMD`, `ENV`, `EXPOSE`) add `0B` filesystem layers.',
-    'Because layers are additive and immutable, removing a file in a later `RUN` instruction only hides it with a whiteout marker—cleanup must happen inside the same `RUN` step.',
+    'Docker merges immutable read-only image layers beneath one thin writable container layer using OverlayFS.',
+    'Instructions like CMD, ENV, and EXPOSE create 0B metadata entries rather than heavy file layers.',
+    'Always download, extract, and delete temporary installers inside a single chained RUN step (or use multi-stage builds).',
   ]}
 />
 
 <KnowledgeCheck
   questions={[
     {
-      question: 'What happens in OverlayFS when a running container modifies `/etc/hosts`, which originated in a read-only image layer?',
-      options: [
-        'OverlayFS performs a Copy-on-Write (`copy-up`) into the container’s `upperdir`, modifying the copy while leaving the `lowerdir` layer untouched.',
-        'OverlayFS edits the shared image layer in place for all containers.',
-        'The Linux kernel returns `EROFS` (read-only filesystem error) for every file in the image.',
+      type: 'spot-bug',
+      question: 'Click the line that fails to shrink the final image size, leaving a 400 MB archive trapped inside the previous layer:',
+      lines: [
+        'FROM alpine:3.20',
+        'WORKDIR /opt',
+        'RUN curl -fsSL https://example.com/sdk.tar.gz -o /tmp/sdk.tar.gz && tar -xzf /tmp/sdk.tar.gz -C /opt',
+        'RUN rm /tmp/sdk.tar.gz',
+        'COPY config.yaml /opt/config.yaml',
+        'CMD ["/opt/sdk/bin/server"]',
       ],
-      correctIndex: 0,
+      buggyLineIndex: 3,
+      fixHint: 'Append && rm /tmp/sdk.tar.gz to the end of line 3 instead of running rm in a separate RUN step.',
       explanation:
-        'Copy-up copies the target file from `lowerdir` into the container’s private `upperdir` on first write so the shared image remains immutable.',
+        'Because layer 3 already committed /tmp/sdk.tar.gz as immutable bytes, running rm in layer 4 only adds a whiteout marker while keeping all 400 MB in the image.',
     },
     {
-      question: 'You copy a 250 MB archive in step 3 and delete it with `RUN rm` in step 4. What is the final image size impact?',
+      question: 'When a running container edits /etc/nginx/nginx.conf from the base image, how does OverlayFS prevent other containers from seeing that change?',
       options: [
-        'The 250 MB remains permanently stored in step 3’s layer; step 4 only adds a whiteout file hiding it.',
-        'Step 4 erases the 250 MB from step 3.',
-        'Docker compresses step 3 down to 0 bytes.',
+        'It makes the entire container filesystem strictly read-only.',
+        'It clones the entire multi-hundred-megabyte base image on disk per container.',
+        'It rewrites the shared lowerdir image layer in place with a mutex lock.',
+        'It copies the file into that container’s private upperdir before applying the edit (Copy-on-Write).',
       ],
-      correctIndex: 0,
+      correctIndex: 3,
       explanation:
-        'Prior layers are immutable; deleting files in a subsequent layer hides them via whiteouts without reclaiming bytes from earlier layers.',
+        'Copy-on-Write copies only the modified file up into that container’s private upperdir, leaving the shared read-only lowerdir untouched.',
+    },
+    {
+      type: 'fill-command',
+      question: 'Complete the Docker command that prints every layer and metadata instruction in nginx:1.27-alpine along with its byte size:',
+      template: 'docker ____ nginx:1.27-alpine',
+      answer: 'history',
+      acceptableAnswers: ['image history'],
+      placeholder: 'subcommand',
+      hint: 'Inspects per-layer size and CreatedBy instructions',
+      explanation:
+        'docker history (or docker image history) lists each layer and 0B metadata instruction alongside its exact size.',
+    },
+    {
+      type: 'multi-select',
+      question: 'Which statements accurately describe how Docker image layers and OverlayFS work?',
+      options: [
+        'Metadata instructions such as CMD, ENV, and EXPOSE add 0B entries instead of heavy filesystem layers',
+        'Deleting a file from a lower layer writes a zero-byte .wh.<filename> whiteout marker in the upper layer',
+        'Running rm in a subsequent RUN instruction frees disk space from earlier layers in the image',
+        'OverlayFS merges read-only lowerdir slices beneath one writable upperdir into a single merged directory',
+      ],
+      correctIndices: [0, 1, 3],
+      explanation:
+        'Image layers are immutable: OverlayFS masks deletions via whiteout markers without shrinking earlier layers, while metadata instructions add 0B config entries.',
     },
   ]}
 />

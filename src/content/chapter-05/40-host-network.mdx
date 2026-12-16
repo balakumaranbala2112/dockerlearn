@@ -1,56 +1,60 @@
 export const sections = [
   { id: 'learning-objectives', label: 'Learning Objectives' },
-  { id: 'how-host-network-works', label: 'No NET Namespace, No veth, No NAT' },
-  { id: 'tradeoffs-collisions', label: 'Performance Gains vs Isolation Tradeoffs' },
-  { id: 'linux-vs-desktop', label: 'Linux vs Docker Desktop Behavior' },
-  { id: 'when-to-use', label: 'When Host Networking Actually Makes Sense' },
-  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'how-host-network-works', label: 'Sharing the Host Network Directly' },
+  { id: 'visual-architecture', label: 'Visual Architecture' },
+  { id: 'tradeoffs-collisions', label: 'Bridge vs Host Tradeoffs' },
+  { id: 'try-it', label: 'See Real Host Interfaces Inside Container' },
+  { id: 'linux-vs-desktop', label: 'Linux vs Docker Desktop Caveat' },
+  { id: 'under-the-hood', label: 'Under the Hood (Go Deeper)' },
+  { id: 'recap', label: 'Quick Recap' },
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
 <LearningObjectives
   objectives={[
-    'Explain how --network host removes the container NET namespace so processes bind directly to host interfaces.',
-    'Analyze the pros (zero NAT/veth overhead) and cons (port collisions, reduced isolation) of host networking.',
-    'Identify the critical difference between --network host on native Linux versus Docker Desktop on macOS/Windows.',
+    'Understand what happens when `--network host` removes the container’s private network namespace.',
+    'Weigh zero-NAT speed gains against port collisions and reduced network isolation.',
+    'Avoid surprises when using `--network host` on Docker Desktop (macOS and Windows) versus native Linux.',
   ]}
 />
 
 <ConceptExplanation
   id="how-host-network-works"
-  title="Sharing the Host Network Stack Directly"
-  kind="implementation"
+  title="No NET Namespace, No Virtual Cable, No Port Mapping"
 >
   <p>
-    When you launch a container with <code>--network host</code>, Docker skips creating a private{' '}
-    <code>NET</code> namespace, skips creating a <code>veth</code> pair, and skips inserting{' '}
-    <code>iptables</code> DNAT rules. The container still keeps its own <code>PID</code>,{' '}
-    <code>MNT</code>, and <code>UTS</code> namespaces (or optionally shares host UTS), but its{' '}
-    network stack <strong>is</strong> the host&apos;s network stack.
+    Running a container with <code>--network host</code> skips creating a private network box
+    altogether. Your container still keeps separate processes (<code>PID</code>) and files (
+    <code>MNT</code>), but it shares your host server&apos;s exact network cards and ports directly.
   </p>
   <p>
-    If Nginx inside a <code>--network host</code> container listens on port 80, it binds directly
-    to port 80 on the Linux host&apos;s physical NICs and <code>127.0.0.1</code>. Any{' '}
-    <code>-p</code> port mapping flags passed alongside <code>--network host</code> are ignored
-    with a warning because there is no NAT boundary to map across.
+    If Nginx inside a <code>--network host</code> container listens on port 80, it claims port 80 on
+    your Linux server directly. Any <code>-p</code> flags are ignored with a warning because there
+    is no network boundary left to forward across.
   </p>
 </ConceptExplanation>
 
+<div id="visual-architecture" className="scroll-mt-20">
+  <LessonDiagram diagramId="host-network" />
+</div>
+
 <div id="tradeoffs-collisions" className="scroll-mt-20">
   <ComparisonTable
-    caption="Host Network (--network host) vs Bridge Network"
-    headers={['Attribute', 'Bridge Network (with -p)', 'Host Network (--network host)']}
+    caption="Bridge Network vs Host Network (--network host)"
+    headers={['Behavior', 'Bridge Network (with -p)', 'Host Network (--network host)']}
     rows={[
-      ['Network Isolation', 'Private NET namespace, IP, and routing table', 'None — sees every host NIC, socket, and 127.0.0.1'],
-      ['Packet Overhead', 'Extra veth hop + bridge + iptables conntrack/NAT', 'Zero overhead — direct kernel socket binding'],
-      ['Port Collisions', 'Multiple containers can each listen on :80 (-p 8081:80, 8082:80)', 'Only ONE process/container can bind host port :80'],
-      ['Container DNS (127.0.0.11)', 'Automatic name resolution on custom bridges', 'Uses host /etc/resolv.conf; cannot resolve other bridge container names'],
+      ['Network Isolation', 'Private IP, virtual eth0, and routing table', 'None — sees every host NIC and localhost socket'],
+      ['Latency Overhead', 'Tiny veth + bridge + NAT hop', 'Zero NAT overhead — binds host sockets directly'],
+      ['Running Two Nginx on :80', 'Easy (-p 8081:80 and -p 8082:80)', 'Impossible — second one crashes with "Address already in use"'],
+      ['Container Name DNS', '127.0.0.11 resolves peers automatically', 'Uses host DNS; cannot look up bridge containers by name'],
     ]}
   />
 </div>
 
-<TerminalBlock
-  title="Comparing Interfaces Inside a Host-Networked Container"
+<TryItBlock
+  id="try-it"
+  title="Observe Host Network Interfaces Inside a Container"
+  goal="Notice that eth0 isn't a 172.17.x container IP—you see the real host server interfaces (like ens5 and docker0) directly."
   command="docker run --rm --network host alpine ip -brief addr"
   output={`lo               UNKNOWN        127.0.0.1/8 ::1/128
 ens5             UP             10.0.1.42/24
@@ -59,83 +63,112 @@ docker0          UP             172.17.0.1/16`}
 
 <ConceptExplanation
   id="linux-vs-desktop"
-  title="Platform Caveat: Linux vs macOS and Windows"
-  kind="platform"
+  title="Important Difference on macOS and Windows Laptops"
 >
   <p>
     On <strong>Linux</strong>, <code>--network host</code> attaches directly to your physical or
-    cloud VM host interfaces. Binding to port 8080 immediately exposes port 8080 on your Linux
-    machine.
+    cloud server&apos;s network cards.
   </p>
   <p>
-    On <strong>Docker Desktop (macOS and Windows)</strong>, &ldquo;the host&rdquo; from Docker
-    Engine&apos;s perspective is the <em>hidden Linux VM</em>, not your Mac or Windows desktop!
-    Historically, <code>--network host</code> bound ports inside that VM rather than on{' '}
-    <code>localhost</code> of your laptop. While newer Docker Desktop versions offer an opt-in
-    &ldquo;host networking&rdquo; bridge feature in Settings, portable local development stacks
-    should rely on standard bridge networking + <code>-p</code> port mappings instead.
+    On <strong>macOS and Windows</strong>, remember Docker Engine lives inside a background Linux
+    VM—so from Docker&apos;s point of view, &ldquo;the host&rdquo; is that VM unless you opt into
+    Docker Desktop&apos;s special host networking setting. For portable laptop-to-cloud development,
+    stick with standard bridge networks and <code>-p</code> mappings!
   </p>
 </ConceptExplanation>
 
-<div id="when-to-use" className="scroll-mt-20">
-  <InfoCallout title="Legitimate Use Cases for --network host">
-    Reserve host networking for cases where NAT or network namespaces are genuinely unsuitable:
-    <ul>
-      <li>
-        <strong>High-throughput proxies / ingress controllers</strong> handling tens of thousands of
-        connections per second where <code>conntrack</code> table exhaustion or NAT latency matters.
-      </li>
-      <li>
-        <strong>Node-level monitoring agents</strong> (Prometheus <code>node_exporter</code>,
-        network packet sniffers, mDNS/DHCP/UPnP multicast tools) that need raw access to host NICs
-        or <code>localhost</code> services.
-      </li>
-      <li>
-        <strong>Large dynamic port ranges</strong> (e.g., WebRTC media servers or FTP passive mode)
-        where publishing 10,000 individual <code>-p</code> ports bloats iptables rules.
-      </li>
-    </ul>
-  </InfoCallout>
-</div>
-
-<WarningCallout title="Host Mode Weakens Security Boundaries">
-  Inside a <code>--network host</code> container, a compromised process can sniff host traffic (if
-  permitted capabilities exist) and connect directly to sensitive services bound only to{' '}
-  <code>127.0.0.1</code> on the host, such as local admin APIs or cloud metadata endpoints.
+<WarningCallout title="Host Mode Opens Access to Host Localhost Services">
+  A container running in <code>--network host</code> mode can talk straight to sensitive services
+  listening only on the host&apos;s <code>127.0.0.1</code> (such as local admin sockets or host
+  databases)—treat host-networked containers as highly trusted infrastructure workloads.
 </WarningCallout>
 
-<KeyTakeaways
+<GoDeeper
+  id="under-the-hood"
+  title="Under the Hood: When Host Networking Actually Makes Sense"
+  summary="High-PPS proxies, node telemetry agents, and large dynamic port ranges"
+>
+  <p>
+    Bridge NAT adds negligible latency for 99% of web apps, so skip <code>--network host</code>{' '}
+    unless you hit one of three specialized cases:
+  </p>
+  <ul>
+    <li>
+      <strong>Ultra-high-throughput proxies / ingress:</strong> Tens of thousands of connections per
+      second where Linux <code>conntrack</code> table limits become a bottleneck.
+    </li>
+    <li>
+      <strong>Host monitoring &amp; discovery agents:</strong> Tools like Prometheus{' '}
+      <code>node_exporter</code> or multicast mDNS/UPnP sniffers needing raw host interfaces.
+    </li>
+    <li>
+      <strong>Huge dynamic port ranges:</strong> WebRTC media servers or passive FTP opening 10,000+
+      ports where individual <code>-p</code> rules would bloat iptables.
+    </li>
+  </ul>
+</GoDeeper>
+
+<RecapCard
   items={[
-    '--network host shares the host Linux NET namespace directly, eliminating veth pairs and iptables NAT overhead.',
-    'Because no NAT occurs, -p flags are ignored and two containers cannot bind the same host port.',
-    'On macOS/Windows Docker Desktop, the Engine’s host is the Linux VM—prefer standard bridge + -p for cross-platform dev workflows.',
-    'Use host networking selectively for high-PPS ingress proxies, multicast/discovery services, or host telemetry agents.',
+    '--network host removes the container’s NET namespace so the app shares the host’s network stack directly.',
+    'Because no NAT boundary exists, -p flags are ignored and two containers cannot share the same host port.',
+    'Prefer bridge networks by default; reserve host mode for telemetry agents, multicast tools, or ultra-high-PPS proxies.',
   ]}
 />
 
 <KnowledgeCheck
   questions={[
     {
-      question: 'What happens if you run two Nginx containers simultaneously with --network host (both configured to listen on port 80)?',
+      question: 'What happens if you launch two Nginx containers simultaneously using --network host (both listening on port 80)?',
       options: [
-        'Docker assigns them different private IPs automatically.',
-        'The second container fails to start with "Address already in use" because both share the single host port space.',
-        'Docker automatically maps the second container to port 81.',
+        'Docker assigns the second container IP 172.17.0.3 automatically.',
+        'Docker remaps the second container to port 81.',
+        'The second container crashes with "Address already in use" because both share the single host port table.',
+        'Both containers load-balance port 80 via docker0.',
       ],
-      correctIndex: 1,
+      correctIndex: 2,
       explanation:
-        'Both containers share the host network namespace and port table, so only one process can bind 0.0.0.0:80 at a time.',
+        'Without private NET namespaces, both containers compete for port 80 on the exact same host network stack.',
     },
     {
-      question: 'Why do -p 8080:80 flags have no effect when combined with --network host?',
+      type: 'spot-bug',
+      question: 'Click the line in this host-networked Nginx command that Docker ignores with a warning:',
+      lines: [
+        'docker run -d \\',
+        '  --name edge-proxy \\',
+        '  --network host \\',
+        '  -p 8080:80 \\',
+        '  nginx:1.27-alpine',
+      ],
+      buggyLineIndex: 3,
+      fixHint: 'Remove -p 8080:80 (or switch to a bridge network if you need port remapping).',
+      explanation:
+        'With --network host there is no private NET namespace or NAT boundary, so -p port mappings are ignored and Nginx binds host port 80 directly.',
+    },
+    {
+      type: 'multi-select',
+      question: 'Which behaviors and trade-offs apply when running a container with --network host?',
       options: [
-        'Because the container already uses the host network stack directly with no NAT boundary to map across.',
-        'Because --network host only supports UDP traffic.',
-        'Because port 8080 is reserved by Docker.',
+        'Zero veth/bridge NAT overhead because the container binds host sockets directly.',
+        'The container can reach sensitive host services listening only on 127.0.0.1.',
+        'It fits specialized workloads like telemetry agents (node_exporter) or ultra-high-PPS proxies.',
+        'Embedded 127.0.0.11 DNS resolves user-defined bridge container names automatically.',
+      ],
+      correctIndices: [0, 1, 2],
+      explanation:
+        'Host mode eliminates NAT and exposes host interfaces (including host 127.0.0.1), making it suited for telemetry or high-PPS proxies—but it uses host DNS, not bridge 127.0.0.11 DNS.',
+    },
+    {
+      question: 'Why is standard bridge + -p recommended over --network host for everyday local web app development?',
+      options: [
+        'Bridge mode prevents port collisions, isolates host 127.0.0.1 services, and behaves identically across Linux, macOS, and Windows.',
+        'Bridge networks disable localhost.',
+        'Bridge mode runs apps 10x faster than host mode.',
+        'Host mode deletes container PID and MNT namespaces.',
       ],
       correctIndex: 0,
       explanation:
-        'Port publishing creates DNAT rules between the host and a private bridge IP; in host mode, there is no private bridge IP or NET namespace.',
+        'On macOS/Windows Docker Desktop, the Engine’s "host" is the background Linux VM rather than your laptop OS, making bridge + -p far more portable and isolated.',
     },
   ]}
 />

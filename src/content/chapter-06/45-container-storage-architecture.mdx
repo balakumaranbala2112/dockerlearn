@@ -1,37 +1,43 @@
 export const sections = [
-  { id: 'learning-objectives', label: 'Learning Objectives' },
-  { id: 'separation-of-state', label: 'Separating Container State from Data' },
-  { id: 'storage-diagram', label: 'Interactive Storage Architecture' },
-  { id: 'overlayfs-and-mounts', label: 'How Storage Drivers & Mounts Interact' },
+  { id: 'analogy', label: 'Analogy: Rental Car & Luggage' },
+  { id: 'separation-of-state', label: 'Separating App Code From Persistent Data' },
+  { id: 'storage-diagram', label: 'Interactive Storage Diagram' },
+  { id: 'storage-layers', label: 'Five Ways Files Live in Docker' },
   { id: 'mount-lifecycle', label: 'How Docker Attaches Storage at Startup' },
-  { id: 'platform-paths', label: 'Linux vs Docker Desktop Host Paths' },
-  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'try-it', label: 'Inspect Active Mounts' },
+  { id: 'under-the-hood', label: 'Under the Hood (Go Deeper)' },
+  { id: 'recap', label: 'Quick Recap' },
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
-<LearningObjectives
-  objectives={[
-    'Trace how a container combines read-only image layers, an ephemeral writable upperdir, and mounted storage targets.',
-    'Explain how Linux mount namespaces allow external storage to bypass Copy-on-Write (CoW) overhead.',
-    'Distinguish between OverlayFS storage drivers and Volume/Bind/tmpfs mount mechanisms.',
-  ]}
-/>
+<AnalogyCard
+  id="analogy"
+  title="A Rental Car (Container) and Your Suitcase (Volume)"
+  metaphor="Disposable Car, Reusable Luggage"
+>
+  <p>
+    When a rental car breaks down or gets swapped for a newer model at the airport, you don&apos;t
+    leave your suitcase locked in the trunk—you lift your luggage out and pop it into the next car!
+  </p>
+  <p>
+    Containers work the exact same way. Any file written directly inside a container sits inside its
+    temporary scratch layer (<GlossaryTerm term="overlayfs" />). Databases and user uploads belong
+    in external mounts (<GlossaryTerm term="volume">Docker volumes</GlossaryTerm>,{' '}
+    <GlossaryTerm term="bind-mount">bind mounts</GlossaryTerm>, or{' '}
+    <GlossaryTerm term="tmpfs" />) attached cleanly at startup.
+  </p>
+</AnalogyCard>
 
 <ConceptExplanation
   id="separation-of-state"
-  title="Separating Container State from Data"
-  kind="mental-model"
+  title="Temporary Container Layer vs Mounted Storage"
 >
   <p>
-    A container is designed to be disposable: you should be able to destroy it, pull a newer image,
-    and recreate it in seconds. Yet databases, user uploads, and build caches must outlive any
-    single container instance.
-  </p>
-  <p>
-    Docker solves this tension by splitting container filesystems into two completely different
-    mechanisms: an <strong>ephemeral union filesystem</strong> provided by the storage driver
-    (typically <code>overlay2</code>) and <strong>persistent or specialized mounts</strong> attached
-    into the container&apos;s Linux mount namespace at specific paths like <code>/data/db</code>.
+    Every container starts with a temporary writable layer layered on top of read-only image files.
+    When you attach a volume, bind mount, or <code>tmpfs</code> to a folder like{' '}
+    <code>/data/db</code>, Linux skips that union filesystem completely and routes reads and writes
+    straight to your mount target—giving you both full disk speed and safety across container
+    deletions.
   </p>
 </ConceptExplanation>
 
@@ -39,166 +45,165 @@ export const sections = [
   <LessonDiagram diagramId="docker-storage" />
 </div>
 
-<ConceptExplanation
-  id="overlayfs-and-mounts"
-  title="How Storage Drivers & Mounts Interact"
-  kind="implementation"
->
-  <p>
-    At container creation time, <code>containerd</code> and the Docker Engine assemble the
-    container&apos;s root filesystem (<code>rootfs</code>) using the configured{' '}
-    <strong>storage driver</strong> (<code>overlay2</code> on modern Linux hosts). Every image layer
-    is stacked as a read-only <code>lowerdir</code>, and a thin, container-specific{' '}
-    <code>upperdir</code> is placed on top to capture writes.
-  </p>
-  <p>
-    When you attach a volume, bind mount, or <code>tmpfs</code> mount to a target directory inside
-    the container, the Linux kernel performs a VFS mount operation inside the container&apos;s{' '}
-    <strong>mount namespace</strong> (<code>CLONE_NEWNS</code>). Any read or write under that
-    mount point goes straight to the mounted filesystem—completely bypassing OverlayFS Copy-on-Write
-    lookup and copy-up penalties.
-  </p>
-</ConceptExplanation>
-
-<ComponentDetails
-  title="Container Storage Layers & Mount Mechanisms"
-  items={[
-    {
-      name: 'Image Layers (lowerdir)',
-      mechanism: 'Read-only · Content-addressable',
-      role: 'Immutable filesystem layers shared across all containers built from the same image under /var/lib/docker/overlay2.',
-    },
-    {
-      name: 'Container Writable Layer (upperdir)',
-      mechanism: 'OverlayFS · Copy-on-Write',
-      role: 'Captures runtime writes, temporary logs, and deleted-file whiteouts for a single container; discarded on docker rm.',
-    },
-    {
-      name: 'Named Volume Mount',
-      mechanism: 'VFS Bind Mount from /var/lib/docker/volumes/',
-      role: 'Daemon-managed persistent directory on the host Linux filesystem, decoupled from container creation and removal.',
-    },
-    {
-      name: 'Bind Mount',
-      mechanism: 'Host Path -> Container Target Path',
-      role: 'Maps an arbitrary user-chosen host file or directory directly into the container mount tree.',
-    },
-    {
-      name: 'tmpfs Mount',
-      mechanism: 'Kernel RAM Filesystem (Linux)',
-      role: 'Creates a volatile in-memory mount that never hits host block storage and vanishes when the container stops.',
-    },
-  ]}
-/>
-
-<StepByStep
-  title="What Happens When You Run a Container with a Mount"
-  steps={[
-    {
-      title: '1. OverlayFS Prepares the Root Filesystem',
-      description:
-        'Docker mounts the image lowerdirs and an empty container upperdir into a unified merged directory for the container rootfs.',
-    },
-    {
-      title: '2. Volumes Are Initialized If Empty',
-      description:
-        'If you attach an empty named volume over an image directory that already contains files (for example, default config or seed data), Docker copies those image files into the volume before starting the process.',
-    },
-    {
-      title: '3. Kernel Applies Mounts into the Container Namespace',
-      description:
-        'runc executes pivot_root and mounts each volume, bind mount, or tmpfs over its target path. If the target directory already had content in the image, the mount hides it (except for empty named-volume pre-population).',
-    },
-    {
-      title: '4. Process Performs Standard POSIX File I/O',
-      description:
-        'The application inside the container simply reads and writes paths such as /data/db without knowing whether bytes land in OverlayFS, a named volume, a host folder, or RAM.',
-    },
-  ]}
-/>
-
-<TerminalBlock
-  title="Inspecting a Container's Storage Driver and Active Mounts"
-  command="docker info --format '{{.Driver}}' && docker inspect --format '{{json .Mounts}}' my-postgres"
-  output={`overlay2
-[{"Type":"volume","Name":"pgdata","Source":"/var/lib/docker/volumes/pgdata/_data","Destination":"/var/lib/docker/postgresql/data","Driver":"local","Mode":"z","RW":true,"Propagation":"rprivate"}]`}
-/>
-
-<ConceptExplanation
-  id="mount-lifecycle"
-  title="Mount Propagation and Host Storage Paths"
-  kind="implementation"
->
-  <p>
-    Notice the <code>&quot;Propagation&quot;:&quot;rprivate&quot;</code> field in{' '}
-    <code>docker inspect</code>. By default, Docker configures mount propagation as{' '}
-    <code>rprivate</code>, meaning mounts created inside the container are not visible on the host
-    and sub-mounts added later on the host do not leak into the container. Advanced workloads such as
-    storage plugins or container-in-container agents may explicitly opt into <code>rshared</code> or{' '}
-    <code>rslave</code> propagation when mounting host paths.
-  </p>
-</ConceptExplanation>
-
-<div id="platform-paths" className="scroll-mt-20">
-  <InfoCallout title="Linux Native vs Docker Desktop (macOS & Windows)">
-    On native Linux, <code>/var/lib/docker/volumes/&lt;name&gt;/_data</code> is an actual directory
-    on your host filesystem. On macOS and Windows, the Docker Engine runs inside a lightweight Linux
-    utility VM, so <code>/var/lib/docker</code> lives inside that VM&apos;s virtual disk—not
-    directly on your macOS or Windows drive. Bind mounts must cross the host-to-VM boundary via{' '}
-    <code>VirtioFS</code> or WSL 2 file sharing, while named volumes remain fast inside the Linux VM.
-  </InfoCallout>
+<div id="storage-layers" className="scroll-mt-20">
+  <ComponentDetails
+    title="The Five Storage Pieces in a Container"
+    items={[
+      {
+        name: 'Read-Only Image Layers (lowerdir)',
+        mechanism: 'Immutable image blueprint',
+        role: 'Shared read-only files from your image (node, OS tools, app code). Never altered by running containers.',
+      },
+      {
+        name: 'Container Scratch Layer (upperdir)',
+        mechanism: 'OverlayFS Copy-on-Write',
+        role: 'Temporary writable layer tied to one container ID; deleted permanently on docker rm.',
+      },
+      {
+        name: 'Named Volume',
+        mechanism: 'Managed by Docker Engine',
+        role: 'Portable persistent storage that survives container deletion and upgrades cleanly.',
+      },
+      {
+        name: 'Bind Mount',
+        mechanism: 'Host path -> container path',
+        role: 'Links a local laptop/server folder straight into the container for live dev hot reload.',
+      },
+      {
+        name: 'tmpfs Mount',
+        mechanism: 'In-memory Linux RAM',
+        role: 'Ultra-fast memory-only scratch space that vanishes when the container stops.',
+      },
+    ]}
+  />
 </div>
 
-<WarningCallout title="Never Store Active Database Files in the Writable Layer">
-  Writing high-churn database files to the default <code>overlay2</code> writable layer hurts random
-  I/O performance because modifying an existing file from an image layer triggers a full{' '}
-  <strong>copy-up</strong> into <code>upperdir</code>, and deleting the container permanently wipes
-  the data.
-</WarningCallout>
+<div id="mount-lifecycle" className="scroll-mt-20">
+  <StepByStep
+    title="How Docker Wires Storage When Starting a Container"
+    steps={[
+      {
+        title: '1. OverlayFS Builds the Base Filesystem',
+        description:
+          'Docker stacks read-only image layers beneath a fresh empty writable folder for /.',
+      },
+      {
+        title: '2. Empty Named Volumes Copy Initial Files',
+        description:
+          'If you mount a brand-new empty named volume over an image folder that already holds starter files, Docker copies those starter files into the volume first.',
+      },
+      {
+        title: '3. Kernel Applies Mounts Over Target Folders',
+        description:
+          'Volumes, bind mounts, and tmpfs paths attach inside the container mount namespace, shadowing those folders.',
+      },
+      {
+        title: '4. App Reads and Writes Normally',
+        description:
+          'Your app reads /data/db using ordinary file calls without needing to know whether bytes land in OverlayFS, a volume, your host disk, or RAM.',
+      },
+    ]}
+  />
+</div>
 
-<KeyTakeaways
+<TryItBlock
+  id="try-it"
+  title="Check Storage Driver & Mounted Paths on a Database Container"
+  goal="Notice overlay2 manages the root filesystem while pgdata mounts directly into /var/lib/postgresql/data."
+  command="docker info --format '{{.Driver}}' && docker inspect --format '{{json .Mounts}}' my-postgres"
+  output={`overlay2
+[{"Type":"volume","Name":"pgdata","Source":"/var/lib/docker/volumes/pgdata/_data","Destination":"/var/lib/postgresql/data","Driver":"local","RW":true,"Propagation":"rprivate"}]`}
+/>
+
+<GoDeeper
+  id="under-the-hood"
+  title="Under the Hood: Mount Propagation & Linux vs Docker Desktop Paths"
+  summary="How rprivate isolation and macOS/Windows Linux VM storage paths behave"
+>
+  <p>
+    Notice <code>&quot;Propagation&quot;:&quot;rprivate&quot;</code> above: by default, mounts
+    inside a container stay invisible to the host, and new sub-mounts plugged in on the host
+    don&apos;t leak into containers (special storage agents opt into <code>rshared</code> or{' '}
+    <code>rslave</code>).
+  </p>
+  <p>
+    On native Linux, <code>/var/lib/docker/volumes/&lt;name&gt;/_data</code> sits directly on your
+    host disk. On macOS and Windows, Docker Engine stores <code>/var/lib/docker</code> inside the
+    Docker Desktop Linux VM&apos;s virtual disk—making named volumes super fast inside the VM while
+    bind mounts cross the host-to-VM file-sharing bridge.
+  </p>
+</GoDeeper>
+
+<RecapCard
   items={[
-    'Storage drivers (overlay2) manage immutable image layers plus an ephemeral writable upperdir.',
-    'Volumes, bind mounts, and tmpfs bypass OverlayFS by attaching directly into the container mount namespace via kernel VFS mounts.',
-    'Empty named volumes copy pre-existing files from the target image directory on first mount; bind mounts always shadow the container path.',
-    'On macOS and Windows, Docker Engine storage paths live inside the Docker Desktop Linux VM.',
+    'Storage drivers (overlay2) manage read-only image layers plus one disposable writable container layer.',
+    'Volumes, bind mounts, and tmpfs attach directly in the mount namespace, bypassing OverlayFS copy-on-write overhead.',
+    'Keep disposable app execution inside containers and durable database state inside attached volumes.',
   ]}
 />
 
 <KnowledgeCheck
   questions={[
     {
-      question: 'Why do writes to a Docker volume avoid Copy-on-Write overhead?',
+      question: 'Why do writes inside a Docker volume bypass Copy-on-Write performance penalties?',
       options: [
-        'Because the volume is attached directly via a kernel VFS mount into the container mount namespace, bypassing the OverlayFS upperdir.',
-        'Because Docker disables all filesystem permissions inside volumes.',
-        'Because volumes store every file in host RAM like tmpfs.',
+        'Because the volume attaches directly via a kernel mount into the container mount namespace, bypassing OverlayFS.',
+        'Because Docker turns off all file permissions inside volumes.',
+        'Because volumes keep all database tables permanently in RAM.',
+        'Because volumes compress files inside lowerdir image layers.',
       ],
       correctIndex: 0,
       explanation:
-        'A volume mount overlays the target path directly in the container mount namespace, sending I/O straight to the host filesystem path managed by the volume driver.',
+        'A volume mount bypasses the union filesystem completely, sending I/O straight to the host filesystem managed by the volume driver.',
     },
     {
-      question: 'Where does Docker store named volume data on a native Linux host?',
-      options: [
-        '/var/lib/docker/volumes/<volume-name>/_data',
-        '/etc/docker/mounts/<volume-name>',
-        'Inside the read-only image lowerdir',
+      type: 'order-steps',
+      question: 'Order how Docker wires storage when starting a container with a brand-new empty named volume:',
+      steps: [
+        'The kernel attaches the volume mount inside the mount namespace, shadowing that directory',
+        'OverlayFS stacks read-only image lowerdir layers beneath a fresh writable upperdir',
+        'Your app performs normal file I/O against the mounted path without knowing the backing store',
+        'Docker copies starter files from that image directory into the empty named volume',
       ],
-      correctIndex: 0,
+      correctOrder: [1, 3, 0, 2],
       explanation:
-        'By default, the local volume driver stores named volume contents under /var/lib/docker/volumes/<volume-name>/_data.',
+        'Docker prepares the OverlayFS base first, seeds an empty named volume from image files, mounts the volume over the target path, and then starts the app.',
     },
     {
-      question: 'What happens when a container mounts an existing host directory via a bind mount over /app/config that already has files in the image?',
+      type: 'multi-select',
+      question: 'Which storage options bypass the OverlayFS writable container layer (upperdir)?',
       options: [
-        'The host directory shadows and hides the image files at /app/config for the lifetime of the mount.',
-        'Docker merges the host directory and image directory using Copy-on-Write.',
-        'Docker copies the image files onto your host folder automatically.',
+        'Named volumes managed by Docker Engine',
+        'Host bind mounts pointing to a local directory or file',
+        'In-memory tmpfs mounts',
+        'Read-only image lowerdir layers',
       ],
-      correctIndex: 0,
+      correctIndices: [0, 1, 2],
       explanation:
-        'Unlike empty named volumes, bind mounts always obscure the underlying image directory at the mount point—mirroring standard Linux mount behavior.',
+        'Volumes, bind mounts, and tmpfs mounts attach directly in the mount namespace and skip OverlayFS; lowerdir is part of OverlayFS itself.',
+    },
+    {
+      type: 'fill-command',
+      question: 'Complete the command to inspect the JSON list of active mounts on a container named my-postgres:',
+      template: "docker ____ --format '{{json .Mounts}}' my-postgres",
+      answer: 'inspect',
+      acceptableAnswers: ['inspect'],
+      placeholder: 'subcommand',
+      hint: 'Returns low-level container metadata including Mounts',
+      explanation:
+        'docker inspect outputs detailed container state including every volume, bind mount, or tmpfs entry under .Mounts.',
+    },
+    {
+      question: 'What happens if you attach a host bind mount over /app/config when /app/config already contains default files in the image?',
+      options: [
+        'Docker automatically copies the image defaults back onto your laptop folder.',
+        'Docker merges both folders together with OverlayFS.',
+        'The host folder completely shadows and hides the image’s files at /app/config while mounted.',
+        'Docker fails unless the folder is named _data.',
+      ],
+      correctIndex: 2,
+      explanation:
+        'Bind mounts hide the underlying image directory without pre-populating empty host paths (unlike empty named volumes).',
     },
   ]}
 />

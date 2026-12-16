@@ -1,51 +1,54 @@
 export const sections = [
-  { id: 'learning-objectives', label: 'Learning Objectives' },
+  { id: 'the-problem', label: 'Why Variables in .env Stayed Hidden' },
   { id: 'interpolation-vs-runtime', label: 'YAML Interpolation vs Container Runtime Env' },
-  { id: 'env-file-and-defaults', label: 'Using .env, env_file, and Default Operators' },
-  { id: 'precedence-rules', label: 'Compose Environment Precedence Order' },
-  { id: 'inspecting-resolved-config', label: 'Debugging Resolved Variables with compose config' },
-  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'visual-architecture', label: 'Visual Architecture' },
+  { id: 'env-file-and-defaults', label: 'Using .env, env_file & Defaults' },
+  { id: 'precedence-rules', label: 'Who Wins? (Precedence Order)' },
+  { id: 'try-it', label: 'Preview Resolved Values Safely' },
+  { id: 'under-the-hood', label: 'Under the Hood (Go Deeper)' },
+  { id: 'recap', label: 'Quick Recap' },
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
-<LearningObjectives
-  objectives={[
-    'Distinguish Compose YAML interpolation (.env substitution) from injecting runtime variables into containers (environment and env_file).',
-    'Use default and required-variable syntax (${VAR:-default} and ${VAR:?error}) cleanly in compose.yaml.',
-    'Trace Docker Compose precedence rules across shell environment, --env-file, .env, env_file, and environment.',
-  ]}
-/>
+<StoryHook id="the-problem" title="Story: I Put JWT_SECRET Inside .env—Why Is process.env.JWT_SECRET Undefined?!">
+  <p>
+    You create a clean <code>.env</code> file next to <code>compose.yaml</code> containing{' '}
+    <code>JWT_SECRET=supersecret</code>. You boot <code>docker compose up</code>—and your Node API
+    immediately complains that <code>JWT_SECRET</code> doesn&apos;t exist!
+  </p>
+  <p>
+    Why? Because Compose uses <code>.env</code> for <GlossaryTerm term="interpolation" /> inside{' '}
+    <code>compose.yaml</code> itself, <strong>not</strong> as automatic container injection unless
+    you map it into <code>environment:</code> or <code>env_file:</code>.
+  </p>
+</StoryHook>
 
 <ConceptExplanation
   id="interpolation-vs-runtime"
-  title="YAML Interpolation vs Container Runtime Env"
-  kind="mental-model"
+  title="Two Separate Jobs: Replacing YAML Placeholders vs Feeding Containers"
 >
-  <p>
-    Docker Compose has <strong>two separate environment variable mechanisms</strong> that beginners
-    frequently mix up:
-  </p>
   <ul>
     <li>
-      <strong>1. Compose file interpolation (<code>${'{VAR}'}</code>):</strong> Substitutes values into{' '}
-      <code>compose.yaml</code> <em>before</em> Compose sends anything to Docker Engine. By default,
-      Compose reads a <code>.env</code> file next to <code>compose.yaml</code> (plus your host
-      shell environment) strictly for interpolation—variables in <code>.env</code> are{' '}
-      <strong>not</strong> automatically injected inside containers unless you reference them.
+      <strong>1. YAML Interpolation (<code>.env</code>):</strong> Before Compose creates any container,
+      it fills in <code>${'{VAR}'}</code> placeholders written inside <code>compose.yaml</code>{' '}
+      (great for ports or image tags) using your <code>.env</code> file or terminal shell.
     </li>
     <li>
-      <strong>2. Container runtime environment (<code>environment:</code> and <code>env_file:</code>):</strong>{' '}
-      Actually passes environment variables into the running container&apos;s Linux process
-      environment (<code>/proc/1/environ</code>).
+      <strong>2. Container Environment (<code>environment:</code> &amp; <code>env_file:</code>):</strong>{' '}
+      Actually sends variables inside the running container where Node, Python, or Go can read them!
     </li>
   </ul>
 </ConceptExplanation>
+
+<div id="visual-architecture" className="scroll-mt-20">
+  <LessonDiagram diagramId="compose-env-config" />
+</div>
 
 <div id="env-file-and-defaults" className="scroll-mt-20">
   <CodeBlock
     language="ini"
     filename=".env"
-    code={`# Read automatically by Compose for YAML interpolation (do NOT commit secrets)
+    code={`# Used by Compose to substitute \${...} placeholders in compose.yaml
 API_PORT=3000
 POSTGRES_TAG=16-alpine
 POSTGRES_PASSWORD=local-dev-only`}
@@ -58,7 +61,7 @@ POSTGRES_PASSWORD=local-dev-only`}
   db:
     image: postgres:\${POSTGRES_TAG:-16-alpine}
     environment:
-      # Fails fast if POSTGRES_PASSWORD is unset or empty
+      # Fails fast with a clear message if missing or empty
       POSTGRES_PASSWORD: \${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env or shell}
       POSTGRES_DB: appdb
 
@@ -71,70 +74,49 @@ POSTGRES_PASSWORD=local-dev-only`}
       - path: ./config/local.env
         required: false
     environment:
-      # Explicit service environment overrides env_file entries
       NODE_ENV: \${NODE_ENV:-development}`}
   />
 </div>
 
-<ComponentDetails
-  title="Compose Variable Substitution Operators"
-  items={[
-    {
-      name: '${VAR:-default}',
-      mechanism: 'Fallback if unset or empty',
-      role: 'Uses default whenever VAR is missing OR set to an empty string—ideal for optional ports or image tags.',
-    },
-    {
-      name: '${VAR-default}',
-      mechanism: 'Fallback only if unset',
-      role: 'Uses default only when VAR is completely undefined; preserves explicit empty strings.',
-    },
-    {
-      name: '${VAR:?err_message}',
-      mechanism: 'Required variable validation',
-      role: 'Aborts docker compose immediately with your custom error message if VAR is missing or empty.',
-    },
-  ]}
-/>
-
 <div id="precedence-rules" className="scroll-mt-20">
   <StepByStep
-    title="Compose Environment Precedence (Highest to Lowest Priority)"
+    title="Precedence Order (Highest Wins)"
     steps={[
       {
-        title: '1. CLI Shell / Process Environment Variables',
+        title: '1. Terminal Shell Environment (Highest for YAML Interpolation)',
         description:
-          'Variables exported in your terminal (e.g. API_PORT=4000 docker compose up) always override .env interpolation values.',
+          'Running API_PORT=4000 docker compose up overrides any API_PORT defined inside .env.',
       },
       {
-        title: '2. Explicit `environment:` Key inside compose.yaml',
+        title: '2. Service environment: Block in compose.yaml',
         description:
-          'Inside a container, keys defined under a service environment: block override identical keys loaded from env_file:.',
+          'Inside a container, keys listed under environment: override identical keys from env_file:.',
       },
       {
-        title: '3. `env_file:` Entries (Last File Wins)',
+        title: '3. Service env_file: List (Later Files Win)',
         description:
-          'Files listed under env_file: are loaded into the container environment in list order; later files overwrite earlier ones.',
+          'Files under env_file: inject variables straight into the container in top-to-bottom order.',
       },
       {
-        title: '4. `.env` File (or `--env-file` Flag) for Interpolation',
+        title: '4. Default .env File (or --env-file Flag)',
         description:
-          'Provides fallback values when interpolating \${VAR} placeholders inside compose.yaml and inside env_file: references.',
+          'Supplies defaults when interpolating ${VAR} placeholders across compose.yaml.',
       },
       {
-        title: '5. Dockerfile `ENV` Instructions',
+        title: '5. Dockerfile ENV Defaults (Lowest)',
         description:
-          'Image-baked ENV defaults apply only if none of the Compose layers above set that variable.',
+          'Image-baked defaults apply only if none of the Compose settings override them.',
       },
     ]}
   />
 </div>
 
-<div id="inspecting-resolved-config" className="scroll-mt-20">
-  <TerminalBlock
-    title="Previewing Fully Interpolated Configuration Before Starting Containers"
-    command="API_PORT=4000 docker compose config"
-    output={`name: myapp
+<TryItBlock
+  id="try-it"
+  title="Audit Final Resolved Variables With compose config"
+  goal="Override API_PORT from the shell and inspect the exact YAML Compose resolves before starting anything."
+  command="API_PORT=4000 docker compose config"
+  output={`name: myapp
 services:
   api:
     environment:
@@ -143,51 +125,116 @@ services:
     ports:
       - mode: ingress
         target: 3000
-        published: "4000"
-        protocol: tcp`}
-  />
-</div>
+        published: "4000"`}
+/>
 
-<WarningCallout title="Never Commit Production .env Files or Bake Secrets into Images">
+<WarningCallout title="Never Commit Production .env Files or Bake Secrets">
   Add <code>.env</code> and <code>*.local.env</code> to both <code>.gitignore</code> and{' '}
-  <code>.dockerignore</code>, and commit a sanitized <code>.env.example</code> template instead. If
-  you pass sensitive API keys via plain <code>environment:</code>, remember that anyone with
-  Docker socket access can read them via <code>docker inspect</code>—for production credentials,
-  prefer Compose <code>secrets:</code> mounted as files under <code>/run/secrets/</code>.
+  <code>.dockerignore</code>, and commit a dummy <code>.env.example</code> instead. For sensitive
+  production credentials, prefer Compose <code>secrets:</code> mounted under{' '}
+  <code>/run/secrets/</code> so keys stay out of <code>docker inspect</code>.
 </WarningCallout>
 
-<KeyTakeaways
+<GoDeeper
+  id="under-the-hood"
+  title="Under the Hood: Default & Required Substitution Operators"
+  summary="How :- vs - and :? validate environment variables cleanly"
+>
+  <ComponentDetails
+    title="Compose Substitution Syntax"
+    items={[
+      {
+        name: '${VAR:-default}',
+        mechanism: 'Fallback if missing OR empty',
+        role: 'Substitutes default whenever VAR is undefined or empty string ""—safest default for tags and ports.',
+      },
+      {
+        name: '${VAR-default}',
+        mechanism: 'Fallback only if completely undefined',
+        role: 'Keeps an explicit empty string "" intact if intentionally set.',
+      },
+      {
+        name: '${VAR:?error_msg}',
+        mechanism: 'Fail-fast validation',
+        role: 'Stops docker compose immediately with your custom error message when a required secret or setting is missing.',
+      },
+    ]}
+  />
+</GoDeeper>
+
+<RecapCard
   items={[
-    'A .env file next to compose.yaml supplies values for YAML interpolation, not automatic container runtime injection.',
-    'Use env_file: and environment: to inject variables into container processes.',
-    'Host shell variables override .env interpolation, and service environment: overrides env_file:.',
-    'Run docker compose config to verify resolved variable substitutions and catch typos before starting containers.',
+    'A .env file feeds Compose YAML interpolation (${VAR}), not automatic container injection.',
+    'Use environment: and env_file: to actually pass runtime variables inside containers.',
+    'Run docker compose config to verify resolved substitutions before launching services.',
   ]}
 />
 
 <KnowledgeCheck
   questions={[
     {
-      question: 'You add `JWT_SECRET=abc` to `.env`, but `compose.yaml` does not reference `JWT_SECRET` in `environment:` or `env_file:`. Can your `api` container read `process.env.JWT_SECRET`?',
+      question: 'You add `JWT_SECRET=abc` to `.env`, without mentioning `JWT_SECRET` anywhere in `compose.yaml` (`environment:` or `env_file:`). Can your `api` container read `process.env.JWT_SECRET`?',
       options: [
-        'No—`.env` is only used by Compose for YAML interpolation unless you also pass it via `environment:` or `env_file:`.',
-        'Yes—Compose injects every key from `.env` into every container automatically.',
-        'Only if `JWT_SECRET` starts with `DOCKER_`.',
+        'No—`.env` is only read for YAML interpolation unless mapped via `environment:` or loaded via `env_file:`.',
+        'Yes—Compose automatically copies every key from `.env` into every container.',
+        'Yes—if `JWT_SECRET` is uppercase.',
+        'Yes—as long as `NODE_ENV` is set to `development`.',
       ],
       correctIndex: 0,
       explanation:
-        '`.env` populates Compose variable interpolation; to expose a variable inside a container, map it in `environment:` or include `.env` in `env_file:`.',
+        'Include variables via `environment:` (referencing `${JWT_SECRET}`) or list the file under `env_file:` to pass them into containers.',
     },
     {
-      question: 'If `.env` sets `API_PORT=3000`, and you run `API_PORT=8080 docker compose up -d`, which port is published?',
+      question: 'If `.env` defines `API_PORT=3000` and you run `API_PORT=8080 docker compose up -d`, which port opens on the host?',
       options: [
-        '8080, because host shell environment variables take precedence over `.env`.',
-        '3000, because `.env` always overrides the shell.',
-        'Compose throws a conflict error.',
+        '3000, because `.env` overrides shell values.',
+        'Compose crashes with a duplicate variable error.',
+        '8080, because terminal shell environment variables take precedence over `.env` values.',
+        'Both 3000 and 8080 are published simultaneously.',
       ],
-      correctIndex: 0,
+      correctIndex: 2,
       explanation:
-        'Shell environment variables have higher precedence than `.env` interpolation defaults.',
+        'Terminal shell environment variables take precedence over `.env` interpolation defaults.',
+    },
+    {
+      type: 'fill-command',
+      question: 'Complete the command to inspect the final resolved and interpolated Compose configuration before starting any containers:',
+      template: 'API_PORT=4000 docker compose ____',
+      answer: 'config',
+      acceptableAnswers: ['config'],
+      placeholder: 'subcommand',
+      hint: 'This Compose subcommand outputs the merged YAML with substitutions applied.',
+      explanation:
+        '`docker compose config` prints the final interpolated YAML so you can verify ports and environment values safely.',
+    },
+    {
+      type: 'spot-bug',
+      question: 'Find the line in this `compose.yaml` snippet that fails to abort `docker compose up` when `POSTGRES_PASSWORD` is missing or empty:',
+      lines: [
+        'services:',
+        '  db:',
+        '    image: postgres:16-alpine',
+        '    environment:',
+        '      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}',
+        '      POSTGRES_DB: appdb',
+      ],
+      buggyLineIndex: 4,
+      fixHint: 'Use the `:?` operator (e.g. `${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}`) to fail fast when unset or empty.',
+      explanation:
+        'Using `:-` silently falls back to an empty string if `POSTGRES_PASSWORD` is unset, whereas `:?error_msg` stops Compose immediately with a clear validation error.',
+    },
+    {
+      type: 'order-steps',
+      question: 'Order these environment sources from HIGHEST precedence (1) to LOWEST precedence (4):',
+      steps: [
+        'Service `env_file:` list in `compose.yaml`',
+        'Terminal shell environment (for `${VAR}` interpolation)',
+        'Dockerfile `ENV` defaults',
+        'Service `environment:` block in `compose.yaml`',
+      ],
+      correctOrder: [1, 3, 0, 2],
+      explanation:
+        'Shell environment variables beat `.env` during interpolation; inside a container, `environment:` overrides `env_file:`, and Dockerfile `ENV` defaults apply only if nothing overrides them.',
     },
   ]}
 />

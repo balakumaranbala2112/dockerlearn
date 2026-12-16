@@ -16,15 +16,15 @@ export function InfoCallout({
   return (
     <aside
       className={cn(
-        'my-5 rounded-lg border border-brand/25 border-l-4 border-l-brand bg-brand-subtle/40 p-4',
+        'my-6 rounded-xl border border-info/25 border-l-4 border-l-info bg-info-subtle/60 p-4 sm:p-5',
         className
       )}
     >
       <div className="flex items-start gap-3">
-        <Info className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
-        <div className="space-y-1 text-xs leading-relaxed text-foreground">
-          <div className="font-semibold">{title}</div>
-          <div className="text-muted-foreground [&>p]:m-0">{children}</div>
+        <Info className="mt-0.5 h-5 w-5 shrink-0 text-info" />
+        <div className="min-w-0 flex-1 space-y-1.5 text-sm leading-relaxed text-prose [&_code]:[overflow-wrap:anywhere]">
+          <div className="font-display text-sm font-bold text-foreground">{title}</div>
+          <div className="[&>p]:my-1">{children}</div>
         </div>
       </div>
     </aside>

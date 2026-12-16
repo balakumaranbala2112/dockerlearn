@@ -1,182 +1,173 @@
 export const sections = [
-  { id: 'learning-objectives', label: 'Learning Objectives' },
-  { id: 'overlayfs-mental-model', label: 'Union Mounts: Shared Read-Only + Thin Writable' },
-  { id: 'overlay-directories', label: 'OverlayFS Directory Anatomy' },
-  { id: 'cow-mechanics', label: 'Copy-on-Write: Read, Modify, and Delete' },
-  { id: 'whiteout-files', label: 'How Deleting an Image File Works' },
-  { id: 'inspecting-overlay', label: 'Inspecting Overlay2 Mounts on Disk' },
-  { id: 'performance-guidance', label: 'Write Amplification & Volume Rule' },
-  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'the-problem', label: 'Why 20 Containers Don’t Copy 8 GB' },
+  { id: 'analogy', label: 'Analogy: Shared Reference Book + Sticky Notes' },
+  { id: 'overlay-directories', label: 'The Four OverlayFS Folders' },
+  { id: 'cow-mechanics', label: 'Copy-on-Write Visualized' },
+  { id: 'try-it', label: 'Inspect Real Overlay2 Paths' },
+  { id: 'performance-guidance', label: 'Why Databases Must Avoid the Writable Layer' },
+  { id: 'under-the-hood', label: 'Under the Hood (Go Deeper)' },
+  { id: 'recap', label: 'Quick Recap' },
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
-<LearningObjectives
-  objectives={[
-    'Trace how OverlayFS combines read-only lowerdir image layers with a per-container writable upperdir.',
-    'Explain Copy-on-Write (copy-up) behavior when modifying an existing file from an image layer.',
-    'Describe how whiteout files (.wh.<name>) hide deleted image files without mutating underlying layers.',
-  ]}
-/>
+<StoryHook id="the-problem" title="Story: 20 Containers From One 400 MB Image—Zero Gigabytes Wasted">
+  <p>
+    You start 20 separate containers from a 400 MB <code>node:22</code> image. If Docker copied the
+    entire filesystem for every container, you would burn 8 GB of disk space immediately!
+  </p>
+  <p>
+    Instead, your hard drive barely moves by a few megabytes—yet each container can still edit its
+    own config files and write logs without ever touching its neighbors.
+  </p>
+</StoryHook>
 
-<ConceptExplanation
-  id="overlayfs-mental-model"
-  title="Why 20 Containers From One Image Do Not Duplicate Disk Space"
-  kind="mental-model"
+<AnalogyCard
+  id="analogy"
+  title="One Reference Textbook Plus Clear Acetate Sheets"
+  metaphor="Shared Base + Private Overlay"
 >
   <p>
-    If you launch 20 containers from a 400 MB <code>node:22</code> image, Docker does not copy 8 GB
-    of files onto disk. The image layers stay <strong>100% immutable and read-only</strong>, shared
-    simultaneously in memory and on disk by all 20 containers.
+    Every container from the same <GlossaryTerm term="image" /> reads from one shared, locked
+    reference textbook (<GlossaryTerm term="overlayfs" /> read-only base layers).
   </p>
   <p>
-    For each container, the Linux kernel&apos;s <code>overlay2</code> storage driver attaches one tiny
-    empty writable layer on top. Any new log file, temp file, or config edit created inside container
-    A lives solely in container A&apos;s writable layer—invisible to container B and discarded when
-    container A is removed.
+    Each container simply gets its own blank transparent sheet taped on top to scribble notes on.
+    Reading an unchanged file reads straight through to the textbook; editing a file writes only
+    onto that container&apos;s private sheet!
   </p>
-</ConceptExplanation>
+</AnalogyCard>
 
 <div id="overlay-directories" className="scroll-mt-20">
   <ComponentDetails
-    title="The Four Directories of an OverlayFS Mount"
+    title="The Four Folders Powering Every Container Root (/)"
     items={[
       {
         name: 'lowerdir',
-        mechanism: 'Read-Only Image Layers (Stacked)',
-        role: 'Colon-separated list of immutable image layers from top image layer down to base OS layer. Never modified at runtime.',
+        mechanism: 'Read-only image layers',
+        role: 'All immutable image layers stacked together. Shared simultaneously across every container using that image.',
       },
       {
         name: 'upperdir',
-        mechanism: 'Container Read-Write Layer',
-        role: 'Unique per container. Stores newly created files, copy-up modified copies, and whiteout deletion markers.',
+        mechanism: 'Private container read-write folder',
+        role: 'Stores newly created files, modified copies of image files, and deletion markers for this single container.',
       },
       {
         name: 'workdir',
-        mechanism: 'Atomic Staging Directory',
-        role: 'Empty internal directory on the same filesystem as upperdir used by the kernel to prepare atomic copy-up renames.',
+        mechanism: 'Kernel staging folder',
+        role: 'Internal scratch folder used by Linux so file moves into upperdir happen atomically.',
       },
       {
         name: 'merged',
-        mechanism: 'Unified Container Rootfs (/)',
-        role: 'The single coherent directory tree visible inside the container mount namespace, combining upperdir over lowerdir.',
+        mechanism: 'What the container sees as /',
+        role: 'Combines lowerdir and upperdir into one seamless folder tree inside the container.',
       },
     ]}
   />
 </div>
 
 <div id="cow-mechanics" className="scroll-mt-20">
-  <InteractiveDiagram
-    title="OverlayFS Copy-on-Write (CoW) Operations"
-    filename="overlayfs-cow.diagram"
-    nodes={[
-      {
-        id: 'read-unmodified',
-        label: '1. Read Existing Image File (/etc/nginx/nginx.conf)',
-        sublabel: 'Served directly from lowerdir',
-        role: 'OverlayFS checks upperdir first; finding nothing, it reads directly from the shared read-only lowerdir layer.',
-        details: 'Zero duplication and full OS page-cache sharing across containers.',
-      },
-      {
-        id: 'create-new',
-        label: '2. Create New File (/tmp/session.json)',
-        sublabel: 'Written straight to upperdir',
-        role: 'New files bypass lowerdir completely and are written directly into the container upperdir.',
-        details: 'Fast native filesystem write speed, limited only by host disk I/O.',
-      },
-      {
-        id: 'modify-existing',
-        label: '3. Modify Existing File (/var/lib/app/data.db)',
-        sublabel: 'Copy-up from lowerdir -> upperdir',
-        role: 'Before the first byte is modified, the kernel copies the entire file from lowerdir into upperdir, then writes the change to upperdir.',
-        details:
-          'Subsequent writes hit upperdir directly, but the very first write to a large image file incurs full copy-up latency.',
-      },
-      {
-        id: 'delete-existing',
-        label: '4. Delete Existing Image File (/etc/motd)',
-        sublabel: 'Creates .wh.motd in upperdir',
-        role: 'Because lowerdir is read-only, rm cannot unlink the original file. Instead, OverlayFS places a zero-byte character device (0/0) whiteout file in upperdir.',
-        details:
-          'In the merged view, OverlayFS hides /etc/motd, while the original layer remains untouched for other containers.',
-      },
-    ]}
-  />
+  <InteractiveDiagram diagramId="container-filesystem" />
 </div>
 
-<ConceptExplanation
-  id="whiteout-files"
-  title="Whiteout Files and Opaque Directories"
-  kind="implementation"
->
-  <p>
-    To delete a file named <code>config.yaml</code> that exists in a read-only <code>lowerdir</code>,
-    OverlayFS creates a special marker in <code>upperdir</code>: a character device with major/minor
-    numbers <code>0/0</code> named <code>.wh.config.yaml</code> (or in older setups, prefixed
-    whiteouts). When listing the <code>merged</code> directory, the kernel suppresses both the
-    whiteout marker and the underlying file.
-  </p>
-  <p>
-    Similarly, if you run <code>rm -rf /var/cache/apt</code> and recreate <code>/var/cache/apt</code>
-    empty, OverlayFS sets the extended attribute <code>trusted.overlay.opaque=&quot;y&quot;</code>{' '}
-    on the directory in <code>upperdir</code> so lowerdir entries inside that path stay hidden.
-  </p>
-</ConceptExplanation>
-
-<div id="inspecting-overlay" className="scroll-mt-20">
-  <TerminalBlock
-    title="Inspecting GraphDriver Overlay2 Paths with docker inspect"
-    command="docker inspect -f '{{json .GraphDriver.Data}}' web | python3 -m json.tool"
-    output={`{
+<TryItBlock
+  id="try-it"
+  title="Inspect Real Overlay2 Directories With docker inspect"
+  goal="Reveal the exact LowerDir, UpperDir, WorkDir, and MergedDir paths backing any running container."
+  command="docker inspect -f '{{json .GraphDriver.Data}}' web | python3 -m json.tool"
+  output={`{
   "LowerDir": "/var/lib/docker/overlay2/8e1a...-init/diff:/var/lib/docker/overlay2/4a2c.../diff",
   "MergedDir": "/var/lib/docker/overlay2/8e1a.../merged",
   "UpperDir": "/var/lib/docker/overlay2/8e1a.../diff",
   "WorkDir": "/var/lib/docker/overlay2/8e1a.../work"
 }`}
-  />
-</div>
+/>
 
 <div id="performance-guidance" className="scroll-mt-20">
-  <WarningCallout title="Avoid Heavy Writes to the Writable Container Layer">
-    Never store database data files (PostgreSQL, MongoDB, MySQL) or high-churn caches in the
-    container&apos;s OverlayFS <code>upperdir</code>. First-time copy-up of large files stalls I/O,
-    metadata operations across stacked lowerdirs add overhead, and running <code>docker rm</code>{' '}
-    permanently wipes <code>upperdir</code>. Always mount a Docker <strong>Volume</strong> (which
-    bypasses OverlayFS completely) for persistent or write-heavy directories.
+  <WarningCallout title="Never Store Databases Inside the Writable Container Layer">
+    Writing high-churn PostgreSQL, MySQL, or MongoDB data into a container&apos;s OverlayFS{' '}
+    <code>upperdir</code> hurts both speed and safety: the first write to a big image file triggers a
+    full file copy, stacked directory lookups add overhead, and <code>docker rm</code> permanently
+    deletes <code>upperdir</code>. Always mount a <GlossaryTerm term="volume" /> (which bypasses
+    OverlayFS completely) for stateful data.
   </WarningCallout>
 </div>
 
-<KeyTakeaways
+<GoDeeper
+  id="under-the-hood"
+  title="Under the Hood: File-Level Copy-Up, Whiteout Files, and Opaque Dirs"
+  summary="How OverlayFS copies whole files on edit and masks deleted image files via .wh.* entries"
+>
+  <p>
+    OverlayFS performs <strong>file-level</strong> Copy-on-Write: even if a container appends one
+    character to a 200 MB file baked into the base image, Linux copies all 200 MB up into{' '}
+    <code>upperdir</code> (<code>copy-up</code>) before applying that write so the shared{' '}
+    <code>lowerdir</code> stays pure.
+  </p>
+  <p>
+    To delete a read-only image file like <code>config.yaml</code> without changing lower layers,
+    OverlayFS creates a special zero-byte marker (character device <code>0/0</code>) named{' '}
+    <code>.wh.config.yaml</code> inside <code>upperdir</code>—and marks recreated directories with{' '}
+    <code>trusted.overlay.opaque=&quot;y&quot;</code>—so the merged view hides the old files.
+  </p>
+</GoDeeper>
+
+<RecapCard
   items={[
-    'OverlayFS merges immutable read-only image layers (lowerdir) beneath one per-container writable layer (upperdir).',
-    'Modifying an image file triggers Copy-on-Write (copy-up), copying the full file into upperdir once before applying edits.',
-    'Deleting an image file creates a whiteout marker in upperdir rather than altering lowerdir.',
-    'Write-heavy or stateful data belongs in Docker volumes or bind mounts, not in the ephemeral writable container layer.',
+    'OverlayFS merges shared read-only image layers (lowerdir) beneath one private writable folder per container (upperdir).',
+    'Editing a base image file triggers Copy-on-Write (copy-up), moving a copy into upperdir without modifying the image.',
+    'Deleting an image file creates a whiteout marker in upperdir; always put write-heavy database storage in Docker volumes.',
   ]}
 />
 
 <KnowledgeCheck
   questions={[
     {
-      question: 'What happens the first time a container appends a single line to a 200 MB file baked into the base image?',
+      question: 'What happens the first time a running container appends a single byte to a 200 MB file baked into the base image?',
       options: [
-        'Only the single appended line is written to upperdir while the rest streams from lowerdir.',
-        'OverlayFS copies the entire 200 MB file from lowerdir into upperdir (copy-up) before applying the write.',
-        'The base image layer is unlocked and edited in place.',
+        'OverlayFS stores only that 1 extra byte in upperdir while splicing the rest from lowerdir.',
+        'OverlayFS edits the shared base image file in place for all containers.',
+        'OverlayFS copies all 200 MB from lowerdir into the container’s private upperdir (file-level copy-up) before applying the write.',
+        'Linux blocks writes to any file originating from the base image.',
       ],
-      correctIndex: 1,
+      correctIndex: 2,
       explanation:
-        'OverlayFS performs file-level (not block-level) Copy-on-Write: the whole file is copied into upperdir on the first modification.',
+        'OverlayFS performs file-level Copy-on-Write (copy-up), copying the entire file into that container’s upperdir on first modification.',
     },
     {
-      question: 'How does OverlayFS represent the deletion of a file that belongs to a read-only image layer?',
+      type: 'multi-select',
+      question: 'Which statements accurately describe the OverlayFS directories behind a running container?',
       options: [
-        'It deletes the file from every container sharing that image.',
-        'It creates a whiteout marker in upperdir so the merged mount hides the underlying file.',
-        'It compresses the lowerdir layer into an archive.',
+        'lowerdir holds immutable read-only image layers shared across every container using that image',
+        'upperdir stores new files, modified copy-up files, and .wh.* whiteout markers for one container',
+        'merged combines lowerdir and upperdir into the single / folder tree seen inside the container',
+        'workdir automatically preserves database tables permanently after docker rm',
       ],
-      correctIndex: 1,
+      correctIndices: [0, 1, 2],
       explanation:
-        'Because lowerdir is immutable, OverlayFS records a whiteout entry in upperdir to mask the file in the merged rootfs.',
+        'lowerdir is shared read-only, upperdir is the per-container writable layer, merged is /, and workdir is only a kernel atomic-staging directory (all container writable state vanishes on docker rm).',
+    },
+    {
+      type: 'fill-command',
+      question: 'Complete the command to inspect the LowerDir, UpperDir, WorkDir, and MergedDir paths backing container web:',
+      template: "docker ____ -f '{{json .GraphDriver.Data}}' web",
+      answer: 'inspect',
+      acceptableAnswers: ['container inspect'],
+      placeholder: 'subcommand',
+      hint: 'Outputs low-level JSON configuration and driver paths for a container',
+      explanation:
+        'docker inspect reveals GraphDriver.Data with the exact Overlay2 directory paths on the host.',
+    },
+    {
+      question: 'Why should databases like PostgreSQL or MySQL write to a Docker Volume rather than the container’s writable upperdir?',
+      options: [
+        'Volumes bypass OverlayFS copy-up overhead and survive independently when a container is removed or replaced.',
+        'Volumes automatically compress SQL tables by 90% in RAM.',
+        'Linux forbids SQLite and PostgreSQL processes from writing to upperdir.',
+        'upperdir only allows 1 MB of disk writes per container.',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Volumes mount directly from host storage without union filesystem copy-up penalties and persist across docker rm.',
     },
   ]}
 />

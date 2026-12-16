@@ -1,7 +1,8 @@
 import { useState, useMemo } from 'react';
-import { Link } from 'react-router-dom';
-import { Bookmark, ChevronDown, ChevronRight, CheckCircle2, Search } from 'lucide-react';
+import { Link, useLocation } from 'react-router-dom';
+import { Award, Bookmark, ChevronDown, ChevronRight, CheckCircle2, Search } from 'lucide-react';
 import { CHAPTERS, getLessonUrl } from '@/data/curriculum/chapters';
+import { getChapterTheme } from '@/lib/chapterThemes';
 import { useLearningStore } from '@/stores/useLearningStore';
 import { cn } from '@/lib/utils';
 
@@ -15,10 +16,12 @@ interface ChapterSidebarProps {
 export function ChapterSidebar({ currentLessonId, onNavigate }: ChapterSidebarProps) {
   const [filter, setFilter] = useState('');
   const [viewFilter, setViewFilter] = useState<SidebarViewFilter>('all');
+  const location = useLocation();
   const {
     completedLessonIds,
     bookmarkedLessonIds,
     expandedChapterIds,
+    chapterTestProgress,
     toggleChapterExpanded,
   } = useLearningStore();
 
@@ -54,7 +57,7 @@ export function ChapterSidebar({ currentLessonId, onNavigate }: ChapterSidebarPr
 
   return (
     <div className="flex h-full flex-col">
-      <div className="space-y-2 border-b border-border p-3">
+      <div className="space-y-2.5 border-b border-border p-3.5">
         <div className="relative">
           <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
           <input
@@ -63,20 +66,20 @@ export function ChapterSidebar({ currentLessonId, onNavigate }: ChapterSidebarPr
             onChange={(e) => setFilter(e.target.value)}
             placeholder="Filter 74 topics..."
             aria-label="Filter curriculum topics"
-            className="h-8 w-full rounded-md border border-border bg-background pl-8 pr-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+            className="h-9 w-full rounded-md border border-border bg-background pl-8 pr-3 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
           />
         </div>
 
-        <div className="grid grid-cols-3 gap-1 rounded-md border border-border bg-background p-0.5 text-[11px]">
+        <div className="grid grid-cols-3 gap-1 rounded-md border border-border bg-background p-0.5 text-xs">
           {(['all', 'bookmarked', 'completed'] as const).map((tab) => (
             <button
               key={tab}
               type="button"
               onClick={() => setViewFilter(tab)}
               className={cn(
-                'rounded px-1.5 py-1 font-medium capitalize transition-colors cursor-pointer',
+                'rounded px-2 py-1 font-medium capitalize transition-colors cursor-pointer',
                 viewFilter === tab
-                  ? 'bg-accent text-foreground'
+                  ? 'bg-accent text-foreground font-semibold'
                   : 'text-muted-foreground hover:text-foreground'
               )}
             >
@@ -88,7 +91,7 @@ export function ChapterSidebar({ currentLessonId, onNavigate }: ChapterSidebarPr
 
       <nav
         aria-label="Curriculum chapters"
-        className="flex-1 overflow-y-auto px-2.5 py-3 space-y-1.5 docs-scrollbar"
+        className="flex-1 overflow-y-auto px-2.5 py-3 space-y-2 docs-scrollbar"
       >
         {filteredChapters.length === 0 ? (
           <p className="px-2 py-4 text-xs text-muted-foreground">
@@ -106,6 +109,7 @@ export function ChapterSidebar({ currentLessonId, onNavigate }: ChapterSidebarPr
             const completedInChapter = fullChapter.lessons.filter((l) =>
               completedLessonIds.includes(l.id)
             ).length;
+            const chapterTheme = getChapterTheme(chapter.number);
 
             return (
               <div key={chapter.id} className="space-y-0.5">
@@ -115,22 +119,32 @@ export function ChapterSidebar({ currentLessonId, onNavigate }: ChapterSidebarPr
                   aria-expanded={isExpanded}
                   className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-xs font-semibold text-foreground hover:bg-accent/70 transition-colors cursor-pointer"
                 >
-                  <div className="flex min-w-0 items-center gap-1.5">
+                  <div className="flex min-w-0 items-center gap-2">
                     {isExpanded ? (
                       <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                     ) : (
                       <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                     )}
-                    <span className="font-mono text-[11px] text-brand">{chapter.number}</span>
+                    <span
+                      className="h-2 w-2 shrink-0 rounded-full"
+                      style={{ backgroundColor: chapterTheme.accentVar }}
+                      aria-hidden="true"
+                    />
+                    <span
+                      className="font-mono text-xs font-semibold"
+                      style={{ color: chapterTheme.accentVar }}
+                    >
+                      {chapter.number}
+                    </span>
                     <span className="truncate">{chapter.shortTitle}</span>
                   </div>
-                  <span className="shrink-0 font-mono text-[10px] font-normal text-muted-foreground">
+                  <span className="shrink-0 font-mono text-xs font-normal text-muted-foreground">
                     {completedInChapter}/{fullChapter.lessons.length}
                   </span>
                 </button>
 
                 {isExpanded && (
-                  <ul className="ml-3 border-l border-border pl-2 space-y-0.5 py-0.5">
+                  <ul className="ml-3.5 border-l border-border pl-2.5 space-y-0.5 py-0.5">
                     {chapter.lessons.map((lesson) => {
                       const isActive = lesson.id === currentLessonId;
                       const isDone = completedLessonIds.includes(lesson.id);
@@ -141,18 +155,26 @@ export function ChapterSidebar({ currentLessonId, onNavigate }: ChapterSidebarPr
                           <Link
                             to={getLessonUrl(chapter.slug, lesson.slug)}
                             onClick={onNavigate}
-                            className={cn(
-                              'group flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-xs transition-colors',
+                            style={
                               isActive
-                                ? 'bg-brand-subtle font-medium text-brand'
-                                : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'
+                                ? {
+                                    backgroundColor: chapterTheme.subtleVar,
+                                    color: chapterTheme.accentVar,
+                                  }
+                                : undefined
+                            }
+                            className={cn(
+                              'group flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-xs transition-colors',
+                              isActive
+                                ? 'font-semibold'
+                                : 'text-prose/85 hover:bg-accent/60 hover:text-foreground'
                             )}
                           >
                             <span className="flex min-w-0 items-center gap-2">
                               <span
                                 className={cn(
-                                  'font-mono text-[10px] shrink-0',
-                                  isActive ? 'text-brand' : 'text-muted-foreground/75'
+                                  'font-mono text-xs shrink-0',
+                                  isActive ? '' : 'text-muted-foreground'
                                 )}
                               >
                                 {String(lesson.number).padStart(2, '0')}
@@ -161,18 +183,43 @@ export function ChapterSidebar({ currentLessonId, onNavigate }: ChapterSidebarPr
                             </span>
                             <span className="flex shrink-0 items-center gap-1">
                               {isSaved && (
-                                <Bookmark className="h-3 w-3 fill-brand text-brand" />
+                                <Bookmark className="h-3.5 w-3.5 fill-current text-brand" />
                               )}
                               {isDone ? (
-                                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
+                                <CheckCircle2 className="h-3.5 w-3.5 text-success" />
                               ) : isActive ? (
-                                <span className="h-1.5 w-1.5 rounded-full bg-brand" />
+                                <span
+                                  className="h-2 w-2 rounded-full"
+                                  style={{ backgroundColor: chapterTheme.accentVar }}
+                                />
                               ) : null}
                             </span>
                           </Link>
                         </li>
                       );
                     })}
+                    {viewFilter === 'all' && !filter.trim() && (
+                      <li className="pt-1">
+                        <Link
+                          to={`/quiz/${chapter.slug}`}
+                          onClick={onNavigate}
+                          className={cn(
+                            'flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors',
+                            location.pathname === `/quiz/${chapter.slug}`
+                              ? 'bg-accent text-foreground font-semibold'
+                              : 'text-brand hover:bg-accent/60'
+                          )}
+                        >
+                          <span className="flex items-center gap-2 truncate">
+                            <Award className="h-3.5 w-3.5 shrink-0" />
+                            <span>Chapter Final Test</span>
+                          </span>
+                          {chapterTestProgress[chapter.id]?.passed && (
+                            <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-success" />
+                          )}
+                        </Link>
+                      </li>
+                    )}
                   </ul>
                 )}
               </div>

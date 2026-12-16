@@ -10,7 +10,19 @@ export type ArchNodeCategory =
   | 'app'
   | 'registry'
   | 'problem'
-  | 'solution';
+  | 'solution'
+  | 'network'
+  | 'storage'
+  | 'security'
+  | 'compose';
+
+export type DiagramLayoutMode =
+  | 'layered-stack'
+  | 'left-to-right'
+  | 'split-compare'
+  | 'timeline'
+  | 'cycle'
+  | 'grid';
 
 export interface ArchNodeData extends Record<string, unknown> {
   label: string;
@@ -30,6 +42,7 @@ export interface ArchEdgeData extends Record<string, unknown> {
   description?: string;
   isHighlighted?: boolean;
   isDimmed?: boolean;
+  curved?: boolean;
 }
 
 export type ArchNode = Node<ArchNodeData, 'archNode'>;
@@ -43,9 +56,44 @@ export interface DiagramStep {
   activeEdgeIds: string[];
 }
 
+export interface DiagramSpecNode {
+  id: string;
+  label: string;
+  sublabel?: string;
+  category: ArchNodeCategory;
+  layerTag?: string;
+  description: string;
+  details?: string[];
+  tooltip?: string;
+  cliCommand?: string;
+  lane?: 'left' | 'right';
+}
+
+export interface DiagramSpecEdge {
+  id?: string;
+  source: string;
+  target: string;
+  protocol?: string;
+  description?: string;
+}
+
+export interface DiagramSpec {
+  id: string;
+  title: string;
+  chapterLabel: string;
+  lessonUrl: string;
+  layout: DiagramLayoutMode;
+  summary: string;
+  explanation?: string;
+  nodes: DiagramSpecNode[];
+  edges?: DiagramSpecEdge[];
+  steps?: DiagramStep[];
+}
+
 export interface FlowDiagramDefinition {
   id: string;
   kind: 'flow';
+  layout: DiagramLayoutMode;
   title: string;
   chapterLabel: string;
   lessonUrl: string;

@@ -30,18 +30,10 @@ export function LessonFallbackRenderer({
       `Understand the role, boundaries, and operational tradeoffs of ${concept} within ${lesson.title}.`
   );
 
-  const nodes = lesson.keyConcepts.map((concept, idx) => ({
-    id: `concept-${idx + 1}`,
-    label: concept,
-    sublabel: `Component 0${idx + 1}`,
-    role: `Core architectural pillar for ${lesson.title} inside Chapter ${chapter.number} (${chapter.shortTitle}).`,
-  }));
-
   return (
     <div className="py-2">
       <InfoCallout title="Curriculum Scaffold">
-        This topic is registered in the DockerLearn curriculum structure. Full deep-dive MDX
-        narrative and custom diagrams for Chapters 01–09 are populated in Phases 4 and 5.
+        This topic is registered in the DockerLearn curriculum structure.
       </InfoCallout>
 
       <LearningObjectives objectives={objectives} />
@@ -58,9 +50,21 @@ export function LessonFallbackRenderer({
 
       <section id="architecture-blueprint" className="my-7 scroll-mt-20">
         <InteractiveDiagram
-          title={`${lesson.title} — Concept Flow`}
-          filename={`${lesson.slug}.diagram`}
-          nodes={nodes}
+          spec={{
+            id: `${lesson.slug}-fallback`,
+            title: `${lesson.title} — Concept Flow`,
+            chapterLabel: `Chapter ${chapter.number}`,
+            lessonUrl: `/docs/${chapter.slug}/${lesson.slug}`,
+            layout: 'left-to-right',
+            summary: `Core architectural concepts in ${lesson.title}.`,
+            nodes: lesson.keyConcepts.map((concept, idx) => ({
+              id: `concept-${idx + 1}`,
+              label: concept,
+              sublabel: `Component 0${idx + 1}`,
+              category: 'daemon',
+              description: `Core architectural pillar for ${lesson.title} inside Chapter ${chapter.number} (${chapter.shortTitle}).`,
+            })),
+          }}
         />
       </section>
 

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import vm from 'node:vm';
 
 const ROOT = process.cwd();
 
@@ -44,6 +45,9 @@ test('all 74 MDX lesson files exist and have valid TOC anchors', () => {
     'learning-objectives',
     'key-takeaways',
     'knowledge-check',
+    'recap',
+    'try-it',
+    'the-problem',
   ]);
 
   for (const file of mdxFiles) {
@@ -97,6 +101,14 @@ test('all embedded LessonDiagram IDs and internal /docs links resolve', () => {
   const mdxFiles = walkFiles(path.join(ROOT, 'src/content'), '.mdx');
   for (const file of mdxFiles) {
     const content = fs.readFileSync(file, 'utf8');
+    const hasDiagram =
+      /<LessonDiagram\s+[^>]*diagramId=/.test(content) ||
+      /<InteractiveDiagram\s+[^>]*diagramId=/.test(content);
+    assert.ok(hasDiagram, `Lesson ${path.basename(file)} is missing a diagram`);
+    assert.ok(
+      !/<InteractiveDiagram\s+[^>]*nodes=/.test(content),
+      `Legacy vertical-stack nodes prop still present in ${path.basename(file)}`
+    );
     for (const match of content.matchAll(/diagramId=["']([^"']+)["']/g)) {
       assert.ok(
         definedDiagramIds.has(match[1]),
@@ -143,5 +155,68 @@ test('all embedded LessonDiagram IDs and internal /docs links resolve', () => {
         `Invalid lesson slug "${lessonSlug}" in ${path.basename(file)}`
       );
     }
+  }
+});
+
+test('no sub-12px font size classes exist anywhere in src/', () => {
+  const sourceFiles = [
+    ...walkFiles(path.join(ROOT, 'src'), '.ts'),
+    ...walkFiles(path.join(ROOT, 'src'), '.tsx'),
+  ];
+  const violations = [];
+  for (const file of sourceFiles) {
+    const text = fs.readFileSync(file, 'utf8');
+    const matches = [...text.matchAll(/text-\[(?:[0-9]|1[01])px\]/g)];
+    if (matches.length > 0) {
+      violations.push(`${path.relative(ROOT, file)} (${matches.length})`);
+    }
+  }
+  assert.deepEqual(violations, [], `Found sub-12px text classes in: ${violations.join(', ')}`);
+});
+
+test('all 74 lessons contain 4-5 mixed-type interactive questions with valid schemas', () => {
+  const mdxFiles = walkFiles(path.join(ROOT, 'src/content'), '.mdx');
+  for (const file of mdxFiles) {
+    const base = path.basename(file);
+    const content = fs.readFileSync(file, 'utf8');
+    const match = /<KnowledgeCheck[\s\S]*?questions=\{\[([\s\S]*?)\]\}\s*\/>/.exec(content);
+    assert.ok(match, `Missing <KnowledgeCheck questions={[...]} /> in ${base}`);
+
+    const questions = vm.runInNewContext(`[${match[1]}]`);
+    assert.ok(
+      questions.length >= 4 && questions.length <= 5,
+      `Expected 4-5 questions in ${base}, found ${questions.length}`
+    );
+
+    const seenTypes = new Set();
+    for (const q of questions) {
+      const qType = q.type ?? 'multiple-choice';
+      seenTypes.add(qType);
+      assert.ok(q.question && q.explanation, `Missing question or explanation in ${base}`);
+      if (qType === 'multiple-choice') {
+        assert.ok(Array.isArray(q.options) && q.options.length >= 3, `Invalid options in ${base}`);
+        assert.ok(
+          q.correctIndex >= 0 && q.correctIndex < q.options.length,
+          `Out-of-bounds correctIndex in ${base}`
+        );
+      } else if (qType === 'multi-select') {
+        assert.ok(Array.isArray(q.correctIndices) && q.correctIndices.length >= 1, `Invalid multi-select in ${base}`);
+      } else if (qType === 'order-steps') {
+        const sorted = [...q.correctOrder].sort((a, b) => a - b);
+        assert.equal(sorted.length, q.steps.length, `Order length mismatch in ${base}`);
+        assert.ok(sorted.every((v, i) => v === i), `Invalid permutation in ${base}`);
+      } else if (qType === 'fill-command') {
+        assert.ok(q.template.includes('____') && q.answer, `Invalid fill-command in ${base}`);
+      } else if (qType === 'spot-bug') {
+        assert.ok(
+          q.buggyLineIndex >= 0 && q.buggyLineIndex < q.lines.length,
+          `Out-of-bounds buggyLineIndex in ${base}`
+        );
+      } else {
+        assert.fail(`Unknown question type "${qType}" in ${base}`);
+      }
+    }
+
+    assert.ok(seenTypes.size >= 2, `Expected mixed question types in ${base}`);
   }
 });

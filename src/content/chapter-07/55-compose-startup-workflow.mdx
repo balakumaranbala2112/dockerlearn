@@ -1,159 +1,147 @@
 export const sections = [
-  { id: 'learning-objectives', label: 'Learning Objectives' },
-  { id: 'startup-sequence', label: 'Exact Resource Creation Order' },
-  { id: 'interactive-startup-flow', label: 'Step-by-Step Reconciliation Pipeline' },
-  { id: 'up-vs-start-vs-run', label: 'up vs start vs run vs down' },
-  { id: 'orphan-containers', label: 'Handling Renamed Services & Orphan Containers' },
-  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'startup-sequence', label: 'Exact Startup Order' },
+  { id: 'interactive-startup-flow', label: 'Interactive Compose Reconciliation Flow' },
+  { id: 'up-vs-start-vs-run', label: 'up vs start vs run vs exec vs down' },
+  { id: 'try-it', label: 'Run One-Off Migrations Cleanly' },
+  { id: 'orphan-containers', label: 'Orphan Containers & --build Traps' },
+  { id: 'recap', label: 'Quick Recap' },
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
-<LearningObjectives
-  objectives={[
-    'Trace the exact execution sequence of docker compose up from YAML resolution to container startup.',
-    'Choose the right lifecycle command among up, start, stop, restart, run, exec, and down.',
-    'Detect and clean up orphaned containers when services are renamed or removed from compose.yaml.',
-  ]}
-/>
-
 <ConceptExplanation
   id="startup-sequence"
-  title="Exact Resource Creation Order"
-  kind="implementation"
+  title="What Runs First When You Type docker compose up -d?"
 >
   <p>
-    When you run <code>docker compose up -d</code>, Compose does not blindly launch containers all at
-    once. It follows a strict provisioning order so every container receives its networks, volumes,
-    and built images before PID 1 starts.
+    Compose never starts containers before their plumbing exists. Every <code>up</code> command
+    follows a strict provisioning pipeline: networks first, volumes second, image pulls/builds
+    third, and finally container creation.
   </p>
   <p>
-    Services without dependency links between them are pulled, built, and started{' '}
-    <strong>in parallel</strong> for speed, while services linked via <code>depends_on</code>{' '}
-    wait according to their dependency graph.
+    Independent services (say, Postgres and Redis) pull and start <strong>in parallel</strong> to
+    save time, while services linked with <code>depends_on</code> wait until upstream targets reach
+    their required state.
   </p>
 </ConceptExplanation>
 
 <div id="interactive-startup-flow" className="scroll-mt-20">
-  <InteractiveDiagram
-    title="What Happens During `docker compose up -d`"
-    filename="compose.yaml -> dockerd"
-    nodes={[
-      {
-        id: 'parse',
-        label: '1. Parse & Interpolate Spec',
-        sublabel: 'compose.yaml + .env',
-        role: 'Loads compose.yaml (plus any override files), substitutes .env variables, validates YAML schema, and computes config hashes.',
-        details: 'Fails fast before touching Docker Engine if YAML syntax or required variables are invalid.',
-      },
-      {
-        id: 'networks',
-        label: '2. Provision Networks',
-        sublabel: '<project>_default + custom networks',
-        role: 'Creates any declared networks (or the automatic default bridge network) if they do not already exist.',
-        details: 'Networks must exist before containers can attach network endpoints and register DNS names.',
-      },
-      {
-        id: 'volumes',
-        label: '3. Provision Named Volumes',
-        sublabel: 'Top-level volumes:',
-        role: 'Creates missing named volumes and verifies any external: true volumes already exist on the host.',
-        details: 'If an external volume is missing, Compose aborts immediately instead of silently creating an empty one.',
-      },
-      {
-        id: 'images',
-        label: '4. Pull or Build Images',
-        sublabel: 'image: / build: via BuildKit',
-        role: 'Pulls missing registry images and builds services declaring build: (or all build services when --build is passed).',
-        details: 'Modern Compose V2 delegates builds directly to BuildKit in parallel.',
-      },
-      {
-        id: 'containers',
-        label: '5. Create & Start Containers in DAG Order',
-        sublabel: 'Independent in parallel · depends_on ordered',
-        role: 'Creates containers, attaches networks and mounts, starts dependency services first, and streams or detaches logs.',
-        details: 'Unchanged services keep running; changed services are recreated and replaced cleanly.',
-      },
-    ]}
-    footerNote="Click Step to walk through Compose V2's provisioning pipeline from YAML validation to running containers."
-  />
+  <InteractiveDiagram diagramId="compose-startup" />
 </div>
 
 <div id="up-vs-start-vs-run" className="scroll-mt-20">
   <ComparisonTable
-    caption="Essential Docker Compose Lifecycle Commands"
-    headers={['Command', 'What It Does', 'When to Use It']}
-    rows={[
-      ['docker compose up -d', 'Creates/reconciles networks, volumes, images, and containers in background', 'Initial launch or after editing compose.yaml / Dockerfile (--build)'],
-      ['docker compose start / stop', 'Starts or stops existing stopped containers without reading YAML diffs', 'Temporarily pausing a stack without removing containers'],
-      ['docker compose down', 'Stops and removes containers and Compose-created networks (keeps named volumes)', 'Cleanly tearing down a stack after testing or deployment'],
-      ['docker compose run --rm api npm test', 'Launches a one-off container with full network/volume access, overriding command', 'Database migrations, seed scripts, or running test suites'],
-      ['docker compose exec api sh', 'Opens an interactive shell inside an already running service container', 'Debugging live processes or inspecting container state'],
-    ]}
+    caption="Essential Docker Compose Commands Side-by-Side"
+    headers={['Command', 'What It Actually Does', 'Best Used For']}
     highlightColumn={0}
+    rows={[
+      ['docker compose up -d', 'Builds/pulls images, provisions networks/volumes, reconciles & starts containers', 'Starting a stack or applying edits (add --build after code edits)'],
+      ['docker compose start / stop', 'Starts or stops existing stopped containers quickly', 'Pausing/resuming without re-checking YAML changes'],
+      ['docker compose down', 'Stops & deletes containers and networks (keeps named volumes safe!)', 'Clean teardown after work or CI tests'],
+      ['docker compose run --rm api npm test', 'Boots a one-off container on the stack network, then auto-deletes it', 'Database migrations, seeds, and test runs'],
+      ['docker compose exec api sh', 'Opens a shell inside an already running container', 'Live debugging without restarting anything'],
+    ]}
   />
 </div>
 
-<TerminalBlock
-  title="Running a One-Off Migration with docker compose run --rm"
+<TryItBlock
+  id="try-it"
+  title="Run a One-Off Database Migration With run --rm"
+  goal="Run a migration script inside your Compose network so it can talk to db, then delete the temporary container automatically."
   command="docker compose run --rm api npx prisma migrate deploy"
   output={`[+] Creating 1/0
  ✔ Container myapp-db-1  Running
 Prisma schema loaded from prisma/schema.prisma
-Datasource "db": PostgreSQL database "appdb", schema "public"
 2 migrations found in prisma/migrations
 No pending migrations to apply.`}
 />
 
 <div id="orphan-containers" className="scroll-mt-20">
-  <WarningCallout title="Watch Out for Orphan Containers After Renaming Services">
-    If you rename a service in <code>compose.yaml</code> (for example, changing{' '}
-    <code>backend:</code> to <code>api:</code>) or delete a service block while the old container is
-    still running, Compose prints:{' '}
-    <code>Found orphan containers ([myapp-backend-1]) for this project</code>. The old container
-    remains running and can still hold ports or DNS names until you run{' '}
-    <code>docker compose up -d --remove-orphans</code> or <code>docker compose down --remove-orphans</code>.
+  <WarningCallout title="Two Classic Compose Gotchas: Stale Images & Orphan Containers">
+    <ul>
+      <li>
+        <strong>Code edits don&apos;t rebuild automatically:</strong> If an image already exists locally,{' '}
+        <code>docker compose up -d</code> reuses it! Pass <code>docker compose up -d --build</code>{' '}
+        after editing source code or a <code>Dockerfile</code>.
+      </li>
+      <li>
+        <strong>Renaming a service leaves an orphan:</strong> Renaming <code>backend:</code> to{' '}
+        <code>api:</code> leaves the old container running in the background until you pass{' '}
+        <code>docker compose up -d --remove-orphans</code>.
+      </li>
+    </ul>
   </WarningCallout>
 </div>
 
-<InfoCallout title="Why --build Matters After Code Edits">
-  If your service defines both <code>build: .</code> and an <code>image:</code> tag (or already has
-  a built local image), <code>docker compose up -d</code> reuses the existing image and will{' '}
-  <strong>not</strong> rebuild automatically when your source files change. Always run{' '}
-  <code>docker compose up -d --build</code> after modifying source code or a <code>Dockerfile</code>.
-</InfoCallout>
-
-<KeyTakeaways
+<RecapCard
   items={[
-    'docker compose up creates networks first, volumes second, pulls/builds images third, and starts containers in dependency order.',
-    'Use docker compose run --rm for one-off tasks like migrations; use docker compose exec to attach to an already running service.',
-    'docker compose down removes containers and networks but safely preserves top-level named volumes by default.',
-    'Pass --remove-orphans whenever you delete or rename services in compose.yaml, and --build after code or Dockerfile edits.',
+    'Compose creates networks first, volumes second, pulls/builds images third, and launches containers in dependency order.',
+    'Use docker compose run --rm for one-off commands like migrations, and exec to enter already-running containers.',
+    'Pass --build after code/Dockerfile edits and --remove-orphans after renaming or deleting a service.',
   ]}
 />
 
 <KnowledgeCheck
   questions={[
     {
-      question: 'In what order does `docker compose up` provision resources?',
-      options: [
-        'Networks and volumes first, then pull/build images, then create and start containers according to the dependency graph.',
-        'Containers first, then networks after PID 1 starts.',
-        'Volumes last, after containers finish booting.',
+      type: 'order-steps',
+      question: 'Order the provisioning stages executed when you run `docker compose up -d` from first to last:',
+      steps: [
+        'Create and start containers in dependency order',
+        'Create project networks',
+        'Pull or build required service images',
+        'Provision declared named volumes',
       ],
-      correctIndex: 0,
+      correctOrder: [1, 3, 2, 0],
       explanation:
-        'Containers require their network endpoints and volume mounts at creation time, so Compose always provisions networks and volumes before creating containers.',
+        'Compose creates networks first, volumes second, pulls or builds images third, and launches containers in dependency order.',
     },
     {
-      question: 'You edited a Dockerfile and ran `docker compose up -d`, but the running container still has the old code. Why?',
+      question: 'You edit `server.js` and your `Dockerfile`, then run `docker compose up -d`, yet the app still serves the old code. Why?',
       options: [
-        'Compose reuses existing locally built images unless you pass `--build` (or run `docker compose build`).',
-        'Compose only reads Dockerfiles when you pass `--force-recreate`.',
-        'Dockerfiles are ignored when `volumes:` are present.',
+        'Compose requires deleting `compose.yaml` before every build.',
+        '`docker compose up` reuses an existing locally built image unless you pass `--build`.',
+        'Dockerfiles only work with `docker compose run`.',
+        '`docker compose up -d` never recreates containers when image digests change.',
       ],
-      correctIndex: 0,
+      correctIndex: 1,
       explanation:
-        '`docker compose up` skips rebuilding if an image for that service already exists locally; pass `--build` to trigger a fresh BuildKit build.',
+        'Pass `docker compose up -d --build` (or run `docker compose build`) whenever Dockerfile inputs or source files change.',
+    },
+    {
+      type: 'fill-command',
+      question: 'Complete the command to run a one-off Prisma migration inside `api` and automatically remove the temporary container afterward:',
+      template: 'docker compose ____ --rm api npx prisma migrate deploy',
+      answer: 'run',
+      acceptableAnswers: ['run'],
+      placeholder: 'subcommand',
+      hint: 'This subcommand boots a temporary container attached to the Compose network.',
+      explanation:
+        '`docker compose run --rm` starts a one-off container on the project network for migrations or tests and deletes it on exit.',
+    },
+    {
+      question: 'You delete a service block from `compose.yaml` and want Compose to clean up its still-running old container too. Which flag should you add?',
+      options: [
+        '--force-recreate',
+        '--no-deps',
+        '--build',
+        '--remove-orphans',
+      ],
+      correctIndex: 3,
+      explanation:
+        '`--remove-orphans` removes containers belonging to the Compose project whose service name no longer exists in `compose.yaml`.',
+    },
+    {
+      type: 'multi-select',
+      question: 'Which Compose commands leave your named database volumes intact? Select all that apply.',
+      options: [
+        '`docker compose down`',
+        '`docker compose stop`',
+        '`docker compose down -v`',
+        '`docker compose exec api sh`',
+      ],
+      correctIndices: [0, 1, 3],
+      explanation:
+        'Plain `down`, `stop`, and `exec` preserve named volumes safely; adding `-v` to `down` deletes non-external named volumes.',
     },
   ]}
 />

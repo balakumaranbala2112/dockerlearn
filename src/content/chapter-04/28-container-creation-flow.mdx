@@ -1,221 +1,199 @@
 export const sections = [
-  { id: 'learning-objectives', label: 'Learning Objectives' },
-  { id: 'creation-mental-model', label: 'Beyond "Starting a Mini-VM"' },
+  { id: 'the-problem', label: 'How Containers Boot in Milliseconds' },
+  { id: 'creation-mental-model', label: 'No Booting a Full OS' },
   { id: 'creation-pipeline', label: 'Interactive Creation Pipeline' },
-  { id: 'daemon-to-runc', label: 'dockerd, containerd, shim, and runc' },
-  { id: 'step-by-step-kernel', label: 'Step-by-Step Kernel Setup' },
-  { id: 'inspecting-process', label: 'Observing the Created Process' },
+  { id: 'step-by-step-kernel', label: 'Five Quick Creation Steps' },
+  { id: 'try-it', label: 'See the Created Process' },
+  { id: 'under-the-hood', label: 'Under the Hood (Go Deeper)' },
   { id: 'platform-differences', label: 'Linux vs macOS and Windows' },
-  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'recap', label: 'Quick Recap' },
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
-<LearningObjectives
-  objectives={[
-    'Trace the complete execution path when running docker run from the CLI through dockerd, containerd, containerd-shim, and runc.',
-    'Explain how the kernel allocates namespaces, cgroups, rootfs mounts, and veth pairs before execve replaces the process image.',
-    'Understand why containerd-shim decouples running containers from the Docker daemon lifecycle.',
-  ]}
-/>
+<StoryHook id="the-problem" title="Story: Why Did Nginx Boot in 80 Milliseconds While a VM Took 40 Seconds?">
+  <p>
+    You type <code>docker run -d nginx:alpine</code> and before your finger finishes lifting off the
+    Enter key, a full Nginx web server is already serving HTTP traffic.
+  </p>
+  <p>
+    How could that possibly be so fast? Because Docker never boots a BIOS, firmware, or operating
+    system! It simply builds a lightweight privacy box around one ordinary Linux process using
+    features already running in your host <GlossaryTerm term="kernel" />.
+  </p>
+</StoryHook>
 
 <ConceptExplanation
   id="creation-mental-model"
-  title="What Actually Happens When You Run docker run?"
-  kind="mental-model"
+  title="Building an Isolated Sandbox Around One Process"
 >
   <p>
-    Running <code>docker run nginx:alpine</code> finishes in a fraction of a second because Docker
-    does not boot an operating system kernel, firmware, or init tree. Instead, the runtime asks
-    the existing Linux kernel to construct an isolated execution environment—a private filesystem
-    view, isolated kernel namespaces, resource accounting groups, and a virtual network
-    interface—and then spawns a single ordinary Linux process inside that box.
+    Instead of starting a whole computer inside a virtual machine, Docker asks the running Linux
+    kernel to prepare four things in milliseconds: a private folder view, isolated process and
+    network <GlossaryTerm term="namespace">namespaces</GlossaryTerm>, memory/CPU{' '}
+    <GlossaryTerm term="cgroup">cgroup</GlossaryTerm> limits, and a virtual network cable. Then it
+    starts your app right inside that box.
   </p>
   <p>
-    Understanding this creation pipeline demystifies almost every operational behavior in Docker:
-    why containers start in milliseconds, why <code>docker create</code> can prepare a container
-    without running a process yet, and why restarting the Docker daemon does not have to kill live
-    containers.
+    Knowing this pipeline explains why <code>docker run</code> feels instant—and why{' '}
+    <code>docker create</code> can prepare a container on disk before actually starting its
+    program.
   </p>
 </ConceptExplanation>
 
 <div id="creation-pipeline" className="scroll-mt-20">
-  <InteractiveDiagram
-    title="Container Creation Flow: CLI to Running Process"
-    filename="container-creation-flow.diagram"
-    nodes={[
-      {
-        id: 'cli',
-        label: '1. Docker CLI',
-        sublabel: 'POST /containers/create -> POST /start',
-        role: 'Parses flags (-d, -p, -m, --network) and sends two sequential REST API requests over /var/run/docker.sock.',
-        details:
-          'Even a single `docker run` invocation translates into distinct create and start API calls to dockerd.',
-      },
-      {
-        id: 'dockerd',
-        label: '2. dockerd (Docker Daemon)',
-        sublabel: 'Image resolution · Network & Volume prep',
-        role: 'Verifies the image exists locally (or pulls it), allocates container metadata, prepares OverlayFS mounts, and requests a veth endpoint.',
-        details:
-          'dockerd handles high-level orchestration, image management, networking, and volumes before delegating container execution to containerd over gRPC.',
-      },
-      {
-        id: 'containerd',
-        label: '3. containerd + containerd-shim-runc-v2',
-        sublabel: 'OCI bundle · Shim process per container',
-        role: 'Writes the OCI runtime specification (config.json) and rootfs bundle, then spawns a lightweight containerd-shim process to supervise the container.',
-        details:
-          'Once the shim starts the container, containerd and dockerd can be upgraded or restarted (with live-restore enabled) while the container keeps running.',
-      },
-      {
-        id: 'runc',
-        label: '4. runc (OCI Runtime)',
-        sublabel: 'clone() namespaces · cgroups · pivot_root',
-        role: 'Calls Linux clone()/unshare() to create namespaces, writes limits to cgroup files, runs pivot_root into OverlayFS merged rootfs, applies seccomp/AppArmor, and executes execve().',
-        details:
-          'After execve() launches the container entrypoint as PID 1 inside the namespace, runc exits immediately—leaving zero runtime daemon overhead.',
-      },
-    ]}
-    footerNote="Click Step or any node to trace how responsibilities flow from user-space CLI to Linux syscalls."
-  />
-</div>
-
-<div id="daemon-to-runc" className="scroll-mt-20">
-  <ComponentDetails
-    title="Runtime Layer Responsibilities"
-    items={[
-      {
-        name: 'dockerd',
-        mechanism: 'Docker Engine REST API + CNM + Storage',
-        role: 'Owns images, networks, volumes, build cache, and high-level container configuration; translates Docker flags into OCI concepts.',
-      },
-      {
-        name: 'containerd',
-        mechanism: 'gRPC Supervisor + Content Store',
-        role: 'Manages container lifecycle primitives, image unpacking/snapshots, and invokes OCI shims.',
-      },
-      {
-        name: 'containerd-shim-runc-v2',
-        mechanism: 'Per-Container/Pod Parent Process',
-        role: 'Holds stdio pipes open, collects the container exit code when PID 1 terminates, and keeps containers daemonless after startup.',
-      },
-      {
-        name: 'runc',
-        mechanism: 'OCI Specification Reference Binary',
-        role: 'Short-lived binary that executes Linux kernel syscalls to build the container sandbox and then exits.',
-      },
-    ]}
-  />
+  <InteractiveDiagram diagramId="container-creation-flow" />
 </div>
 
 <div id="step-by-step-kernel" className="scroll-mt-20">
   <StepByStep
-    title="Inside the Kernel During Container Creation"
+    title="What Happens Behind the Scenes During docker run"
     steps={[
       {
-        title: 'Prepare the Root Filesystem (OverlayFS)',
+        title: '1. Prepare the Container Filesystem',
         description:
-          'The snapshotter mounts the read-only image layers as lowerdir and creates a fresh empty writable directory as upperdir, exposing a unified rootfs at the merged mount point.',
-        code: 'mount -t overlay overlay -o lowerdir=/var/lib/docker/overlay2/l/...,upperdir=.../diff,workdir=.../work .../merged',
+          'containerd stacks the read-only image layers beneath one fresh empty writable folder using OverlayFS.',
       },
       {
-        title: 'Create cgroup Hierarchy and Apply Quotas',
+        title: '2. Reserve Resource Limits (cgroups)',
         description:
-          'Before starting the workload, the runtime creates a cgroup directory (e.g., under /sys/fs/cgroup/system.slice/docker-<id>.scope) and writes memory.max and cpu.max constraints.',
-        code: 'echo 536870912 > /sys/fs/cgroup/.../memory.max',
+          'If you passed --memory or --cpus, the runtime writes hard kernel limits before the app ever starts.',
       },
       {
-        title: 'Clone Namespaces for Isolation',
+        title: '3. Create Isolated Walls (Namespaces)',
         description:
-          'runc invokes the clone() syscall with flags CLONE_NEWPID | CLONE_NEWNET | CLONE_NEWNS | CLONE_NEWUTS | CLONE_NEWIPC, spawning a child process in fresh kernel namespaces.',
-        code: 'clone(CLONE_NEWPID | CLONE_NEWNET | CLONE_NEWNS | CLONE_NEWUTS | CLONE_NEWIPC | SIGCHLD)',
+          'runc asks the Linux kernel for fresh PID, network, mount, hostname, and IPC namespaces so the app thinks it has its own server.',
       },
       {
-        title: 'Wire the Virtual Network Pair (veth)',
+        title: '4. Plug In the Virtual Network Cable',
         description:
-          'dockerd creates a veth pair, attaches the host end to a bridge (such as docker0 or a custom br-*), moves the peer end into the container NET namespace, and renames it eth0.',
-        code: 'ip link set veth-peer netns <pid> && ip netns exec <pid> ip link set veth-peer name eth0',
+          'dockerd creates a veth pair—attaching one end to the Docker bridge and placing the other end inside the container as eth0.',
+        code: 'ip link set veth-peer netns <pid>',
       },
       {
-        title: 'pivot_root, Drop Privileges, and execve',
+        title: '5. Launch the App and Step Aside',
         description:
-          'Inside the mount namespace, runc switches root to the merged OverlayFS directory via pivot_root, drops unneeded Linux capabilities, loads the seccomp BPF filter, and calls execve() to start the container ENTRYPOINT/CMD.',
-        code: 'execve("/usr/sbin/nginx", ["nginx", "-g", "daemon off;"], envp)',
+          'runc locks the root directory to the container filesystem, drops risky root permissions, starts your ENTRYPOINT/CMD, and exits immediately.',
       },
     ]}
   />
 </div>
 
-<div id="inspecting-process" className="scroll-mt-20">
-  <TerminalBlock
-    title="Inspecting a Newly Created Container Process on the Host"
-    command="docker run -d --name web -p 8080:80 nginx:1.27-alpine && ps -ef --forest | grep -E 'containerd-shim|nginx'"
-    output={`a8f31d9c4b0e2f1190c3e7a481e0b1234567890abcdef1234567890abcdef1234
-root      4120     1  0 10:14 ?        00:00:00 /usr/bin/containerd-shim-runc-v2 -namespace moby -id a8f31d9c4b0e...
+<TryItBlock
+  id="try-it"
+  title="Spot the Container and Its Shim in the Host Process List"
+  goal="Run Nginx on Linux and notice containerd-shim-runc-v2 watching over nginx, while runc has already exited."
+  command="docker run -d --name web -p 8080:80 nginx:1.27-alpine && ps -ef --forest | grep -E 'containerd-shim|nginx'"
+  output={`root      4120     1  0 10:14 ?        00:00:00 /usr/bin/containerd-shim-runc-v2 -namespace moby -id a8f31d9c4b0e...
 root      4142  4120  0 10:14 ?        00:00:00  \\_ nginx: master process nginx -g daemon off;
 101       4189  4142  0 10:14 ?        00:00:00      \\_ nginx: worker process`}
-  />
-</div>
+/>
 
-<InfoCallout title="Separating docker create and docker start">
-  You can split creation from execution using <code>docker create --name job alpine echo hi</code>{' '}
-  followed later by <code>docker start -a job</code>. During <code>docker create</code>, Docker
-  allocates the writable layer, container ID, and configuration JSON on disk, leaving the
-  container in the <code>created</code> state with zero running processes until <code>start</code>{' '}
-  invokes <code>runc</code>.
-</InfoCallout>
+<GoDeeper
+  id="under-the-hood"
+  title="Under the Hood: Exact Linux Syscalls & Separating create vs start"
+  summary="How OverlayFS mount, clone(), pivot_root(), seccomp-bpf, and docker create work"
+>
+  <p>
+    Under the hood, <GlossaryTerm term="runc" /> reads the container&apos;s OCI{' '}
+    <code>config.json</code> and invokes <code>mount -t overlay</code> for the rootfs, writes{' '}
+    <code>memory.max</code> and <code>cpu.max</code> into <code>/sys/fs/cgroup</code>, calls{' '}
+    <code>clone(CLONE_NEWPID | CLONE_NEWNET | CLONE_NEWNS | CLONE_NEWUTS | CLONE_NEWIPC)</code>,
+    wires the <GlossaryTerm term="veth-pair" />, switches root with <code>pivot_root()</code>, loads
+    a <GlossaryTerm term="seccomp" /> filter, and runs <code>execve()</code> on your command.
+  </p>
+  <p>
+    You can even split preparation from launch: <code>docker create --name job alpine echo hi</code>{' '}
+    creates the writable layer and config JSON (leaving status as <code>created</code> with zero
+    running processes) until you run <code>docker start -a job</code>.
+  </p>
+</GoDeeper>
 
 <ConceptExplanation
   id="platform-differences"
   title="Linux Native vs Docker Desktop (macOS and Windows)"
-  kind="platform"
 >
   <p>
-    On a Linux host, every step above runs directly against your machine&apos;s own kernel. You can
-    run <code>ps</code> on the host and immediately see the container&apos;s <code>nginx</code>{' '}
-    process and its <code>containerd-shim-runc-v2</code> parent.
+    On a Linux server, every step above talks straight to your machine&apos;s own kernel—so{' '}
+    <code>ps</code> on the host actually shows your containerized apps!
   </p>
   <p>
-    On macOS and Windows, Docker Desktop runs a lightweight, managed Linux virtual machine under
-    the hood (using Apple Virtualization.framework on macOS or WSL 2 / Hyper-V on Windows). The
-    Docker CLI on your laptop talks to <code>dockerd</code> inside that Linux VM, which performs the
-    exact same <code>containerd</code>, <code>runc</code>, OverlayFS, and namespace setup inside
-    the VM kernel.
+    On macOS and Windows, Docker Desktop boots one lightweight Linux VM in the background (using
+    Apple Virtualization on Mac or <GlossaryTerm term="wsl2" /> on Windows). Your laptop CLI sends
+    requests into that hidden VM, where <code>dockerd</code>, <code>containerd</code>, and{' '}
+    <code>runc</code> execute the exact same Linux steps.
   </p>
 </ConceptExplanation>
 
-<KeyTakeaways
+<RecapCard
   items={[
-    'docker run executes two logical phases: creating the container metadata/filesystem and starting the process via containerd and runc.',
-    'runc uses Linux syscalls (clone, cgroups, pivot_root, execve) to build the sandbox and exits immediately once the app starts.',
-    'containerd-shim-runc-v2 stays alive as a minimal parent process to manage stdio streams and capture exit status.',
-    'Because containers only spawn kernel-isolated processes rather than booting a guest OS, creation typically takes tens of milliseconds.',
+    'docker run builds an isolated sandbox (filesystem, namespaces, cgroups, veth network) around one process instead of booting an OS.',
+    'runc runs the Linux setup steps and exits immediately; containerd-shim-runc-v2 stays behind to watch logs and exit codes.',
+    'docker create prepares the container filesystem and metadata on disk before docker start launches PID 1.',
   ]}
 />
 
 <KnowledgeCheck
   questions={[
     {
-      question: 'Which component actually invokes Linux clone() and pivot_root() syscalls to start a container and then exits?',
+      type: 'order-steps',
+      question: 'Order the 5 steps Docker and its OCI runtime execute behind the scenes during docker run:',
+      steps: [
+        'Wire a virtual veth pair between the Docker bridge and container eth0',
+        'Create isolated Linux namespaces (PID, NET, MNT, UTS, IPC)',
+        'Stack read-only image layers beneath a fresh writable OverlayFS folder',
+        'Switch root with pivot_root(), drop risky capabilities, launch PID 1 via execve(), and exit runc',
+        'Write cgroups resource caps (--memory / --cpus) before starting the process',
+      ],
+      correctOrder: [2, 4, 1, 0, 3],
+      explanation:
+        'containerd prepares the OverlayFS rootfs, cgroup limits and namespaces are configured, the veth network pair is attached, and runc launches PID 1 and exits.',
+    },
+    {
+      question: 'Why does containerd-shim-runc-v2 stay running in the host process list after runc exits?',
       options: [
-        'runc (the OCI runtime)',
-        'The Docker CLI',
-        'Docker Hub registry',
+        'To hold stdio log pipes open, monitor PID 1, capture exit codes, and keep containers alive if dockerd restarts.',
+        'To emulate a virtual BIOS and hardware hypervisor for every container.',
+        'To recompile application code into machine binaries on every start.',
+        'To run apt-get security updates in the background automatically.',
       ],
       correctIndex: 0,
       explanation:
-        'runc is the short-lived OCI runtime invoked by containerd-shim that configures namespaces, cgroups, and rootfs before calling execve() and exiting.',
+        'runc exits immediately after execve(); the lightweight per-container shim owns stdio descriptors and reports exit status to containerd.',
     },
     {
-      question: 'Why does containerd-shim-runc-v2 remain running after the container starts?',
-      options: [
-        'To emulate a BIOS and virtual CPU for the container.',
-        'To hold stdio streams open, reap or monitor PID 1, record the exit code, and decouple containers from dockerd restarts.',
-        'To route external HTTP traffic instead of the Linux kernel.',
-      ],
-      correctIndex: 1,
+      type: 'fill-command',
+      question: 'Complete the command to prepare a container’s OverlayFS writable layer and config metadata in the created state without starting PID 1 yet:',
+      template: 'docker ____ --name job alpine echo hi',
+      answer: 'create',
+      placeholder: 'subcommand',
+      hint: 'Allocates the container on disk before docker start runs it',
       explanation:
-        'The per-container shim owns stdio pipes and reports container exit status back to containerd, allowing daemonless container survival during upgrades.',
+        'docker create sets up the writable upperdir and container config on disk with zero running processes until you invoke docker start.',
+    },
+    {
+      type: 'multi-select',
+      question: 'Which statements accurately describe container startup across Linux, macOS, and Windows?',
+      options: [
+        'On native Linux, dockerd, containerd, and runc call the host kernel directly so host ps shows container processes',
+        'On macOS and Windows, Docker Desktop boots one lightweight Linux VM (Apple Virtualization or WSL2) to host the Linux engine',
+        'Every docker run boots a separate full BIOS and guest kernel for each container',
+        'runc reads the OCI config.json, invokes syscalls like clone() and pivot_root(), and exits after launching PID 1',
+      ],
+      correctIndices: [0, 1, 3],
+      explanation:
+        'Containers share the Linux kernel (natively on Linux, or inside one shared Linux VM on Docker Desktop) rather than booting a separate OS per container.',
+    },
+    {
+      question: 'Which component executes Linux syscalls like mount(), clone(), and pivot_root() to assemble a container from its OCI bundle?',
+      options: [
+        'Docker Hub',
+        'The Docker CLI',
+        'Dockerfile BuildKit cache',
+        'runc (the OCI runtime)',
+      ],
+      correctIndex: 3,
+      explanation:
+        'runc is the low-level OCI runtime that translates config.json into kernel mounts, cgroups, namespaces, and the final execve() call.',
     },
   ]}
 />

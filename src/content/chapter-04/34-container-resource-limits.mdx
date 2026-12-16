@@ -1,138 +1,176 @@
 export const sections = [
-  { id: 'learning-objectives', label: 'Learning Objectives' },
-  { id: 'why-limits-matter', label: 'Preventing the Noisy Neighbor Problem' },
-  { id: 'memory-limits-oom', label: 'Memory Hard Caps, Swap, and the OOM Killer' },
-  { id: 'cpu-limits', label: 'CPU Quotas (--cpus) vs Shares (--cpu-shares)' },
-  { id: 'pids-limit', label: 'Fork Bomb Protection (--pids-limit)' },
-  { id: 'observing-throttling', label: 'Monitoring Limits with docker stats' },
-  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'the-problem', label: 'When One Buggy Container Starves Everything' },
+  { id: 'why-limits-matter', label: 'Default Containers Have Zero Limits' },
+  { id: 'visual-architecture', label: 'Resource Limits Diagram' },
+  { id: 'memory-limits-oom', label: 'Memory Caps, Swap & OOM Kills' },
+  { id: 'pids-limit', label: 'Swap Trap & Fork-Bomb Protection' },
+  { id: 'try-it', label: 'Monitor & Inspect Limits' },
+  { id: 'under-the-hood', label: 'Under the Hood (Go Deeper)' },
+  { id: 'recap', label: 'Quick Recap' },
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
-<LearningObjectives
-  objectives={[
-    'Configure memory hard limits (--memory), soft reservations, and swap caps safely using Linux cgroups.',
-    'Explain why hitting a memory limit triggers the kernel OOM killer and exits with code 137.',
-    'Differentiate hard CPU bandwidth quotas (--cpus) from relative contention weights (--cpu-shares).',
-  ]}
-/>
+<StoryHook id="the-problem" title="Story: One Memory Leak Knocked Out SSH and Every App on the Server">
+  <p>
+    You launch a quick background worker container without any limits. Hours later a buggy loop
+    allocates 32 GB of RAM—every drop on the machine—forcing Linux to panic and kill critical host
+    services like <code>sshd</code> and healthy databases!
+  </p>
+  <p>
+    By default, Docker gives every container unlimited access to host CPU, RAM, and processes.
+    Adding a few simple resource flags stops one leaky app from hurting its neighbors.
+  </p>
+</StoryHook>
 
 <ConceptExplanation
   id="why-limits-matter"
-  title="Unbounded Containers Can Crash the Entire Host"
-  kind="mental-model"
+  title="Memory Kills vs CPU Throttling: Know the Difference"
 >
   <p>
-    By default, a Docker container has <strong>zero resource limits</strong>: it can consume 100% of
-    every host CPU core, allocate memory until the Linux kernel OOM-kills critical system daemons
-    (like <code>sshd</code> or <code>dockerd</code>), or spawn thousands of processes until the
-    host PID table is exhausted.
+    Resource limits on <code>docker run</code> program Linux <GlossaryTerm term="cgroup">cgroups</GlossaryTerm>{' '}
+    to fence off CPU, RAM, and task counts—yet memory and CPU react very differently when hit:
   </p>
-  <p>
-    Resource flags on <code>docker run</code> program kernel <strong>cgroups</strong> to enforce
-    fair isolation so one memory leak or traffic spike degrades only that container rather than
-    taking down neighboring workloads on the same server.
-  </p>
+  <ul>
+    <li>
+      <strong>Memory is hard-capped:</strong> If a container exceeds its RAM + swap budget, the
+      kernel <GlossaryTerm term="oom-killer" /> terminates it immediately with exit code{' '}
+      <code>137</code>.
+    </li>
+    <li>
+      <strong>CPU is throttled, never killed:</strong> Exceeding <code>--cpus</code> simply pauses
+      the container for a few milliseconds until the next scheduling turn.
+    </li>
+  </ul>
 </ConceptExplanation>
+
+<div id="visual-architecture" className="scroll-mt-20">
+  <LessonDiagram diagramId="container-resource-limits" />
+</div>
 
 <div id="memory-limits-oom" className="scroll-mt-20">
   <ComparisonTable
-    caption="Docker Memory Control Flags (cgroups)"
-    headers={['Flag', 'Example', 'Kernel Behavior']}
+    caption="Essential Docker Memory & Task Flags"
+    headers={['Flag', 'Example', 'What It Does']}
     rows={[
-      ['--memory (-m)', '--memory=512m', 'Hard physical RAM cap (cgroup memory.max). Exceeding RAM+swap triggers the OOM killer (exit 137).'],
-      ['--memory-swap', '--memory=512m --memory-swap=512m', 'Total RAM + swap allowed. Setting equal to --memory disables swap usage for the container!'],
-      ['--memory-reservation', '--memory-reservation=256m', 'Soft limit enforced only when the host detects memory contention; allows bursting when idle.'],
-      ['--oom-kill-disable', '--memory=512m --oom-kill-disable', 'Dangerous! Pauses processes at 512m instead of killing them—can hang the container or host if misconfigured without -m.'],
+      ['--memory (-m)', '--memory=512m', 'Hard physical RAM cap. Crossing RAM + swap triggers OOM kill (exit 137)'],
+      ['--memory-swap', '--memory=512m --memory-swap=512m', 'Total RAM + swap allowed. Setting both equal disables swap!'],
+      ['--memory-reservation', '--memory-reservation=256m', 'Soft target enforced only when the server is low on free memory'],
+      ['--pids-limit', '--pids-limit=200', 'Blocks runaway fork bombs from spawning thousands of child tasks'],
     ]}
   />
 </div>
 
-<InfoCallout title="The --memory-swap Double Trap">
-  If you pass <code>--memory=512m</code> without specifying <code>--memory-swap</code>, Docker
-  sets <code>--memory-swap</code> to <strong>double</strong> the memory limit (<code>1024m</code>),
-  meaning the container can use 512 MB of RAM <em>plus</em> 512 MB of slow disk swap! To disable
-  swap strictly for latency-sensitive services, set both flags equal:{' '}
-  <code>--memory=512m --memory-swap=512m</code> (or <code>memory.swap.max=0</code> in cgroups v2).
-</InfoCallout>
-
-<ConceptExplanation
-  id="cpu-limits"
-  title="CPU Bandwidth Quotas (--cpus) vs Relative Weights (--cpu-shares)"
-  kind="implementation"
->
-  <p>
-    Unlike memory (where hitting the ceiling kills your process), CPU is a{' '}
-    <strong>compressible resource</strong>: exceeding your CPU budget simply{' '}
-    <strong>throttles</strong> your container until the next scheduler period begins.
-  </p>
-  <p>
-    <code>--cpus=1.5</code> programs the Linux Completely Fair Scheduler (CFS) bandwidth controller
-    (e.g., <code>150000 100000</code> in cgroups v2 <code>cpu.max</code>—allowing 150 ms of total
-    CPU time across all cores per 100 ms wall-clock window). In contrast,{' '}
-    <code>--cpu-shares=512</code> (default <code>1024</code>) is only a relative weight that
-    activates during CPU contention: if no other containers need CPU, a <code>--cpu-shares=256</code>{' '}
-    container can still use 100% of idle cores.
-  </p>
-</ConceptExplanation>
-
 <div id="pids-limit" className="scroll-mt-20">
-  <WarningCallout title="Protect Against Fork Bombs with --pids-limit">
-    A runaway script spawning subprocesses in a loop can exhaust the host OS&apos;s global{' '}
-    <code>pid_max</code> table even if memory and CPU are capped. Setting{' '}
-    <code>--pids-limit=256</code> restricts the cgroup&apos;s maximum concurrent tasks/threads,
-    failing extra <code>fork()</code> calls cleanly inside the container without impacting host
-    services.
+  <WarningCallout title="Watch Out for the --memory-swap Double Trap">
+    If you pass <code>--memory=512m</code> without setting <code>--memory-swap</code>, Docker
+    automatically doubles it—letting your container burn 512 MB of RAM <em>plus</em> 512 MB of slow
+    disk swap (1,024 MB total)! Set <code>--memory=512m --memory-swap=512m</code> whenever swap
+    slowdowns or OOM surprises must be avoided, and pair it with <code>--pids-limit</code> so
+    buggy subprocess loops cannot exhaust host PIDs.
   </WarningCallout>
 </div>
 
-<div id="observing-throttling" className="scroll-mt-20">
-  <TerminalBlock
-    title="Running with Resource Caps and Checking OOM / Live Usage"
-    command="docker run -d --name api --memory=512m --memory-swap=512m --cpus=1.5 --pids-limit=200 my-api && docker stats --no-stream api"
-    output={`CONTAINER ID   NAME   CPU %     MEM USAGE / LIMIT   MEM %     NET I/O       BLOCK I/O   PIDS
-7c19e08d311a   api    12.40%    148.2MiB / 512MiB   28.95%    1.8MB / 920kB 0B / 0B     18`}
-  />
-</div>
-
-<TerminalBlock
-  title="Verifying If a Crashed Container Was OOM-Killed"
-  command="docker inspect -f 'OOMKilled={{.State.OOMKilled}} ExitCode={{.State.ExitCode}}' api"
-  output={`OOMKilled=true ExitCode=137`}
+<TryItBlock
+  id="try-it"
+  title="Run With Caps, Watch docker stats, and Check OOM Status"
+  goal="Apply RAM, swap-off, CPU, and PID caps together, then inspect real-time usage (or verify whether a crash hit OOM)."
+  command={`docker run -d --name api --memory=512m --memory-swap=512m --cpus=1.5 --pids-limit=200 my-api
+docker stats --no-stream api
+docker inspect -f 'OOMKilled={{.State.OOMKilled}} ExitCode={{.State.ExitCode}}' api`}
+  output={`CONTAINER ID   NAME   CPU %     MEM USAGE / LIMIT   MEM %     PIDS
+7c19e08d311a   api    12.40%    148.2MiB / 512MiB   28.95%    18
+OOMKilled=false ExitCode=0`}
 />
 
-<KeyTakeaways
+<GoDeeper
+  id="under-the-hood"
+  title="Under the Hood: --cpus CFS Quota vs --cpu-shares Weights"
+  summary="How Linux schedules 150ms CPU windows vs contention weights in /sys/fs/cgroup"
+>
+  <p>
+    Passing <code>--cpus=1.5</code> programs the Linux Completely Fair Scheduler (<code>cpu.max</code>{' '}
+    set to <code>150000 100000</code> in cgroups v2)—allowing 150 ms of total CPU execution across
+    cores per 100 ms wall-clock window before brief throttling kicks in.
+  </p>
+  <p>
+    By contrast, <code>--cpu-shares=512</code> (default <code>1024</code>) is only a{' '}
+    <strong>relative tie-breaker during busy traffic</strong>: if neighboring containers are idle, a
+    low-share container can still burst to 100% of unused CPU cores freely.
+  </p>
+</GoDeeper>
+
+<RecapCard
   items={[
-    'Without explicit flags, containers have unbounded access to host RAM, CPU, and PIDs.',
-    'Setting --memory=X alone allows up to X in RAM plus X in swap; set --memory-swap=X to forbid swap.',
-    '--cpus enforces a hard CFS time quota (throttling when exceeded), while --cpu-shares only arbitrates contention.',
-    'OOM kills produce exit code 137 and set State.OOMKilled=true in docker inspect.',
+    'By default, Docker containers have zero RAM, CPU, or PID caps—always set limits on production services.',
+    'Setting --memory=512m alone allows 512 MB RAM + 512 MB swap; set --memory-swap=512m to forbid swap.',
+    '--cpus throttles CPU bandwidth smoothly without killing the app, whereas exceeding memory triggers OOM exit 137.',
   ]}
 />
 
 <KnowledgeCheck
   questions={[
     {
-      question: 'You launch a container with docker run --memory=256m my-app on a host that has swap enabled. How much total memory (RAM + swap) can the container allocate before being OOM-killed?',
+      question: 'On a Linux host with swap enabled, you run docker run --memory=256m my-app without passing --memory-swap. How much total memory (RAM + swap) can the container use before an OOM kill?',
       options: [
-        '256 MB total',
+        '256 MB total (0 MB swap)',
         '512 MB total (256 MB RAM + 256 MB swap)',
-        'Unlimited memory',
+        '1,024 MB total (256 MB RAM + 768 MB swap)',
+        'Unlimited memory across both RAM and swap',
       ],
       correctIndex: 1,
       explanation:
-        'When --memory-swap is omitted, Docker sets it to 2x --memory, permitting 256 MB of RAM plus 256 MB of swap.',
+        'When --memory-swap is omitted, Docker defaults it to 2x --memory, permitting 256 MB of RAM plus 256 MB of disk swap.',
     },
     {
-      question: 'What happens when a container configured with --cpus=1.0 tries to saturate 4 host CPU cores simultaneously?',
-      options: [
-        'The kernel kills the container with exit code 137.',
-        'The Linux CFS scheduler throttles the container after 100 ms of CPU time per 100 ms period.',
-        'The container automatically scales up to 4 CPUs.',
+      type: 'spot-bug',
+      question: 'You want a latency-sensitive Redis container strictly capped at 512 MB RAM with ZERO slow disk swap. Click the line that unintentionally still allows 512 MB of swap:',
+      lines: [
+        'docker run -d \\',
+        '  --name redis-cache \\',
+        '  --memory=512m \\',
+        '  --cpus=1.5 \\',
+        '  --pids-limit=200 \\',
+        '  redis:7-alpine',
       ],
-      correctIndex: 1,
+      buggyLineIndex: 2,
+      fixHint: 'Pair --memory=512m with --memory-swap=512m so total RAM + swap equals 512 MB (disabling swap).',
       explanation:
-        'CPU is a compressible resource capped by CFS quota throttling—processes pause briefly until the next 100 ms scheduling period rather than being killed.',
+        'Passing --memory=512m alone lets Docker double the budget to 1,024 MB (512 MB RAM + 512 MB swap). Set --memory-swap equal to --memory to forbid swap.',
+    },
+    {
+      type: 'fill-command',
+      question: 'Complete the docker inspect Go template to verify whether container api was terminated by the Linux OOM killer:',
+      template: "docker inspect -f 'OOMKilled={{.State.____}} ExitCode={{.State.ExitCode}}' api",
+      answer: 'OOMKilled',
+      placeholder: 'field',
+      hint: 'Boolean field under .State indicating out-of-memory termination',
+      explanation:
+        '.State.OOMKilled reports true when the kernel OOM killer terminated the container (typically paired with ExitCode=137).',
+    },
+    {
+      type: 'multi-select',
+      question: 'Which statements accurately describe container memory, CPU, and PID resource controls?',
+      options: [
+        'Exceeding RAM + swap triggers the kernel OOM killer and exits the container with code 137',
+        'Exceeding --cpus throttles CPU execution smoothly via CFS without terminating the container',
+        'Setting --pids-limit=200 prevents a fork bomb inside one container from exhausting the host process table',
+        'Setting --cpu-shares=512 enforces a hard 50% CPU ceiling even when neighboring containers are completely idle',
+      ],
+      correctIndices: [0, 1, 2],
+      explanation:
+        '--cpu-shares is only a relative weight during CPU contention; idle CPU can still be used at 100% unless --cpus is set.',
+    },
+    {
+      question: 'How does passing --cpus=1.5 enforce CPU limits inside Linux cgroups v2?',
+      options: [
+        'It kills the container with exit code 137 if CPU usage reaches 150% for 1 millisecond.',
+        'It permanently locks the container onto 1.5 physical CPU sockets and blocks all other apps.',
+        'It configures cpu.max (150000 100000) so the container gets 150 ms of CPU time across cores per 100 ms wall-clock window before brief throttling.',
+        'It halves the host CPU clock frequency globally.',
+      ],
+      correctIndex: 2,
+      explanation:
+        '--cpus programs the Linux Completely Fair Scheduler quota (cpu.max) rather than terminating processes or disabling idle burst capacity.',
     },
   ]}
 />

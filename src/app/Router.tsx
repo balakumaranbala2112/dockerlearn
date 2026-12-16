@@ -30,6 +30,45 @@ const ProjectsPage = lazy(() =>
 const ProgressPage = lazy(() =>
   import('@/pages/Progress/ProgressPage').then((m) => ({ default: m.ProgressPage }))
 );
+const ChapterTestPage = lazy(() =>
+  import('@/pages/Documentation/ChapterTestPage').then((m) => ({
+    default: m.ChapterTestPage,
+  }))
+);
+const ToolsHubPage = lazy(() =>
+  import('@/pages/Tools/ToolsHubPage').then((m) => ({ default: m.ToolsHubPage }))
+);
+const DockerfileBuilderPage = lazy(() =>
+  import('@/pages/Tools/DockerfileBuilderPage').then((m) => ({
+    default: m.DockerfileBuilderPage,
+  }))
+);
+const TerminalPage = lazy(() =>
+  import('@/pages/Tools/TerminalPage').then((m) => ({ default: m.TerminalPage }))
+);
+const CacheSimulatorPage = lazy(() =>
+  import('@/pages/Tools/CacheSimulatorPage').then((m) => ({
+    default: m.CacheSimulatorPage,
+  }))
+);
+const VisualBuildersPage = lazy(() =>
+  import('@/pages/Tools/VisualBuildersPage').then((m) => ({
+    default: m.VisualBuildersPage,
+  }))
+);
+const ChallengesPage = lazy(() =>
+  import('@/pages/Challenges/ChallengesPage').then((m) => ({
+    default: m.ChallengesPage,
+  }))
+);
+const GlossaryPage = lazy(() =>
+  import('@/pages/Glossary/GlossaryPage').then((m) => ({ default: m.GlossaryPage }))
+);
+const CheatSheetPage = lazy(() =>
+  import('@/pages/CheatSheet/CheatSheetPage').then((m) => ({
+    default: m.CheatSheetPage,
+  }))
+);
 
 function RouteLoadingFallback() {
   return (
@@ -50,8 +89,14 @@ export function AppRouter() {
     <MotionConfig reducedMotion="user">
       <BrowserRouter>
         <div className="flex min-h-screen flex-col bg-background text-foreground">
+          <a
+            href="#main-content"
+            className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-brand focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-brand-foreground focus:shadow-lg"
+          >
+            Skip to main content
+          </a>
           <Navbar />
-          <div className="flex flex-1 flex-col">
+          <main id="main-content" tabIndex={-1} className="flex flex-1 flex-col focus:outline-none">
             <ErrorBoundary>
               <Suspense fallback={<RouteLoadingFallback />}>
                 <Routes>
@@ -59,7 +104,16 @@ export function AppRouter() {
                   <Route path="/docs" element={<Navigate to={defaultLessonUrl} replace />} />
                   <Route path="/docs/:chapterSlug" element={<DocumentationPage />} />
                   <Route path="/docs/:chapterSlug/:lessonSlug" element={<DocumentationPage />} />
+                  <Route path="/quiz/:chapterSlug" element={<ChapterTestPage />} />
                   <Route path="/architecture" element={<ArchitectureLabPage />} />
+                  <Route path="/tools" element={<ToolsHubPage />} />
+                  <Route path="/tools/dockerfile-builder" element={<DockerfileBuilderPage />} />
+                  <Route path="/tools/terminal" element={<TerminalPage />} />
+                  <Route path="/tools/cache-simulator" element={<CacheSimulatorPage />} />
+                  <Route path="/tools/builders" element={<VisualBuildersPage />} />
+                  <Route path="/challenges" element={<ChallengesPage />} />
+                  <Route path="/glossary" element={<GlossaryPage />} />
+                  <Route path="/cheatsheet" element={<CheatSheetPage />} />
                   <Route path="/commands" element={<CommandReferencePage />} />
                   <Route path="/projects" element={<ProjectsPage />} />
                   <Route path="/progress" element={<ProgressPage />} />
@@ -67,7 +121,7 @@ export function AppRouter() {
                 </Routes>
               </Suspense>
             </ErrorBoundary>
-          </div>
+          </main>
           <Footer />
         </div>
       </BrowserRouter>

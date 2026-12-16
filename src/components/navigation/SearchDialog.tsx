@@ -2,8 +2,20 @@ import * as React from 'react';
 import { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import * as Dialog from '@radix-ui/react-dialog';
-import { Search, FileText, ArrowRight, CheckCircle2, Bookmark, X } from 'lucide-react';
+import {
+  ArrowRight,
+  Bookmark,
+  BookOpen,
+  CheckCircle2,
+  FileText,
+  Search,
+  Terminal,
+  Wrench,
+  X,
+} from 'lucide-react';
 import { ALL_LESSONS, getLessonUrl } from '@/data/curriculum/chapters';
+import { DOCKER_COMMANDS } from '@/data/commands';
+import { GLOSSARY } from '@/data/glossary';
 import { useLearningStore } from '@/stores/useLearningStore';
 import {
   extractMatchSnippet,
@@ -17,11 +29,80 @@ interface SearchDialogProps {
   onOpenChange: (open: boolean) => void;
 }
 
-interface SearchResultItem {
-  lesson: (typeof ALL_LESSONS)[number];
-  snippet: string | null;
+type ResultKind = 'lesson' | 'command' | 'glossary' | 'tool';
+
+interface UnifiedSearchResult {
+  id: string;
+  kind: ResultKind;
+  title: string;
+  subtitle: string;
+  to: string;
   score: number;
+  lessonMeta?: {
+    number: number;
+    completed: boolean;
+    bookmarked: boolean;
+  };
 }
+
+const INTERACTIVE_TOOLS = [
+  {
+    id: 'tool-dockerfile',
+    title: 'Dockerfile Builder',
+    subtitle: '7 stacks · multi-stage, .dockerignore, Bad vs Good comparison',
+    to: '/tools/dockerfile-builder',
+    keywords: 'dockerfile builder python node go rust java php dotnet',
+  },
+  {
+    id: 'tool-terminal',
+    title: 'Simulated Docker Terminal',
+    subtitle: 'In-browser docker CLI + live container/network topology',
+    to: '/tools/terminal',
+    keywords: 'terminal sandbox simulator run ps logs playground',
+  },
+  {
+    id: 'tool-cache',
+    title: 'Layer Cache Simulator',
+    subtitle: 'Reorder Dockerfile lines and watch cache hits & cascades',
+    to: '/tools/cache-simulator',
+    keywords: 'layer cache simulator invalidation buildkit',
+  },
+  {
+    id: 'tool-builders',
+    title: 'Visual Command & Compose Builders',
+    subtitle: 'Interactive docker run flag composer + Compose YAML stack builder',
+    to: '/tools/builders',
+    keywords: 'docker run compose builder yaml generator',
+  },
+  {
+    id: 'tool-challenges',
+    title: 'Break-It / Fix-It Challenges',
+    subtitle: 'Diagnose and repair broken Dockerfiles and Compose incidents',
+    to: '/challenges',
+    keywords: 'challenges debug sadservers exit 137 fix bug',
+  },
+  {
+    id: 'tool-projects',
+    title: 'Guided Practical Labs',
+    subtitle: '8 interactive projects from Nginx and MERN to AWS EC2',
+    to: '/projects',
+    keywords: 'projects labs nginx mern ec2 mongo compose',
+  },
+  {
+    id: 'tool-glossary',
+    title: 'Docker Glossary',
+    subtitle: 'Plain-English container definitions',
+    to: '/glossary',
+    keywords: 'glossary definitions terms dictionary',
+  },
+  {
+    id: 'tool-cheatsheet',
+    title: 'Printable Docker Cheat Sheet',
+    subtitle: 'Single-page desk reference & PDF export',
+    to: '/cheatsheet',
+    keywords: 'cheatsheet pdf print commands reference',
+  },
+];
 
 export function SearchDialog({ open, onOpenChange }: SearchDialogProps) {
   const [query, setQuery] = useState('');
@@ -51,23 +132,91 @@ export function SearchDialog({ open, onOpenChange }: SearchDialogProps) {
     };
   }, [open, indexedLessons]);
 
-  const results: SearchResultItem[] = useMemo(() => {
+  const results: UnifiedSearchResult[] = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) {
-      return ALL_LESSONS.slice(0, 10).map((lesson) => ({
-        lesson,
-        snippet: null,
-        score: 0,
-      }));
+      return [
+        ...INTERACTIVE_TOOLS.slice(0, 3).map((t) => ({
+          id: t.id,
+          kind: 'tool' as const,
+          title: t.title,
+          subtitle: t.subtitle,
+          to: t.to,
+          score: 100,
+        })),
+        ...ALL_LESSONS.slice(0, 7).map((lesson) => ({
+          id: lesson.id,
+          kind: 'lesson' as const,
+          title: lesson.title,
+          subtitle: `Ch ${lesson.chapterNumber} · ${lesson.chapterTitle} — ${lesson.summary}`,
+          to: getLessonUrl(lesson.chapterSlug, lesson.slug),
+          score: 0,
+          lessonMeta: {
+            number: lesson.number,
+            completed: completedLessonIds.includes(lesson.id),
+            bookmarked: bookmarkedLessonIds.includes(lesson.id),
+          },
+        })),
+      ];
     }
 
-    const source = indexedLessons ?? ALL_LESSONS.map((lesson) => ({ lesson, plainText: '' }));
-    const scored: SearchResultItem[] = [];
+    const scored: UnifiedSearchResult[] = [];
 
-    for (const item of source) {
-      const { lesson, plainText } = item;
+    // 1. Interactive tools
+    for (const t of INTERACTIVE_TOOLS) {
       let score = 0;
+      if (t.title.toLowerCase().includes(q)) score += 75;
+      if (t.keywords.includes(q)) score += 45;
+      if (score > 0) {
+        scored.push({
+          id: t.id,
+          kind: 'tool',
+          title: t.title,
+          subtitle: t.subtitle,
+          to: t.to,
+          score,
+        });
+      }
+    }
 
+    // 2. CLI Commands
+    for (const cmd of DOCKER_COMMANDS) {
+      let score = 0;
+      if (cmd.command.toLowerCase().includes(q)) score += 70;
+      if (cmd.example.toLowerCase().includes(q) || cmd.explanation.toLowerCase().includes(q)) score += 35;
+      if (score > 0) {
+        scored.push({
+          id: `cmd-${cmd.command}`,
+          kind: 'command',
+          title: cmd.command,
+          subtitle: `${cmd.category} · ${cmd.explanation}`,
+          to: '/commands',
+          score,
+        });
+      }
+    }
+
+    // 3. Glossary entries
+    for (const g of Object.values(GLOSSARY)) {
+      let score = 0;
+      if (g.label.toLowerCase().includes(q) || g.term.toLowerCase().includes(q)) score += 65;
+      if (g.short.toLowerCase().includes(q)) score += 25;
+      if (score > 0) {
+        scored.push({
+          id: `gloss-${g.term}`,
+          kind: 'glossary',
+          title: g.label,
+          subtitle: `${g.category} · ${g.short}`,
+          to: '/glossary',
+          score,
+        });
+      }
+    }
+
+    // 4. Lessons
+    const source = indexedLessons ?? ALL_LESSONS.map((lesson) => ({ lesson, plainText: '' }));
+    for (const { lesson, plainText } of source) {
+      let score = 0;
       if (String(lesson.number) === q) score += 100;
       if (lesson.title.toLowerCase().includes(q)) score += 60;
       if (lesson.keyConcepts.some((k) => k.toLowerCase().includes(q))) score += 40;
@@ -78,30 +227,37 @@ export function SearchDialog({ open, onOpenChange }: SearchDialogProps) {
       if (contentMatch) score += 10;
 
       if (score > 0) {
+        const snippet = contentMatch ? extractMatchSnippet(plainText, q) : null;
         scored.push({
-          lesson,
-          snippet: contentMatch ? extractMatchSnippet(plainText, q) : null,
+          id: lesson.id,
+          kind: 'lesson',
+          title: lesson.title,
+          subtitle: `Ch ${lesson.chapterNumber} · ${lesson.chapterTitle} — ${snippet ?? lesson.summary}`,
+          to: getLessonUrl(lesson.chapterSlug, lesson.slug),
           score,
+          lessonMeta: {
+            number: lesson.number,
+            completed: completedLessonIds.includes(lesson.id),
+            bookmarked: bookmarkedLessonIds.includes(lesson.id),
+          },
         });
       }
     }
 
-    return scored.sort((a, b) => b.score - a.score).slice(0, 16);
-  }, [query, indexedLessons]);
+    return scored.sort((a, b) => b.score - a.score).slice(0, 18);
+  }, [query, indexedLessons, completedLessonIds, bookmarkedLessonIds]);
 
   useEffect(() => {
     setActiveIndex(0);
   }, [query, open]);
 
   useEffect(() => {
-    if (!open) {
-      setQuery('');
-    }
+    if (!open) setQuery('');
   }, [open]);
 
-  const handleSelect = (chapterSlug: string, lessonSlug: string) => {
+  const handleNavigate = (to: string) => {
     onOpenChange(false);
-    navigate(getLessonUrl(chapterSlug, lessonSlug));
+    navigate(to);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -115,9 +271,7 @@ export function SearchDialog({ open, onOpenChange }: SearchDialogProps) {
     } else if (e.key === 'Enter') {
       e.preventDefault();
       const target = results[activeIndex];
-      if (target) {
-        handleSelect(target.lesson.chapterSlug, target.lesson.slug);
-      }
+      if (target) handleNavigate(target.to);
     }
   };
 
@@ -130,21 +284,21 @@ export function SearchDialog({ open, onOpenChange }: SearchDialogProps) {
           aria-describedby={undefined}
           className="fixed left-1/2 top-[11%] z-50 w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-xl"
         >
-          <Dialog.Title className="sr-only">Search DockerLearn Documentation</Dialog.Title>
+          <Dialog.Title className="sr-only">Search DockerLearn</Dialog.Title>
           <div className="flex items-center border-b border-border px-3.5">
             <Search className="mr-2.5 h-4 w-4 shrink-0 text-muted-foreground" />
             <input
               autoFocus
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search titles, concepts, commands, and full lesson content (e.g. cgroups, DNAT, OverlayFS)..."
+              placeholder="Search lessons, docker commands, glossary terms, or tools..."
               className="h-12 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground"
             />
             <Dialog.Close asChild>
               <button
                 type="button"
                 aria-label="Close search"
-                className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer"
+                className="rounded p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -155,52 +309,62 @@ export function SearchDialog({ open, onOpenChange }: SearchDialogProps) {
             {results.length === 0 ? (
               <div className="py-10 text-center text-sm text-muted-foreground">
                 {indexing
-                  ? 'Indexing all 74 lessons...'
-                  : `No lessons or content found matching "${query}".`}
+                  ? 'Indexing lessons, commands & glossary...'
+                  : `No lessons, commands, glossary terms, or tools found matching "${query}".`}
               </div>
             ) : (
               <div className="space-y-0.5">
-                <div className="flex items-center justify-between px-2.5 py-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                <div className="flex items-center justify-between px-2.5 py-1.5 text-xs font-medium uppercase tracking-wider text-muted-foreground">
                   <span>
-                    {query.trim()
-                      ? `Matches (${results.length})`
-                      : 'Suggested Curriculum Topics'}
+                    {query.trim() ? `Matches (${results.length})` : 'Tools & Quick Jump'}
                   </span>
-                  {indexing && <span className="font-mono text-[10px]">Indexing full text...</span>}
+                  {indexing && <span className="font-mono text-xs">Indexing full text...</span>}
                 </div>
-                {results.map(({ lesson, snippet }, idx) => {
-                  const isCompleted = completedLessonIds.includes(lesson.id);
-                  const isBookmarked = bookmarkedLessonIds.includes(lesson.id);
+
+                {results.map((item, idx) => {
                   const isActive = idx === activeIndex;
+                  const Icon =
+                    item.kind === 'tool'
+                      ? Wrench
+                      : item.kind === 'command'
+                      ? Terminal
+                      : item.kind === 'glossary'
+                      ? BookOpen
+                      : FileText;
+
                   return (
                     <button
-                      key={lesson.id}
+                      key={item.id}
                       type="button"
                       onMouseEnter={() => setActiveIndex(idx)}
-                      onClick={() => handleSelect(lesson.chapterSlug, lesson.slug)}
+                      onClick={() => handleNavigate(item.to)}
                       className={cn(
                         'flex w-full items-start justify-between gap-3 rounded-md px-2.5 py-2 text-left transition-colors cursor-pointer',
                         isActive ? 'bg-accent text-accent-foreground' : 'hover:bg-accent/60'
                       )}
                     >
                       <div className="flex min-w-0 items-start gap-2.5">
-                        <FileText className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+                        <Icon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
                         <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono text-xs text-muted-foreground">
-                              {String(lesson.number).padStart(2, '0')}
-                            </span>
-                            <span className="truncate text-sm font-medium">{lesson.title}</span>
-                            {isCompleted && (
-                              <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                          <div className="flex flex-wrap items-center gap-2">
+                            {item.lessonMeta && (
+                              <span className="font-mono text-xs text-muted-foreground">
+                                {String(item.lessonMeta.number).padStart(2, '0')}
+                              </span>
                             )}
-                            {isBookmarked && (
-                              <Bookmark className="h-3 w-3 shrink-0 fill-brand text-brand" />
+                            <span className="truncate text-sm font-medium">{item.title}</span>
+                            <span className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-xs text-muted-foreground capitalize">
+                              {item.kind}
+                            </span>
+                            {item.lessonMeta?.completed && (
+                              <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-success" />
+                            )}
+                            {item.lessonMeta?.bookmarked && (
+                              <Bookmark className="h-3.5 w-3.5 shrink-0 fill-brand text-brand" />
                             )}
                           </div>
                           <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                            Ch {lesson.chapterNumber} · {lesson.chapterTitle} —{' '}
-                            {snippet ?? lesson.summary}
+                            {item.subtitle}
                           </p>
                         </div>
                       </div>
@@ -217,23 +381,23 @@ export function SearchDialog({ open, onOpenChange }: SearchDialogProps) {
             )}
           </div>
 
-          <div className="flex items-center justify-between border-t border-border bg-surface px-3.5 py-2 text-[11px] text-muted-foreground">
+          <div className="flex items-center justify-between border-t border-border bg-surface px-3.5 py-2.5 text-xs text-muted-foreground">
             <div className="flex items-center gap-3">
               <span>
-                <kbd className="rounded border border-border bg-background px-1 py-0.5 font-mono">
+                <kbd className="rounded border border-border bg-background px-1.5 py-0.5 font-mono text-xs">
                   ↑↓
                 </kbd>{' '}
                 Navigate
               </span>
               <span>
-                <kbd className="rounded border border-border bg-background px-1 py-0.5 font-mono">
+                <kbd className="rounded border border-border bg-background px-1.5 py-0.5 font-mono text-xs">
                   ↵
                 </kbd>{' '}
                 Open
               </span>
             </div>
-            <span className="font-mono text-[10px]">
-              {indexedLessons ? '74 lessons indexed' : 'Press Esc to close'}
+            <span className="font-mono text-xs">
+              Lessons · CLI · Glossary · Tools
             </span>
           </div>
         </Dialog.Content>

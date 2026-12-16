@@ -1,77 +1,57 @@
 export const sections = [
-  { id: 'learning-objectives', label: 'Learning Objectives' },
-  { id: 'the-bloat-problem', label: 'Separating Build Toolchains from Runtime' },
+  { id: 'the-problem', label: 'Why a 10 MB App Became 870 MB' },
+  { id: 'analogy', label: 'Analogy: Workshop vs Showroom' },
   { id: 'multi-stage-diagram', label: 'Interactive Multi-Stage Flow' },
-  { id: 'multi-stage-examples', label: 'Go & Node.js Multi-Stage Dockerfiles' },
-  { id: 'stage-targeting', label: 'Targeting Specific Stages for Dev & CI' },
-  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'multi-stage-examples', label: 'TypeScript Multi-Stage Dockerfile' },
+  { id: 'size-comparison', label: 'Single-Stage vs Multi-Stage Sizes' },
+  { id: 'try-it', label: 'Test Intermediate Stages With --target' },
+  { id: 'under-the-hood', label: 'Under the Hood (Go Deeper)' },
+  { id: 'try-builder', label: 'Interactive Multi-Stage Builder' },
+  { id: 'recap', label: 'Quick Recap' },
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
-<LearningObjectives
-  objectives={[
-    'Explain how multi-stage Dockerfiles use multiple `FROM` statements and `COPY --from=<stage>` to discard build-time compilers and dev dependencies.',
-    'Quantify the dramatic size and CVE reduction achieved by compiling in a rich builder stage and copying artifacts to a minimal runtime base.',
-    'Use `docker build --target <stage>` to run tests, linters, or local dev servers from the same Dockerfile.',
-  ]}
-/>
+<StoryHook id="the-problem" title="Story: Why Does a Tiny 12 MB API Need an 870 MB Production Image?">
+  <p>
+    You write a fast little Go or TypeScript API whose compiled binary is only 12 MB. Yet when you
+    ship it in a single-stage <code>Dockerfile</code>, the final image weighs nearly{' '}
+    <strong>900 MB</strong>!
+  </p>
+  <p>
+    Why? Because your production image still carries the entire compiler, C build tools, test
+    libraries, and raw source code you only needed for 10 seconds during compilation.
+  </p>
+</StoryHook>
 
-<ConceptExplanation
-  id="the-bloat-problem"
-  title="Why Ship Compilers to Production?"
-  kind="mental-model"
+<AnalogyCard
+  id="analogy"
+  title="Leaving the Sawdust and Power Tools in the Workshop"
+  metaphor="Workshop vs Delivery Box"
 >
   <p>
-    Building an application requires heavy machinery: a Go compiler or Rust toolchain, TypeScript,
-    Webpack/Vite, C header files, <code>build-essential</code>, and hundreds of devDependencies.
-    Running that compiled application in production requires almost none of those tools—just the
-    compiled binary (or transpiled JS bundle) and a tiny runtime.
+    A carpenter builds a dining table in a workshop packed with table saws, clamps, glue bottles, and
+    wood shavings—but when delivering that table to your house, you don’t want the table saw bolted
+    to the dining room floor!
   </p>
   <p>
-    Before multi-stage builds, teams maintained two separate Dockerfiles wired together with fragile
-    shell scripts. <strong>Multi-stage builds</strong> solve this natively in one Dockerfile: each{' '}
-    <code>FROM</code> starts a fresh stage with a clean filesystem, and{' '}
-    <code>COPY --from=builder</code> pulls only the final artifact across.
+    <GlossaryTerm term="multi-stage">Multi-stage builds</GlossaryTerm> put a heavy{' '}
+    <strong>builder stage</strong> and a sleek <strong>runtime stage</strong> inside one{' '}
+    <code>Dockerfile</code>. Every <code>FROM</code> starts a fresh room, and{' '}
+    <code>COPY --from=builder</code> carries only the finished table across.
   </p>
-</ConceptExplanation>
+</AnalogyCard>
 
 <div id="multi-stage-diagram" className="scroll-mt-20">
-  <InteractiveDiagram
-    title="Multi-Stage Build Artifact Flow"
-    filename="multi-stage-build.diagram"
-    nodes={[
-      {
-        id: 'deps',
-        label: 'Stage 1: `deps` / `builder` (`FROM golang:1.23` ~850 MB)',
-        sublabel: 'Compiler · SDK · Source Code',
-        role: 'Downloads modules and compiles the static binary `/out/server` inside a full toolchain environment.',
-        details: 'All intermediate source files, compiler caches, and build tools stay isolated inside this stage.',
-      },
-      {
-        id: 'test',
-        label: 'Optional Stage: `test` (`FROM builder`)',
-        sublabel: 'Unit Tests & Linter Gate',
-        role: 'Runs `go test ./...` or `npm test`; CI can target this stage explicitly with `--target test`.',
-        details: 'BuildKit runs independent stages in parallel if configured cleanly.',
-      },
-      {
-        id: 'runtime',
-        label: 'Final Stage: `runtime` (`FROM gcr.io/distroless/static-debian12` ~2 MB)',
-        sublabel: 'COPY --from=builder /out/server /server',
-        role: 'Starts from a clean minimal base and copies ONLY the compiled `/server` binary—leaving 850 MB of compiler tools behind.',
-        details: 'Final production image drops from ~860 MB to ~15 MB with virtually zero attack surface.',
-      },
-    ]}
-  />
+  <InteractiveDiagram diagramId="multi-stage-build" />
 </div>
 
 <div id="multi-stage-examples" className="scroll-mt-20">
   <CodeBlock
     language="dockerfile"
-    filename="Dockerfile (TypeScript / Node.js Multi-Stage)"
+    filename="Dockerfile (Node.js / TypeScript Multi-Stage)"
     code={`# syntax=docker/dockerfile:1
 
-# --- Stage 1: Build TypeScript into dist/ ---
+# --- Stage 1: Workshop (full dev tools & TypeScript compiler) ---
 FROM node:22-alpine AS builder
 WORKDIR /app
 COPY package.json package-lock.json ./
@@ -80,7 +60,7 @@ COPY tsconfig.json ./
 COPY src/ ./src/
 RUN npm run build
 
-# --- Stage 2: Production runtime (prod dependencies + compiled JS only) ---
+# --- Stage 2: Clean runtime (production dependencies + compiled JS only) ---
 FROM node:22-alpine AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
@@ -88,7 +68,7 @@ ENV NODE_ENV=production
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
-# Pull ONLY compiled output from builder stage
+# Carry ONLY compiled dist/ out of the builder stage
 COPY --from=builder /app/dist ./dist
 
 USER node
@@ -96,67 +76,132 @@ CMD ["node", "dist/server.js"]`}
   />
 </div>
 
-<ComparisonTable
-  caption="Single-Stage vs Multi-Stage Production Footprint"
-  headers={['Stack', 'Single-Stage Image', 'Multi-Stage Image', 'What Was Eliminated']}
-  highlightColumn={2}
-  rows={[
-    ['Go HTTP API', '~870 MB (`golang:1.23`)', '~12 MB (`scratch` / `distroless`)', 'Go compiler, stdlib source, git, gcc, shell'],
-    ['TypeScript Service', '~420 MB (with devDeps + src)', '~145 MB (`node:22-alpine` + `dist`)', 'TypeScript compiler, Jest, ESLint, raw `.ts` source'],
-    ['React / Vite SPA', '~480 MB (Node + node_modules)', '~45 MB (`nginx:1.27-alpine` + static HTML/JS)', 'Entire Node runtime and 300 MB of build plugins'],
-  ]}
-/>
-
-<div id="stage-targeting" className="scroll-mt-20">
-  <TerminalBlock
-    title="Targeting Intermediate Stages and Copying from External Images"
-    command={`docker build --target builder -t acme/api:test-env .
-docker run --rm acme/api:test-env npm test`}
-    output={`[+] Building 3.1s (9/9) FINISHED
-> api@1.0.0 test
-> vitest run
- ✓ src/auth.test.ts (12 tests) 142ms`}
+<div id="size-comparison" className="scroll-mt-20">
+  <ComparisonTable
+    caption="Real-World Size Drops With Multi-Stage Builds"
+    headers={['Stack', 'Single-Stage Size', 'Multi-Stage Size', 'Left Behind in Builder']}
+    highlightColumn={2}
+    rows={[
+      ['Go API', '~870 MB (`golang:1.23`)', '~12 MB (`distroless` / `scratch`)', 'Go compiler, stdlib source, git, gcc, shell'],
+      ['TypeScript Service', '~420 MB (with devDeps + src)', '~145 MB (`node:22-alpine` + `dist`)', 'TypeScript compiler, Vitest/Jest, ESLint, `.ts` files'],
+      ['React / Vite SPA', '~480 MB (Node + node_modules)', '~45 MB (`nginx:1.27-alpine` + static files)', 'Entire Node runtime and 300 MB of bundler plugins'],
+    ]}
   />
 </div>
 
-<InfoCallout title="You Can Also `COPY --from` Any Published Image">
-  <code>COPY --from</code> isn’t limited to earlier stages in the same Dockerfile. You can pull
-  pre-built binaries directly from official images—for example{' '}
-  <code>COPY --from=nginx:1.27-alpine /etc/nginx/mime.types /etc/nginx/mime.types</code> or{' '}
-  <code>COPY --from=ghcr.io/astral-sh/uv:0.5 /uv /usr/local/bin/uv</code>.
-</InfoCallout>
+<TryItBlock
+  id="try-it"
+  title="Run Unit Tests From Your Builder Stage Using --target"
+  goal="Stop a multi-stage build right at an earlier stage to run tests in CI without needing two Dockerfiles."
+  command={`docker build --target builder -t acme/api:test-env .
+docker run --rm acme/api:test-env npm test`}
+  output={`[+] Building 3.1s (9/9) FINISHED
+> api@1.0.0 test
+> vitest run
+ ✓ src/auth.test.ts (12 tests) 142ms`}
+/>
 
-<KeyTakeaways
+<GoDeeper
+  id="under-the-hood"
+  title="Under the Hood: Copying Tools Directly From Any Published Image"
+  summary="Using COPY --from=<image> without repeating build recipes"
+>
+  <p>
+    <code>COPY --from</code> doesn’t only work on earlier <code>AS builder</code> stages in the same
+    file—you can also pull single pre-compiled binaries straight from any published official image on
+    a registry!
+  </p>
+  <p>
+    For example,{' '}
+    <code>COPY --from=ghcr.io/astral-sh/uv:0.5 /uv /usr/local/bin/uv</code> drops the fast Python{' '}
+    <code>uv</code> installer binary into your image in one line without needing <code>curl</code>{' '}
+    or installer scripts at all.
+  </p>
+</GoDeeper>
+
+<div id="try-builder" className="scroll-mt-20">
+  <DockerfileBuilder compact />
+</div>
+
+<RecapCard
   items={[
-    'Multi-stage builds use multiple `FROM` statements in one Dockerfile so compilers, SDKs, and dev dependencies never reach production.',
-    '`COPY --from=<stage-name>` transfers only compiled binaries or static bundles into a clean final runtime image.',
-    'Use named stages (`AS builder`, `AS runtime`) and `--target` to share one Dockerfile across local dev, CI tests, and production.',
+    'Multi-stage Dockerfiles use multiple FROM blocks so compilers and dev tools stay out of production.',
+    'COPY --from=builder copies only compiled outputs or static bundles into the final runtime image.',
+    'docker build --target <stage> lets CI test or develop inside intermediate stages from one shared file.',
   ]}
 />
 
 <KnowledgeCheck
   questions={[
     {
-      question: 'In a multi-stage Dockerfile with `FROM golang:1.23 AS builder` followed by `FROM gcr.io/distroless/static-debian12`, what is included in the final image?',
+      question: 'In a multi-stage Dockerfile (FROM golang:1.23 AS builder followed by FROM gcr.io/distroless/static-debian12), what ships in the final exported image?',
       options: [
-        'Only the Distroless base layers plus whatever files were explicitly copied via `COPY --from=builder` (and subsequent final-stage layers).',
-        'Both the 850 MB Go SDK and the Distroless base combined.',
-        'Nothing—Docker throws away the `COPY --from` output.',
+        'Only the Distroless base layers plus whatever artifacts were copied via COPY --from=builder.',
+        'Both the 850 MB Go compiler stage and the Distroless stage merged together.',
+        'Nothing—multi-stage builds delete all stages once the build completes.',
+        'Only the Go compiler binary without the compiled application.',
       ],
       correctIndex: 0,
       explanation:
-        'Each `FROM` starts a brand-new filesystem; only artifacts explicitly copied with `COPY --from` carry over into the final stage.',
+        'Every FROM starts a fresh stage; only artifacts explicitly transferred with COPY --from survive into the final runtime image.',
     },
     {
-      question: 'How do you stop `docker build` at an intermediate stage named `tester` to run unit tests in CI?',
-      options: [
-        'docker build --target tester -t app:test .',
-        'docker build --stage=tester .',
-        'docker run --from=tester .',
+      type: 'spot-bug',
+      question: 'Click the line in this multi-stage Dockerfile that fails to pull the compiled dist/ folder from stage 1:',
+      lines: [
+        'FROM node:22-alpine AS builder',
+        'WORKDIR /app',
+        'COPY package.json package-lock.json ./',
+        'RUN npm ci',
+        'COPY tsconfig.json src/ ./',
+        'RUN npm run build',
+        'FROM node:22-alpine AS runtime',
+        'WORKDIR /app',
+        'COPY package.json package-lock.json ./',
+        'RUN npm ci --omit=dev',
+        'COPY /app/dist ./dist',
+        'CMD ["node", "dist/server.js"]',
       ],
-      correctIndex: 0,
+      buggyLineIndex: 10,
+      fixHint: 'Use COPY --from=builder /app/dist ./dist so Docker copies from the builder stage instead of the host build context.',
       explanation:
-        'The `--target <stage>` flag instructs the builder to stop at and output the named stage.',
+        'Without --from=builder, COPY looks for /app/dist inside the host build context rather than inside the earlier builder stage.',
+    },
+    {
+      type: 'fill-command',
+      question: 'Complete the command to stop a multi-stage build at the intermediate builder stage so CI can run unit tests:',
+      template: 'docker build ____ builder -t acme/api:test-env .',
+      answer: '--target',
+      placeholder: 'flag',
+      hint: 'Specifies which named stage to stop at and export',
+      explanation:
+        'Passing --target <stage-name> tells BuildKit to build up to that named stage so CI can test inside it without maintaining a separate Dockerfile.',
+    },
+    {
+      type: 'order-steps',
+      question: 'Order the stages and steps of a clean TypeScript multi-stage Dockerfile from top to bottom:',
+      steps: [
+        'Copy only the compiled dist/ directory using COPY --from=builder',
+        'Start a fresh runtime stage (FROM node:22-alpine AS runtime) and install production-only dependencies',
+        'Start a builder stage (FROM node:22-alpine AS builder) and install devDependencies',
+        'Compile TypeScript source into dist/ inside the builder stage',
+      ],
+      correctOrder: [2, 3, 1, 0],
+      explanation:
+        'Compile inside the heavy builder stage first, then start a lean runtime stage with production dependencies and copy only compiled artifacts across.',
+    },
+    {
+      type: 'multi-select',
+      question: 'Which benefits come from using multi-stage builds in production pipelines?',
+      options: [
+        'Compilers, test runners, and raw source stay out of the final production image',
+        'Dropping unused OS tools like gcc and curl sharply reduces CVE vulnerability scan findings',
+        'COPY --from=<image> can pull pre-compiled binaries straight from any published registry image',
+        'Multi-stage builds automatically mount host volumes at runtime',
+      ],
+      correctIndices: [0, 1, 2],
+      explanation:
+        'Multi-stage builds slash image size and CVE surface by discarding build tools, and COPY --from also works with external published images.',
     },
   ]}
 />

@@ -34,3 +34,5 @@ Thumbs.db
 
 # Test & coverage outputs
 coverage/
+test-results/
+playwright-report/

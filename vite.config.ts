@@ -36,6 +36,11 @@ export default defineConfig({
               priority: 25,
             },
             {
+              name: 'shiki-vendor',
+              test: /node_modules[\\/]shiki/,
+              priority: 22,
+            },
+            {
               name: 'motion-vendor',
               test: /node_modules[\\/]framer-motion/,
               priority: 20,

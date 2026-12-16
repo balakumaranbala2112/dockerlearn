@@ -1,29 +1,20 @@
 export const sections = [
-  { id: 'learning-objectives', label: 'Learning Objectives' },
-  { id: 'mapping-problems-to-primitives', label: 'Problem-to-Primitive Map' },
-  { id: 'interactive-diagram', label: 'Interactive Problem-Solution Diagram' },
-  { id: 'summary-matrix', label: 'Chapter 01 Synthesis Matrix' },
-  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'overview', label: 'Putting Chapter 1 Together' },
+  { id: 'interactive-diagram', label: 'Problem-Solution Diagram' },
+  { id: 'summary-matrix', label: 'Every Problem -> Docker Fix' },
+  { id: 'recap', label: 'Ready for Chapter 2' },
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
-<LearningObjectives
-  objectives={[
-    'Connect every pre-Docker shipping bottleneck directly to the Docker primitive that resolves it.',
-    'Review the full end-to-end value proposition before diving into Docker Engine internals in Chapter 02.',
-  ]}
-/>
-
-<ConceptExplanation
-  id="mapping-problems-to-primitives"
-  title="Connecting Every Pain Point to Its Architectural Fix"
-  kind="mental-model"
->
+<ConceptExplanation id="overview" title="Putting Chapter 1 Together">
   <p>
-    Throughout Chapter 01, we traced why software teams struggled before containers: inconsistent
-    machines, shared-library dependency collisions, mutable server drift, and heavyweight VMs.
-    The diagram below summarizes how Docker’s building blocks lock together to solve all four
-    simultaneously.
+    Let’s zoom out and connect every dot from Chapter 1. We started with fragile shared servers,
+    &ldquo;works on my machine&rdquo; surprises, clashing libraries, and heavy Virtual Machines.
+  </p>
+  <p>
+    Docker didn’t solve just one of those problems—it solved all four together with one simple
+    packaging and isolation model. Click through the diagram below to see how each pain point maps
+    to its Docker solution.
   </p>
 </ConceptExplanation>
 
@@ -33,60 +24,92 @@ export const sections = [
 
 <div id="summary-matrix" className="scroll-mt-20">
   <ComparisonTable
-    caption="Chapter 01 Synthesis: Problem → Docker Solution → Mechanism"
-    headers={['Legacy Problem', 'Docker Solution', 'Underlying Mechanism']}
+    caption="Chapter 01 Cheat Sheet: Problem -> Docker Fix"
+    headers={['Old Problem', 'Docker Fix', 'Plain-English Reason It Works']}
     highlightColumn={1}
     rows={[
       [
         'Works on My Machine',
-        'Immutable OCI Image',
-        'Bundles app + runtime + system libraries into one SHA-256 artifact',
+        'Immutable Docker Image',
+        'App code + runtime + OS libraries ship together in one locked box',
       ],
       [
         'Dependency Hell',
-        'Private Container Rootfs',
-        'Linux Mount Namespace + OverlayFS isolated directory tree',
+        'Private Container Filesystem',
+        'Each app sees only its own folders and library versions',
       ],
       [
-        'Mutable Server Drift',
-        'Declarative Dockerfile & Ephemeral Containers',
-        'Rebuildable layers replaced atomically instead of patched via SSH',
+        'Fragile Manual Deploys',
+        'Dockerfile + Atomic Swap',
+        'Rebuild clean images instead of editing live servers over SSH',
       ],
       [
-        'Heavy VM Footprint',
-        'Shared Host Linux Kernel',
-        'PID, NET, IPC, UTS namespaces + cgroups resource caps',
+        'Heavy, Slow VMs',
+        'Shared Host Kernel',
+        'No Guest OS boot needed—containers start in milliseconds',
       ],
     ]}
   />
 </div>
 
-<InfoCallout title="Ready for Chapter 02: Docker Fundamentals">
-  Now that you understand <em>why</em> Docker exists, Chapter 02 opens the hood on{' '}
-  <strong>how Docker actually executes</strong>—tracing the Docker CLI, <code>dockerd</code>,{' '}
-  <code>containerd</code>, and <code>runc</code> step by step.
-</InfoCallout>
-
-<KeyTakeaways
+<RecapCard
+  title="Ready for Chapter 02: Docker Fundamentals"
   items={[
-    'Immutable OCI images solve environment parity ("works on my machine").',
-    'Isolated mount namespaces and layered root filesystems eliminate dependency hell.',
-    'Sharing the host Linux kernel via namespaces and cgroups delivers near-native performance without guest OS bloat.',
+    'You now know WHY Docker exists and what makes containers lighter and more consistent than manual installs or VMs alone.',
+    'In Chapter 02, you will open the box and see HOW Docker actually runs a container when you type `docker run`.',
   ]}
 />
 
 <KnowledgeCheck
   questions={[
     {
-      question: 'Which Docker mechanism directly eliminates "Works on My Machine" environment drift between CI and production?',
+      question: 'Which Docker concept directly eliminates "Works on My Machine" surprises between laptops and servers?',
       options: [
-        'Packaging the application, runtime, and OS user-space libraries into one immutable, content-addressable OCI image.',
-        'Running `npm install` directly on production servers over SSH.',
-        'Sharing `/usr/lib` across all hosts via network drive.',
+        'Packaging code, runtime, and system libraries together into one immutable Docker image.',
+        'Asking every developer and server admin to buy the exact same laptop model.',
+        'Running npm install manually over SSH on production servers.',
+        'Disabling file-casing checks on Linux ext4 servers.',
       ],
       correctIndex: 0,
       explanation:
-        'An OCI image locks the entire user-space stack into an immutable artifact verified by SHA-256 digest.',
+        'Shipping a complete, read-only Docker image guarantees the app runs inside the exact same environment everywhere.',
+    },
+    {
+      type: 'multi-select',
+      question: 'Which Chapter 01 problem-to-Docker-fix pairings are accurate? (Select all that apply)',
+      options: [
+        'Dependency Hell -> Private container filesystem isolating each app’s libraries.',
+        'Fragile Manual Deploys -> Dockerfile recipes and atomic image swaps.',
+        'Heavy, Slow VMs -> Booting a separate Guest OS kernel inside every container.',
+        'Works on My Machine -> Immutable Docker image shipping app code and environment together.',
+      ],
+      correctIndices: [0, 1, 3],
+      explanation:
+        'Containers avoid slow VM boots by sharing the host kernel rather than booting a separate Guest OS inside each container.',
+    },
+    {
+      question: 'How does Docker avoid the slow boot time and heavy RAM cost of Virtual Machines?',
+      options: [
+        'Containers turn off networking and disk storage completely.',
+        'Containers only execute plain text files without processes.',
+        'Containers share the already-running host Linux kernel instead of booting a full Guest OS per app.',
+        'Containers stream every binary instruction live from Docker Hub.',
+      ],
+      correctIndex: 2,
+      explanation:
+        'Sharing one running kernel lets containers start as isolated processes in milliseconds.',
+    },
+    {
+      question: 'Why is an image-based atomic swap safer than a traditional in-place SSH deployment?',
+      options: [
+        'It edits production config files faster line-by-line over SSH.',
+        'You build and test the complete artifact ahead of time, then swap containers cleanly with instant rollback to the previous image.',
+        'It skips running dependency installers altogether.',
+        'It prevents servers from ever rebooting.',
+      ],
+      correctIndex: 1,
+      explanation:
+        'Building an immutable image in advance eliminates half-updated live machines and makes rollbacks as simple as switching back to the prior image.',
     },
   ]}
 />

@@ -1,137 +1,135 @@
 export const sections = [
-  { id: 'learning-objectives', label: 'Learning Objectives' },
-  { id: 'before-docker-existed', label: 'Containers Before Docker' },
-  { id: 'evolution-diagram', label: 'Kernel Isolation Timeline' },
-  { id: 'linux-primitives', label: 'Namespaces, cgroups & UnionFS' },
-  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'the-surprise', label: 'Docker Did Not Invent Containers' },
+  { id: 'evolution-diagram', label: '30-Year Isolation Timeline' },
+  { id: 'two-ideas', label: 'Two Simple Ideas Behind Every Container' },
+  { id: 'under-the-hood', label: 'Under the Hood (Go Deeper)' },
+  { id: 'recap', label: 'Quick Recap' },
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
-<LearningObjectives
-  objectives={[
-    'Understand that Docker did not invent Linux containers—it unified decades of OS isolation primitives.',
-    'Trace the lineage from chroot (1979) through FreeBSD Jails, Solaris Zones, Linux namespaces, cgroups, and LXC.',
-    'Distinguish what Linux namespaces isolate versus what cgroups limit.',
-  ]}
-/>
-
-<ConceptExplanation
-  id="before-docker-existed"
-  title="Containers Existed Long Before Docker"
-  kind="mental-model"
->
+<ConceptExplanation id="the-surprise" title="Docker Did Not Invent Containers">
   <p>
-    A common misconception is that Docker invented containers from scratch in 2013. In truth,
-    operating system researchers and kernel engineers spent over <strong>three decades</strong>{' '}
-    building the isolation primitives that make containers possible.
+    Many people think containers appeared out of thin air in 2013 when Docker launched. In truth,
+    operating system engineers spent over <strong>30 years</strong> building the parts that make
+    containers work.
   </p>
   <p>
-    Docker’s breakthrough was taking low-level, hard-to-use Linux kernel mechanisms—specifically{' '}
-    <strong>namespaces</strong>, <strong>control groups (cgroups)</strong>, and{' '}
-    <strong>union filesystems</strong>—and wrapping them in a portable image format and developer
-    workflow.
+    Back in 1979, Unix introduced a simple trick to lock a program inside one folder. Over the
+    next three decades, engineers added walls around processes, networks, and CPU/RAM budgets—until
+    Docker finally wrapped all those hard-to-use features into one friendly tool.
   </p>
 </ConceptExplanation>
 
 <div id="evolution-diagram" className="scroll-mt-20">
-  <InteractiveDiagram
-    title="Evolution of OS-Level Isolation Primitives"
-    filename="container-history.diagram"
-    nodes={[
-      {
-        id: 'chroot',
-        label: '1979 · Unix chroot()',
-        sublabel: 'Version 7 Unix / BSD',
-        role: 'Changed the apparent root directory (/) for a process and its children—the earliest filesystem jail.',
-        details: 'Isolated directory visibility only; did not isolate PIDs, networking, or CPU/RAM.',
-      },
-      {
-        id: 'jails',
-        label: '2000 · FreeBSD Jails',
-        sublabel: 'First Practical Multi-Tenant OS Jails',
-        role: 'Extended chroot with process, user, and IP-address isolation so hosting providers could partition FreeBSD hosts.',
-      },
-      {
-        id: 'zones-vserver',
-        label: '2001–2005 · Linux-VServer, OpenVZ & Solaris Zones',
-        sublabel: 'Early OS Virtualization',
-        role: 'Demonstrated near-zero-overhead multi-tenant OS environments, though Linux implementations required out-of-tree kernel patches.',
-      },
-      {
-        id: 'cgroups-ns',
-        label: '2006–2008 · Linux cgroups & Namespaces',
-        sublabel: 'Merged Into Upstream Linux Kernel',
-        role: 'Google engineers contributed Process Containers (renamed cgroups) while Linux added mount, PID, network, IPC, and UTS namespaces.',
-        details: 'This upstream kernel foundation eliminated custom kernel patches.',
-      },
-      {
-        id: 'lxc',
-        label: '2008 · LXC (Linux Containers)',
-        sublabel: 'User-Space Tooling Over Kernel Primitives',
-        role: 'Combined cgroups and namespaces into a single Linux container runtime—powerful for sysadmins, but lacking portable layered images.',
-      },
-    ]}
-  />
+  <InteractiveDiagram diagramId="history-of-containers" />
 </div>
 
-<ConceptExplanation
-  id="linux-primitives"
-  title="The Two Pillars Inside the Linux Kernel"
-  kind="implementation"
->
+<ConceptExplanation id="two-ideas" title="Two Simple Ideas Behind Every Container">
   <p>
-    Modern Linux containers—whether launched by Docker, Podman, or Kubernetes—rely on two distinct
-    kernel subsystems working together:
+    No matter which container tool you use—Docker, Podman, or Kubernetes—every Linux container
+    rests on just two straightforward questions:
   </p>
+  <ul>
+    <li>
+      <strong>1. What can this app see?</strong> Hide other apps, other folders, and other network
+      traffic so the app feels like it owns the whole machine.
+    </li>
+    <li>
+      <strong>2. How much can this app spend?</strong> Put a ceiling on CPU and memory so one
+      buggy app cannot freeze the entire server.
+    </li>
+  </ul>
 </ConceptExplanation>
 
-<ComponentDetails
-  title="Core Kernel Building Blocks"
-  items={[
-    {
-      name: 'Linux Namespaces (Visibility Isolation)',
-      mechanism: 'clone() · unshare() · setns()',
-      role: 'Control what a process can SEE: PID (private process tree), NET (private interfaces & routing), MNT (private filesystem mounts), UTS (hostname), IPC, and USER (UID mapping).',
-    },
-    {
-      name: 'Control Groups — cgroups (Resource Metering)',
-      mechanism: '/sys/fs/cgroup (cgroups v1 / v2)',
-      role: 'Control how much a process can USE: hard memory limits, CPU quotas, block I/O weights, and PID count caps to stop noisy-neighbor exhaustion.',
-    },
-    {
-      name: 'Union Filesystems (Copy-on-Write)',
-      mechanism: 'OverlayFS (lowerdir + upperdir)',
-      role: 'Stack immutable read-only image layers beneath a thin writable layer so containers launch instantly without copying gigabytes of files.',
-    },
-  ]}
-/>
+<GoDeeper
+  id="under-the-hood"
+  title="Under the Hood: chroot, Jails, cgroups, and Namespaces"
+  summary="The real Linux & BSD features built from 1979 to 2008"
+>
+  <p>
+    Here is how those two questions map to real operating system features:
+  </p>
+  <ul>
+    <li>
+      <strong>1979 — <code>chroot()</code>:</strong> Changed the apparent root folder (<code>/</code>)
+      for a process, keeping it inside one directory tree.
+    </li>
+    <li>
+      <strong>2000 — FreeBSD Jails &amp; 2005 Solaris Zones:</strong> Added process and IP address
+      walls so hosting companies could safely isolate customers on one machine.
+    </li>
+    <li>
+      <strong>2006–2008 — Linux <GlossaryTerm term="cgroup">cgroups</GlossaryTerm> &amp;{' '}
+      <GlossaryTerm term="namespace">Namespaces</GlossaryTerm>:</strong> Merged straight into the
+      official Linux kernel. Namespaces control visibility (PID, NET, MNT, UTS, IPC, USER), while
+      cgroups cap CPU, RAM, and disk bandwidth.
+    </li>
+    <li>
+      <strong>2008 — LXC (Linux Containers):</strong> Combined namespaces and cgroups into usable
+      command-line tools for Linux sysadmins—though it still lacked portable images.
+    </li>
+  </ul>
+</GoDeeper>
 
-<InfoCallout title="Why LXC Alone Didn't Trigger the Container Revolution">
-  LXC created isolated Linux environments effectively, but it behaved much like lightweight VMs:
-  there was no standardized, layered image format, no Dockerfile build pipeline, and no universal
-  registry distribution workflow.
-</InfoCallout>
-
-<KeyTakeaways
+<RecapCard
   items={[
-    'Container isolation evolved from 1979 Unix chroot through FreeBSD Jails, Solaris Zones, Linux namespaces, cgroups, and LXC.',
-    'Namespaces control what a process can see (PIDs, network, mounts); cgroups control how much CPU, RAM, and I/O it can consume.',
-    'Once cgroups and namespaces landed in the mainline Linux kernel, the stage was set for a portable image and developer toolchain.',
+    'Container isolation evolved over 30+ years—from 1979 Unix chroot through FreeBSD Jails and Linux LXC.',
+    'Every container relies on two ideas: hiding other apps (visibility) and capping CPU/RAM (limits).',
+    'Once those building blocks lived in the official Linux kernel, the stage was set for Docker.',
   ]}
 />
 
 <KnowledgeCheck
   questions={[
     {
-      question: 'In the Linux kernel, what is the difference between namespaces and cgroups?',
+      question: 'Which two jobs do Linux container isolation features perform together?',
       options: [
-        'Namespaces isolate what resources a process can see; cgroups limit how much CPU, memory, and I/O a process can use.',
-        'Namespaces limit RAM while cgroups isolate hostnames.',
-        'Both are identical aliases for chroot.',
+        'One hides other apps and files from the container (visibility), and the other caps how much CPU/RAM it can spend (limits).',
+        'Both are used exclusively to format hard drives before Linux boots.',
+        'One compiles JavaScript files and the other renders web graphics.',
+        'One installs OS packages and the other pushes code to Git.',
       ],
       correctIndex: 0,
       explanation:
-        'Namespaces provide isolation of kernel views (PID, NET, MNT, UTS, IPC, USER), whereas cgroups enforce resource accounting and quotas.',
+        'Containers isolate what a process can see (namespaces) and restrict how much CPU, memory, and disk I/O it can consume (cgroups).',
+    },
+    {
+      type: 'order-steps',
+      question: 'Arrange these container history milestones in chronological order from earliest to latest.',
+      steps: [
+        'LXC (Linux Containers) combines namespaces and cgroups into sysadmin CLI tools (2008).',
+        'FreeBSD Jails adds process and IP address isolation walls (2000).',
+        'Unix introduces chroot() to lock a process inside one directory tree (1979).',
+        'Linux cgroups and namespaces merge into the official Linux kernel (2006–2008).',
+      ],
+      correctOrder: [2, 1, 3, 0],
+      explanation:
+        'Isolation evolved over 30+ years from 1979 Unix chroot(), to 2000 FreeBSD Jails, to 2006–2008 Linux cgroups/namespaces and LXC.',
+    },
+    {
+      question: 'Did Docker invent the underlying Linux kernel isolation technology in 2013?',
+      options: [
+        'Yes—Linux had no process or directory isolation before 2013.',
+        'Yes—Docker wrote a brand-new operating system kernel to replace Linux.',
+        'No—Linux already had cgroups, namespaces, and LXC; Docker made them portable and developer-friendly.',
+        'No—Docker copied VirtualBox’s Type-2 hypervisor directly.',
+      ],
+      correctIndex: 2,
+      explanation:
+        'Linux namespaces and cgroups were already in the kernel; Docker standardized portable layered images and the workflow around them.',
+    },
+    {
+      type: 'multi-select',
+      question: 'Which Linux kernel features mentioned in this lesson control container visibility and resource limits? (Select all that apply)',
+      options: [
+        'BIOS virtualization firmware flags only.',
+        'PID, NET, MNT, and USER namespaces (visibility).',
+        'Linux cgroups (capping CPU, RAM, and disk bandwidth).',
+        'HTML5 browser sandboxes.',
+      ],
+      correctIndices: [1, 2],
+      explanation:
+        'Namespaces (PID, NET, MNT, UTS, IPC, USER) control visibility, while cgroups enforce CPU, memory, and I/O limits.',
     },
   ]}
 />

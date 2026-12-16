@@ -1,150 +1,130 @@
 export const sections = [
-  { id: 'learning-objectives', label: 'Learning Objectives' },
-  { id: 'why-it-existed', label: 'Shared Servers & Fragile Runtimes' },
-  { id: 'traditional-host-diagram', label: 'Shared Host Architecture' },
-  { id: 'deployment-reality', label: 'Mental Model vs Reality' },
-  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'the-problem', label: 'Friday Afternoon Incident' },
+  { id: 'shared-server-problem', label: 'Why One Server Broke Two Apps' },
+  { id: 'shared-host-diagram', label: 'Shared Host Diagram' },
+  { id: 'under-the-hood', label: 'Under the Hood (Go Deeper)' },
+  { id: 'recap', label: 'Quick Recap' },
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
-<LearningObjectives
-  objectives={[
-    'Identify why deploying multiple applications onto a single shared OS created dependency and state collisions.',
-    'Trace the operational bottlenecks of manual server provisioning and configuration drift.',
-    'Distinguish between application code artifacts and implicit host environment assumptions.',
-  ]}
-/>
-
-<ConceptExplanation
-  id="why-it-existed"
-  title="Shared Servers & Fragile Runtimes"
-  kind="mental-model"
->
+<StoryHook id="the-problem" title="Story: The Friday Afternoon Upgrade">
   <p>
-    Before containers became standard, deploying a web service meant provisioning a long-lived
-    Linux or Windows server and installing everything globally on the host operating system:
-    runtime binaries (Node.js, Python, Java), system libraries (OpenSSL, glibc), web servers
-    (Apache or Nginx), and process supervisors.
+    Imagine your team runs two small web apps on the same Linux server: an old invoicing app and a
+    brand-new analytics dashboard. Both apps live on one machine to save money.
   </p>
   <p>
-    Because every application on that host read from the same <code>/usr/lib</code>,{' '}
-    <code>/etc</code>, and system package manager state, upgrading one dependency for App A could
-    silently break App B running on the exact same machine.
+    At 4:30 PM on Friday, you update Python on that server so the new dashboard can launch. Ten
+    minutes later, the invoicing app starts crashing for every customer—even though nobody touched
+    a single line of its code.
+  </p>
+</StoryHook>
+
+<ConceptExplanation
+  id="shared-server-problem"
+  title="Why One Shared Server Breaks Apps"
+>
+  <p>
+    Before <GlossaryTerm term="container">containers</GlossaryTerm> existed, teams installed apps
+    directly onto a shared server. Every app on that machine read from the exact same system
+    folders and shared the same background tools.
+  </p>
+  <p>
+    That created two painful traps. First, any <GlossaryTerm term="dependency" /> update for one
+    app could accidentally break another app. Second, small manual tweaks piled up over months—a
+    problem called <GlossaryTerm term="configuration-drift" />.
+  </p>
+  <p>
+    Soon, nobody dared rebuild the server from scratch because nobody remembered every manual fix
+    applied over the last two years.
   </p>
 </ConceptExplanation>
 
-<div id="traditional-host-diagram" className="scroll-mt-20">
-  <InteractiveDiagram
-    title="Traditional Shared-Host Deployment Stack"
-    filename="pre-docker-host.diagram"
-    nodes={[
-      {
-        id: 'apps',
-        label: 'App A (Python 2.7) + App B (Python 3.8)',
-        sublabel: 'Competing Runtime Requirements',
-        role: 'Multiple applications coexist on the same host filesystem and compete for global packages and ports.',
-        details: 'A single `apt upgrade` or pip install can break an unrelated service.',
-      },
-      {
-        id: 'libs',
-        label: 'Shared System Libraries (/usr/lib, /etc)',
-        sublabel: 'Global Mutable State',
-        role: 'System-wide OpenSSL, database drivers, and config files are shared across every process.',
-        details: 'Configuration drift accumulates over months of hotfixes and SSH sessions.',
-      },
-      {
-        id: 'os',
-        label: 'Single Host Operating System',
-        sublabel: 'Long-Lived Pet Server',
-        role: 'Manual runbooks and SSH scripts keep the host alive, making clean rebuilds risky.',
-      },
-    ]}
-  />
-  <DiagramLegend
-    items={[
-      { label: 'Shared State', colorClass: 'bg-brand-subtle', description: 'Global OS packages & paths' },
-      { label: 'Blast Radius', colorClass: 'bg-amber-500/30', description: 'Upgrades affect all co-located apps' },
-    ]}
-  />
+<div id="shared-host-diagram" className="scroll-mt-20">
+  <InteractiveDiagram diagramId="life-before-docker" />
 </div>
 
-<ConceptExplanation
-  id="deployment-reality"
-  title="What Actually Broke in Production"
-  kind="implementation"
+<GoDeeper
+  id="under-the-hood"
+  title="Under the Hood: Why Global System Folders Collide"
+  summary="Optional look at /usr/lib, /etc, and global package managers"
 >
   <p>
-    Teams tried to standardize setups with deployment checklists and configuration management
-    scripts. Even then, servers diverged over time because operators patched packages manually
-    during incidents—a failure mode known as <strong>configuration drift</strong>.
+    On a traditional Linux host, system package managers like <code>apt</code> or <code>yum</code>{' '}
+    install shared libraries (such as <code>libssl</code> or Python interpreters) into global
+    folders like <code>/usr/lib</code> and global settings into <code>/etc</code>.
   </p>
-</ConceptExplanation>
+  <p>
+    Because every running program resolves libraries from those same global paths by default, two
+    apps cannot easily rely on conflicting versions of the same OS package unless you manually
+    compile custom isolated directories.
+  </p>
+</GoDeeper>
 
-<ComparisonTable
-  caption="Pre-Container Deployment Pain Points"
-  headers={['Failure Mode', 'Root Cause', 'Operational Impact']}
-  rows={[
-    [
-      'Dependency Collisions',
-      'Single global filesystem for system libraries and language runtimes',
-      'Cannot cleanly run two apps needing incompatible OpenSSL or Node versions',
-    ],
-    [
-      'Configuration Drift',
-      'Imperative SSH edits and incremental package updates over months',
-      'Staging and production behave differently despite identical app code',
-    ],
-    [
-      'Slow Onboarding',
-      'Multi-page wiki docs to install databases, compilers, and native extensions locally',
-      'New engineers spend days debugging local setup instead of shipping code',
-    ],
-  ]}
-/>
-
-<TerminalBlock
-  title="Typical pre-container global runtime collision"
-  command="python --version && apt-cache policy libssl-dev"
-  output={`Python 2.7.18\nlibssl-dev:\n  Installed: 1.0.2g-1ubuntu4.20\n# Upgrading to OpenSSL 1.1+ for Service B breaks legacy Service A`}
-/>
-
-<WarningCallout title="Why 'Just Use a Wiki Runbook' Never Scaled">
-  Written runbooks rot as soon as someone applies a hotfix directly on a production server without
-  updating documentation. Without an immutable artifact bundling the runtime and libraries together,
-  deployments remain coupled to server history.
+<WarningCallout title="Why a Setup Wiki Never Saves You">
+  Teams often wrote step-by-step setup guides to keep servers consistent. In real life, during an
+  outage, an engineer logs in, runs one quick fix, and forgets to update the wiki. Within months,
+  staging and production no longer match.
 </WarningCallout>
 
-<KeyTakeaways
+<RecapCard
   items={[
-    'Shared-host deployments coupled application code directly to global OS libraries and mutable host state.',
-    'Configuration drift meant two servers provisioned from the same runbook months apart were rarely identical.',
-    'This operational fragility motivated immutable, isolated runtime packaging—setting the stage for containers.',
+    'Before Docker, apps shared one host operating system and one set of global folders.',
+    'Updating a shared library or runtime for one app could silently break its neighbor.',
+    'Manual hotfixes created configuration drift, making servers fragile and scary to rebuild.',
   ]}
 />
 
 <KnowledgeCheck
   questions={[
     {
-      question: 'Why could upgrading a single shared library on a traditional server break unrelated applications?',
+      question: 'Why could updating a single tool on a traditional server break a completely different app?',
       options: [
-        'Because all applications on the host resolved dependencies from the same global OS filesystem paths.',
-        'Because Linux servers only allow one process to run at a time.',
-        'Because HTTP ports cannot be bound by more than one user.',
+        'Linux automatically deletes older apps whenever a new package is installed.',
+        'Web browsers refuse to connect to servers running more than one app.',
+        'All apps on the server shared the same global system folders like /usr/lib and /etc.',
+        'Package managers like apt disable networking during upgrades.',
       ],
-      correctIndex: 0,
+      correctIndex: 2,
       explanation:
-        'Without filesystem and runtime isolation, all services on a traditional host read from shared paths such as /usr/lib and /etc.',
+        'Without isolation, every app on a traditional server resolves shared libraries and settings from the same global system folders.',
     },
     {
-      question: 'What is "configuration drift"?',
+      type: 'multi-select',
+      question: 'Which actions contribute to configuration drift on a long-lived shared server? (Select all that apply)',
       options: [
-        'A network routing loop between two servers.',
-        'Gradual divergence between servers caused by manual patches, hotfixes, and unrecorded OS updates over time.',
-        'Automatic scaling of container replicas under load.',
+        'Applying quick manual fixes over SSH during an outage without updating setup docs.',
+        'Rebuilding every server from the exact same read-only image on each deploy.',
+        'Installing extra tools and tweaks directly onto the host over months or years.',
+        'Letting staging and production diverge through slightly different manual patches.',
+      ],
+      correctIndices: [0, 2, 3],
+      explanation:
+        'Configuration drift happens when ad-hoc SSH edits and unrecorded manual installs accumulate on live servers over time.',
+    },
+    {
+      question: 'What does "configuration drift" mean in plain English?',
+      options: [
+        'Network cables slowly losing throughput over time.',
+        'Servers gradually becoming different from each other because of manual edits and hotfixes.',
+        'Containers restarting automatically after a crash.',
+        'A database migrating its tables automatically after a reboot.',
       ],
       correctIndex: 1,
       explanation:
-        'Imperative, mutable servers accumulate ad-hoc changes over time, causing staging and production environments to drift apart.',
+        'Manual patches applied over months cause staging and production machines to drift apart until nobody dares rebuild them.',
+    },
+    {
+      type: 'order-steps',
+      question: 'Order the events in the Friday afternoon shared-server incident from first to last.',
+      steps: [
+        'The untouched invoicing app starts crashing for customers because its expected runtime files changed.',
+        'Two apps are installed directly onto one shared Linux server using global system folders.',
+        'An engineer upgrades Python globally on the host for the new analytics dashboard.',
+        'Over months, undocumented manual hotfixes accumulate on that same machine.',
+      ],
+      correctOrder: [1, 3, 2, 0],
+      explanation:
+        'Apps installed directly on a shared host accumulate drift over time, so upgrading a global runtime for one app breaks the other.',
     },
   ]}
 />

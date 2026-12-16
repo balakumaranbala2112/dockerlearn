@@ -59,16 +59,16 @@ export function MiniArchitecturePreview() {
   const selected = PIPELINE_NODES.find((n) => n.id === selectedId) ?? PIPELINE_NODES[0];
 
   return (
-    <div className="rounded-lg border border-border bg-card shadow-xs overflow-hidden">
+    <div className="rounded-xl border border-border bg-card shadow-sm overflow-hidden">
       <div className="flex items-center justify-between border-b border-border bg-surface px-4 py-2.5">
         <div className="flex items-center gap-2">
-          <span className="h-2 w-2 rounded-full bg-brand" />
+          <span className="h-2.5 w-2.5 rounded-full bg-brand" />
           <span className="font-mono text-xs font-medium text-foreground">
             docker-engine-flow.diagram
           </span>
         </div>
-        <span className="font-mono text-[11px] text-muted-foreground">
-          Click a layer to inspect
+        <span className="font-mono text-xs text-muted-foreground">
+          Click a layer
         </span>
       </div>
 
@@ -83,37 +83,37 @@ export function MiniArchitecturePreview() {
                   type="button"
                   onClick={() => setSelectedId(node.id)}
                   className={cn(
-                    'flex w-full items-center justify-between rounded-md border px-3.5 py-2.5 text-left transition-all cursor-pointer',
+                    'flex w-full items-center justify-between rounded-lg border px-3.5 py-2.5 text-left transition-all cursor-pointer',
                     isSelected
-                      ? 'border-brand bg-background shadow-xs ring-1 ring-brand/30'
-                      : 'border-border bg-background/90 hover:border-foreground/25'
+                      ? 'border-brand bg-background shadow-xs ring-2 ring-brand/20'
+                      : 'border-border bg-background/95 hover:border-foreground/25'
                   )}
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <div
                       className={cn(
-                        'flex h-7 w-7 shrink-0 items-center justify-center rounded border',
+                        'flex h-8 w-8 shrink-0 items-center justify-center rounded-md border',
                         isSelected
                           ? 'border-brand/30 bg-brand-subtle text-brand'
                           : 'border-border bg-surface text-muted-foreground'
                       )}
                     >
-                      <Icon className="h-3.5 w-3.5" />
+                      <Icon className="h-4 w-4" />
                     </div>
                     <div className="min-w-0">
-                      <div className="text-xs font-semibold text-foreground truncate">
+                      <div className="text-sm font-semibold text-foreground truncate">
                         {node.label}
                       </div>
-                      <div className="font-mono text-[11px] text-muted-foreground truncate">
+                      <div className="font-mono text-xs text-muted-foreground truncate">
                         {node.sublabel}
                       </div>
                     </div>
                   </div>
                   <span
                     className={cn(
-                      'ml-2 shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px]',
+                      'ml-2 shrink-0 rounded px-2 py-0.5 font-mono text-xs',
                       isSelected
-                        ? 'bg-brand-subtle text-brand font-medium'
+                        ? 'bg-brand-subtle text-brand font-semibold'
                         : 'bg-surface text-muted-foreground'
                     )}
                   >
@@ -121,8 +121,8 @@ export function MiniArchitecturePreview() {
                   </span>
                 </button>
                 {idx < PIPELINE_NODES.length - 1 && (
-                  <div className="flex items-center gap-1.5 py-0.5 text-[10px] font-mono text-muted-foreground">
-                    <ArrowDown className="h-3 w-3 text-brand/70" />
+                  <div className="flex items-center gap-1.5 py-1 text-xs font-mono text-muted-foreground">
+                    <ArrowDown className="h-3.5 w-3.5 text-brand/75" />
                     <span>{node.protocol}</span>
                   </div>
                 )}
@@ -132,16 +132,16 @@ export function MiniArchitecturePreview() {
         </div>
       </div>
 
-      <div className="border-t border-border bg-surface/80 px-4 py-3">
-        <div className="flex items-center justify-between gap-2">
-          <span className="font-mono text-[11px] font-semibold text-brand">
+      <div className="border-t border-border bg-surface/90 px-4 py-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="font-mono text-xs font-semibold text-brand">
             {selected.label}
           </span>
-          <span className="font-mono text-[10px] text-muted-foreground">
+          <span className="font-mono text-xs text-muted-foreground">
             {selected.protocol}
           </span>
         </div>
-        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{selected.role}</p>
+        <p className="mt-1.5 text-sm leading-relaxed text-prose">{selected.role}</p>
       </div>
     </div>
   );

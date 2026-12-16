@@ -1,36 +1,43 @@
 export const sections = [
-  { id: 'learning-objectives', label: 'Learning Objectives' },
-  { id: 'client-server-model', label: 'The Client-Server Split' },
+  { id: 'analogy', label: 'Analogy: TV & Remote Control' },
+  { id: 'client-server-model', label: 'How the CLI Talks to the Engine' },
   { id: 'client-server-diagram', label: 'Client-Server Diagram' },
-  { id: 'transport-mechanisms', label: 'Unix Sockets, SSH, and Remote TCP' },
-  { id: 'contexts-workflow', label: 'Switching Hosts with Docker Contexts' },
-  { id: 'security-warning', label: 'Socket & TCP Security Boundaries' },
-  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'transport-mechanisms', label: 'Local vs Remote Connections' },
+  { id: 'try-it', label: 'Talk to the Engine Directly' },
+  { id: 'contexts-workflow', label: 'Managing Remote Engines' },
+  { id: 'under-the-hood', label: 'Under the Hood (Go Deeper)' },
+  { id: 'recap', label: 'Quick Recap' },
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
-<LearningObjectives
-  objectives={[
-    'Explain how the Docker CLI communicates with `dockerd` over an HTTP REST API.',
-    'Compare local Unix domain sockets (`/var/run/docker.sock`), SSH contexts, and TLS-authenticated TCP endpoints.',
-    'Use `docker context` to target remote Docker Engines securely without modifying shell scripts.',
-  ]}
-/>
+<AnalogyCard
+  id="analogy"
+  title="A TV Remote Control and the Television"
+  metaphor="Client & Server"
+>
+  <p>
+    Your TV remote doesn’t display movies—it sends short signals across the room telling the
+    television what to play.
+  </p>
+  <p>
+    The <GlossaryTerm term="cli" /> works the exact same way. Typing <code>docker ps</code> sends a
+    tiny API request to the <GlossaryTerm term="daemon">dockerd daemon</GlossaryTerm>. The remote control can sit
+    on your desk while the television sits right beside it—or in a data center across the ocean.
+  </p>
+</AnalogyCard>
 
 <ConceptExplanation
   id="client-server-model"
-  title="Your `docker` Command Is Just an HTTP Client"
-  kind="mental-model"
+  title="Your docker Command Is an HTTP Client"
 >
   <p>
-    The <code>docker</code> binary installed on your laptop does not have to run on the same
-    machine as the <code>dockerd</code> daemon that executes containers. Every subcommand—whether{' '}
-    <code>docker ps</code>, <code>docker build</code>, or <code>docker logs</code>—serializes your
-    request into an HTTP call against the Docker Engine REST API.
+    Every command you type—<code>docker run</code>, <code>docker build</code>, or{' '}
+    <code>docker logs</code>—turns into a standard HTTP API call against the Docker Engine REST API.
   </p>
   <p>
-    Because the interface is pure HTTP, a single local CLI can seamlessly manage containers running
-    on your local Linux kernel, inside a Docker Desktop VM, or on a remote cloud server.
+    Because the client and server speak HTTP over a clean boundary, the exact same <code>docker</code>{' '}
+    command on your laptop can control containers running on your own Linux machine, inside a Docker
+    Desktop VM, or on a remote cloud server.
   </p>
 </ConceptExplanation>
 
@@ -40,40 +47,42 @@ export const sections = [
 
 <div id="transport-mechanisms" className="scroll-mt-20">
   <ComparisonTable
-    caption="Docker Client-Server Transport Options"
-    headers={['Transport', 'Endpoint Format', 'Authentication', 'Recommended Use']}
+    caption="How the CLI Connects to `dockerd`"
+    headers={['Connection Type', 'Address Format', 'How It Authenticates', 'When to Use It']}
     highlightColumn={1}
     rows={[
       [
         'Local Unix Socket',
         'unix:///var/run/docker.sock',
-        'Filesystem permissions (root / docker group)',
-        'Default local Linux & container-to-daemon tooling',
+        'Linux file permissions (`root` / `docker` group)',
+        'Default on local Linux machines; ultra-fast local pipe',
       ],
       [
-        'SSH Tunnel Context',
+        'SSH Context',
         'ssh://deploy@prod-01.example.com',
-        'OpenSSH keys & ssh-agent',
-        'Remote administration without opening TCP ports',
+        'Your existing SSH keys',
+        'Safest way to manage a remote Linux server without opening new ports',
       ],
       [
-        'TLS TCP Socket',
+        'Encrypted TCP (mTLS)',
         'tcp://10.0.1.25:2376',
-        'Mutual TLS (mTLS client + server certs)',
-        'Automated CI runners or legacy API integrations',
+        'Mutual TLS certificates',
+        'Automated CI tools that need direct network access',
       ],
       [
-        'Unencrypted TCP (Avoid)',
+        'Plain TCP (Avoid!)',
         'tcp://0.0.0.0:2375',
-        'None (unauthenticated)',
-        'Never expose publicly; immediate root takeover risk',
+        'None — completely open',
+        'Never expose this; anyone on the network gets root control',
       ],
     ]}
   />
 </div>
 
-<TerminalBlock
-  title="Querying the Docker REST API Directly with curl"
+<TryItBlock
+  id="try-it"
+  title="Send an HTTP Request Straight to the Docker Socket"
+  goal="Prove that Docker's local engine really is a REST web server listening on a Unix socket file."
   command="curl --unix-socket /var/run/docker.sock http://localhost/v1.45/info | jq '{ServerVersion, ContainersRunning, Driver}'"
   output={`{
   "ServerVersion": "27.3.1",
@@ -84,70 +93,125 @@ export const sections = [
 
 <div id="contexts-workflow" className="scroll-mt-20">
   <StepByStep
-    title="Managing Remote Engines with `docker context`"
+    title="Pointing Your Local CLI at a Remote Server with docker context"
     steps={[
       {
         title: '1. Create an SSH-Backed Context',
         description:
-          'Point a named context at a remote Linux host running Docker. Docker tunnels the Unix socket automatically over SSH.',
+          'Save a named connection pointing at a remote host. Docker tunnels every command securely inside SSH.',
         code: 'docker context create prod-eu --docker "host=ssh://deploy@198.51.100.14"',
       },
       {
-        title: '2. Switch or Run One-Off Commands',
+        title: '2. Target That Server Safely for One Command',
         description:
-          'Either switch your active default context or target it explicitly with `--context` so you never accidentally deploy to production.',
+          'Pass `--context prod-eu` for a single command so you never accidentally leave your terminal pointed at production.',
         code: 'docker --context prod-eu ps',
       },
       {
-        title: '3. Verify Active Endpoint',
+        title: '3. Check Where Commands Go Right Now',
         description:
-          'Inspect all configured contexts to confirm whether commands target `default` (local) or a remote host.',
+          'List all saved endpoints—an asterisk (`*`) marks the active target (`default` for local).',
         code: 'docker context ls',
       },
     ]}
   />
 </div>
 
-<div id="security-warning" className="scroll-mt-20">
-  <WarningCallout title="Access to `/var/run/docker.sock` Equals Root Access">
-    Anyone who can talk to the Docker socket can run{' '}
-    <code>docker run -v /:/host -it alpine chroot /host</code> and gain full root control over the
-    host OS. Never mount <code>/var/run/docker.sock</code> into untrusted containers, and never bind
-    port <code>2375</code> without mutual TLS.
-  </WarningCallout>
-</div>
+<GoDeeper
+  id="under-the-hood"
+  title="Under the Hood: Why `/var/run/docker.sock` Needs Careful Trust"
+  summary="How the local Unix socket works and why socket access equals host root"
+>
+  <p>
+    A <GlossaryTerm term="socket" /> looks like a file on disk, but reading and writing to it passes
+    memory buffers directly between two processes inside the OS kernel—skipping TCP headers, DNS,
+    and network cards completely.
+  </p>
+  <p>
+    Because <code>dockerd</code> typically runs with root privileges so it can configure networks and
+    mount filesystems, anyone who can send requests to <code>/var/run/docker.sock</code> can ask
+    Docker to mount the entire host drive (<code>-v /:/host</code>) into a container. Treat access
+    to the Docker socket—and membership in the Linux <code>docker</code> group—as equivalent to
+    full administrator access.
+  </p>
+</GoDeeper>
 
-<KeyTakeaways
+<WarningCallout title="Never Bind Port 2375 or Share the Socket With Untrusted Apps">
+  Binding <code>dockerd</code> to unauthenticated port <code>2375</code> or mounting{' '}
+  <code>/var/run/docker.sock</code> into untrusted web containers lets an attacker take complete
+  control of the host machine in seconds. Always use SSH contexts or mutual TLS for remote
+  connections.
+</WarningCallout>
+
+<RecapCard
   items={[
-    'Docker separates the `docker` CLI client from the `dockerd` server using a versioned HTTP REST API.',
-    'Locally, communication happens over `/var/run/docker.sock` (or a named pipe on Windows) with zero TCP network overhead.',
-    'Use `docker context` over `ssh://` (or mTLS on port 2376) for remote engines—never expose unencrypted port 2375.',
+    'Docker separates the `docker` CLI remote control from the `dockerd` server using an HTTP REST API.',
+    'Locally, commands travel through a fast Unix socket (`/var/run/docker.sock`) or Windows named pipe instead of TCP.',
+    'Use `docker context` over `ssh://` for remote servers, and guard socket access like root privileges.',
   ]}
 />
 
 <KnowledgeCheck
   questions={[
     {
-      question: 'Which transport lets you control a remote Docker daemon securely using your existing SSH keys without opening extra firewall ports?',
+      question: 'When you run docker ps on Linux, how does the CLI communicate with dockerd by default?',
       options: [
-        'A `docker context` configured with `ssh://user@host`.',
-        'Binding `dockerd` to `tcp://0.0.0.0:2375`.',
-        'Sharing `/var/run/docker.sock` over public HTTP.',
+        'Through the local Unix socket /var/run/docker.sock using HTTP requests.',
+        'By sending packets out to Docker Hub and back.',
+        'By connecting over unauthenticated TCP port 2375.',
+        'By opening a headless browser tab in the background.',
       ],
       correctIndex: 0,
       explanation:
-        'SSH contexts tunnel the Docker API over an authenticated SSH connection to the remote Unix socket.',
+        'By default on Linux, the docker CLI sends HTTP REST requests over unix:///var/run/docker.sock without touching external networks.',
     },
     {
-      question: 'Why is mounting `/var/run/docker.sock` into an untrusted container dangerous?',
+      question: 'What is the safest way for a developer to run docker ps against a remote cloud server from their laptop?',
       options: [
-        'A container with socket access can ask `dockerd` to launch a privileged container mounting the host root `/` filesystem.',
-        'It slows down container DNS resolution.',
-        'It automatically deletes all local images.',
+        'Expose dockerd on unauthenticated port 2375 in the server firewall.',
+        'Copy /var/run/docker.sock into a shared Git repository.',
+        'Disable Unix file permissions across the remote Linux host.',
+        'Use a docker context configured with ssh://user@server.',
       ],
-      correctIndex: 0,
+      correctIndex: 3,
       explanation:
-        'Docker daemon API access effectively grants host-level root privileges because `dockerd` runs as root and can bind-mount any host path.',
+        'SSH contexts tunnel the Docker HTTP API securely inside an authenticated SSH session without opening new daemon TCP ports.',
+    },
+    {
+      type: 'fill-command',
+      question: 'Complete the command to list all saved Docker endpoints and see which one is currently active (*).',
+      template: 'docker ____ ls',
+      answer: 'context',
+      acceptableAnswers: ['context'],
+      placeholder: 'subcommand',
+      hint: 'Command group used to manage local and remote daemon connections',
+      explanation:
+        'docker context ls displays saved endpoints such as default and ssh:// remote contexts, marking the active target with an asterisk.',
+    },
+    {
+      type: 'multi-select',
+      question: 'Which configurations give an untrusted user or container root-equivalent control over the host machine? (Select all that apply)',
+      options: [
+        'Running docker --context prod-eu ps using your personal SSH key.',
+        'Binding dockerd to plain unauthenticated tcp://0.0.0.0:2375.',
+        'Requiring mutual TLS (mTLS) certificates on tcp://10.0.1.25:2376.',
+        'Mounting /var/run/docker.sock inside an untrusted web container.',
+      ],
+      correctIndices: [1, 3],
+      explanation:
+        'Anyone who can talk to an unauthenticated TCP daemon or mounted docker.sock can ask dockerd to bind-mount /:/host and take over the host.',
+    },
+    {
+      type: 'order-steps',
+      question: 'Order how a one-off remote command executes cleanly using docker context.',
+      steps: [
+        'The remote dockerd executes the request and returns the container list over SSH.',
+        'You register a named remote endpoint with docker context create prod-eu pointing to ssh://deploy@...',
+        'You run docker --context prod-eu ps, tunneling an HTTP API call over SSH without switching your default context.',
+      ],
+      correctOrder: [1, 2, 0],
+      explanation:
+        'First register the SSH context, then pass --context for a single command so your local terminal stays pointed at default afterward.',
     },
   ]}
 />

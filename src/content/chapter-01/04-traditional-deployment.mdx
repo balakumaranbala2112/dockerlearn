@@ -1,120 +1,132 @@
 export const sections = [
-  { id: 'learning-objectives', label: 'Learning Objectives' },
-  { id: 'mutable-servers', label: 'Mutable vs Immutable Deployments' },
-  { id: 'deployment-comparison', label: 'Traditional Deployment Workflow' },
-  { id: 'config-management-limits', label: 'Why Scripts & Ansible Still Drift' },
-  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'the-problem', label: 'The 4-Page Deploy Checklist' },
+  { id: 'old-flow', label: 'How Traditional Deploys Worked' },
+  { id: 'visual-architecture', label: 'Mutable vs Immutable Diagram' },
+  { id: 'analogy', label: 'Analogy: Renovating While Driving' },
+  { id: 'under-the-hood', label: 'Under the Hood (Go Deeper)' },
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
-<LearningObjectives
-  objectives={[
-    'Trace the traditional deployment pipeline from bare-metal server setup to manual runbooks.',
-    'Understand the difference between mutable infrastructure ("pets") and immutable artifacts ("cattle").',
-    'Recognize why configuration management tools alone still leave runtime fragility.',
-  ]}
-/>
-
-<ConceptExplanation
-  id="mutable-servers"
-  title="Mutable Servers and Imperative Runbooks"
-  kind="mental-model"
->
+<StoryHook id="the-problem" title="Story: The 4-Page Deployment Checklist">
   <p>
-    In traditional deployment models, servers were treated as long-lived stateful hosts.
-    Operators provisioned a machine once, SSHed in, installed system packages, configured Apache or
-    Nginx, and repeatedly deployed new application code directly on top of the existing OS state.
+    Years ago, shipping a release meant following a long checklist: log into Server 1 via SSH,
+    stop the app, pull new code, run an install command, tweak a config file, and start the app
+    again.
   </p>
   <p>
-    Every deployment mutated the live machine. If a deployment failed halfway through—after
-    upgrading a library or modifying a config file—rolling back meant manually undoing partial
-    side effects on a running production host.
+    If step 3 failed halfway through, the server was left half-updated. You couldn’t just hit
+    &ldquo;undo&rdquo;—you had to fix the broken machine live while users waited.
   </p>
-</ConceptExplanation>
+</StoryHook>
 
-<div id="deployment-comparison" className="scroll-mt-20">
+<div id="old-flow" className="scroll-mt-20">
   <StepByStep
-    title="Traditional Deployment Pipeline (Before Containers)"
+    title="The Old Way of Shipping Code"
     steps={[
       {
-        title: '1. Provision Long-Lived Server',
-        description:
-          'Spin up a bare-metal host or cloud VM and manually configure SSH keys, firewall rules, and OS users.',
+        title: '1. Set Up a Long-Lived Server Once',
+        description: 'Engineers created one server and treated it like a permanent home for the app.',
       },
       {
-        title: '2. Install Global Runtimes & Services',
-        description:
-          'Run `apt-get install` or configuration scripts to install Node/Python, Nginx, and process managers (PM2, systemd).',
+        title: '2. Install Tools Directly on the Machine',
+        description: 'Someone installed Node or Python, Nginx, and background helpers straight onto the host OS.',
       },
       {
-        title: '3. Pull Source & Build on the Live Host',
-        description:
-          'SSH or rsync code onto the server, run `npm install` in place, and hope upstream registries haven’t shifted.',
+        title: '3. Update Files In Place',
+        description: 'Every new release changed files and packages right on top of the live machine.',
         code: 'ssh prod-01 "cd /var/www/app && git pull && npm install && pm2 restart all"',
-      },
-      {
-        title: '4. Debug In-Place Failures',
-        description:
-          'When a restart fails, engineers SSH in to patch files manually—creating permanent configuration drift.',
       },
     ]}
   />
 </div>
 
-<ConceptExplanation
-  id="config-management-limits"
-  title="Configuration Management vs Immutable Artifacts"
-  kind="implementation"
+<div id="visual-architecture" className="scroll-mt-20">
+  <LessonDiagram diagramId="traditional-deployment" />
+</div>
+
+<AnalogyCard
+  id="analogy"
+  title="Repairing a Car Engine While It’s Running vs Swapping Cars"
+  metaphor="Mutable vs Immutable"
 >
   <p>
-    Tools like Ansible, Chef, and Puppet improved repeatability by codifying server setup into
-    playbooks. However, they still execute <em>imperatively against a live mutable OS</em> at deploy
-    time:
+    Traditional deployments tried to swap parts on a running car. If a wrench slipped, the car
+    stalled on the highway.
   </p>
-  <ul>
-    <li>Upstream OS package mirrors can change between staging and production runs.</li>
-    <li>Partial playbook failures leave hosts in an inconsistent intermediate state.</li>
-    <li>Rollback requires writing reverse playbooks rather than simply booting the previous artifact.</li>
-  </ul>
-</ConceptExplanation>
+  <p>
+    Docker uses <strong>immutable builds</strong>: you build and test a brand-new sealed container
+    before traffic ever touches it. To roll back, you simply switch back to yesterday’s working{' '}
+    <GlossaryTerm term="image" />.
+  </p>
+</AnalogyCard>
 
-<ComparisonTable
-  caption="Traditional Mutable Deployment vs Immutable Container Deployment"
-  headers={['Dimension', 'Traditional Deployment', 'Immutable Container Deployment']}
-  highlightColumn={2}
-  rows={[
-    ['Build location', 'Often built in-place on target host', 'Built once in CI into an immutable image'],
-    ['Rollback mechanism', 'Manual undo or re-run older deploy script', 'Re-deploy previous image tag/digest'],
-    ['Runtime isolation', 'Shared host OS & process table', 'Isolated namespaces, cgroups, and rootfs'],
-    ['Scaling out', 'Provision + run full setup playbook', 'Pull pre-built image and start in seconds'],
-  ]}
-/>
-
-<InfoCallout title="The Shift to Immutable Infrastructure">
-  With containers, you never patch a running container in production. Instead, you build a new
-  image version, verify it in CI/staging, and replace the old container cleanly.
-</InfoCallout>
-
-<KeyTakeaways
-  items={[
-    'Traditional deployments mutated long-lived servers in place, making rollbacks risky and non-atomic.',
-    'Configuration management scripts reduce manual SSH toil, but still depend on live package mirrors and host history.',
-    'Containers enable immutable deployment: build the artifact once, test that exact artifact, and replace containers atomically.',
-  ]}
-/>
+<GoDeeper
+  id="under-the-hood"
+  title="Under the Hood: Why Ansible & Scripts Still Drift"
+  summary="Imperative configuration management vs pre-built artifacts"
+>
+  <p>
+    Automation tools like Ansible, Chef, and Puppet made server setup repeatable by turning SSH
+    steps into scripts. Even so, they still run <em>against a live mutable machine</em> at deploy
+    time—so upstream package mirror updates or partial failures can still leave hosts out of sync.
+  </p>
+  <p>
+    Packaging an immutable artifact ahead of time in CI guarantees the exact bytes tested in staging
+    are the exact bytes deployed to production.
+  </p>
+</GoDeeper>
 
 <KnowledgeCheck
   questions={[
     {
-      question: 'Why are rollbacks harder in traditional mutable server deployments?',
+      question: 'Why are rollbacks risky in traditional in-place server deployments?',
       options: [
-        'Because deploying modifies files, packages, and OS state in place, so partial changes cannot be swapped atomically.',
-        'Because SSH does not support running older commands.',
-        'Because Linux servers cannot reboot after a deployment.',
+        'SSH stops accepting connections after a single deployment command.',
+        'Linux servers refuse to execute older versions of source code.',
+        'Each deploy mutates files and packages directly on the live server, leaving partial side effects if a step fails.',
+        'Git deletes previous commits after pulling onto a production server.',
       ],
-      correctIndex: 0,
+      correctIndex: 2,
       explanation:
-        'Mutating a live host leaves side effects in package managers and config files; immutable images let you swap back to the previous artifact cleanly.',
+        'Mutating a live host makes undoing partial package or config changes slow and error-prone compared to swapping back to a previous image.',
+    },
+    {
+      type: 'order-steps',
+      question: 'Arrange the traditional in-place deployment steps in the order they occurred.',
+      steps: [
+        'Pull new code and update packages directly on top of the live machine.',
+        'Provision one long-lived server intended as a permanent home for the app.',
+        'Restart the app in place, leaving the server half-updated if any install step failed.',
+        'Install Node or Python, Nginx, and background helpers straight onto the host OS.',
+      ],
+      correctOrder: [1, 3, 0, 2],
+      explanation:
+        'Traditional deployments built a long-lived mutable host once and repeatedly mutated files and packages in place on every release.',
+    },
+    {
+      type: 'multi-select',
+      question: 'Why can imperative setup scripts (like Ansible or Puppet) still leave servers out of sync? (Select all that apply)',
+      options: [
+        'They run commands against a live mutable machine at deploy time instead of shipping a pre-built artifact.',
+        'They always package apps into immutable OCI images.',
+        'Upstream package mirror changes or mid-run failures can still leave hosts differing.',
+        'They cannot run over SSH on Linux servers.',
+      ],
+      correctIndices: [0, 2],
+      explanation:
+        'Even scripted server setup mutates live machines at deploy time, so upstream mirror changes or partial failures can still introduce drift.',
+    },
+    {
+      question: 'How do immutable Docker builds make deployments and rollbacks predictable?',
+      options: [
+        'They run npm install over SSH faster during production traffic.',
+        'You build and test a sealed image ahead of time, then swap containers cleanly or switch back to a previous working image.',
+        'They disable package managers so apps can never be updated.',
+        'They automatically rewrite broken configuration files in your Git repository.',
+      ],
+      correctIndex: 1,
+      explanation:
+        'Packaging an immutable artifact in CI guarantees the exact bytes tested in staging run in production—and rolling back simply restores yesterday’s image.',
     },
   ]}
 />

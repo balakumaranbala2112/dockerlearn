@@ -1,246 +1,239 @@
+export const meta = {
+  id: 'image-security-scanning',
+  title: 'Image Security Scanning',
+  chapter: 'Chapter 08 — Docker Security',
+  estimatedTime: '9 min read',
+  difficulty: 'Intermediate',
+  description:
+    'Inspect hidden OS and library vulnerabilities with SBOMs, Trivy, minimal Distroless bases, and immutable SHA-256 digests.',
+};
+
 export const sections = [
-  { id: 'learning-objectives', label: 'Learning Objectives' },
-  { id: 'supply-chain-risk', label: 'Why Container Images Carry Hidden CVEs' },
-  { id: 'scanning-pipeline-diagram', label: 'SBOM and Vulnerability Scanning Workflow' },
-  { id: 'sbom-and-cves', label: 'Generating SBOMs and Scanning with Trivy / Scout' },
-  { id: 'base-image-selection', label: 'Shrinking CVEs with Minimal Base Images' },
-  { id: 'key-takeaways', label: 'Key Takeaways' },
+  { id: 'the-problem', label: 'Hidden Vulnerabilities Inside Base Images' },
+  { id: 'analogy', label: 'Nutrition Labels and Expiration Dates' },
+  { id: 'visual-diagram', label: 'SBOM, Scanning, Signing, and Pinning' },
+  { id: 'try-it', label: 'Try It: Scan an Image With Trivy' },
+  { id: 'base-comparison', label: 'Comparing Base Image Attack Surfaces' },
+  { id: 'distroless-recipe', label: 'Pinning a Distroless Runtime Image' },
+  { id: 'ci-workflow', label: 'Automating Supply-Chain Checks in CI' },
+  { id: 'recap', label: 'Recap' },
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
-<LearningObjectives
-  objectives={[
-    'Understand how base OS packages and language dependencies introduce known CVEs into container images.',
-    'Explain what a Software Bill of Materials (SBOM) is and why scanners rely on it.',
-    'Run image vulnerability scans using Trivy and Docker Scout and filter actionable findings.',
-    'Dramatically reduce vulnerability counts and attack surface by choosing slim, Alpine, Distroless, or Scratch base images and pinning digests.',
-  ]}
-/>
-
-<ConceptExplanation
-  id="supply-chain-risk"
-  title="Why Container Images Carry Hidden CVEs"
-  kind="mental-model"
->
+<StoryHook id="the-problem" title="Your App Code Has Zero Bugs—Your Base Image Has 90 CVEs">
   <p>
-    When you write <code>FROM node:20</code>, your application code might only be 15 MB—but the
-    Debian base image brings along hundreds of OS packages: <code>openssl</code>,{' '}
-    <code>glibc</code>, <code>curl</code>, <code>git</code>, <code>python3</code>,{' '}
-    <code>perl</code>, and system libraries. Each of those packages carries its own stream of
-    Common Vulnerabilities and Exposures (CVEs).
+    Your team writes clean TypeScript, passes every unit test, and runs <code>npm audit</code>{' '}
+    before pushing. Yet your built image pulls in a full Debian distribution—complete with{' '}
+    <code>curl</code>, <code>bash</code>, compilers, and dozens of system libraries carrying known
+    security flaws (<GlossaryTerm term="cve">CVEs</GlossaryTerm>).
   </p>
   <p>
-    Image security scanning inspects both OS package databases (<code>/var/lib/dpkg</code>,{' '}
-    <code>/lib/apk/db</code>) and application dependency lockfiles (<code>package-lock.json</code>,{' '}
-    <code>go.sum</code>, <code>requirements.txt</code>) against live vulnerability feeds to surface
-    known exploits before an image reaches production.
+    Worse, an image that scanned clean on Monday can become vulnerable on Thursday when a new
+    flaw is published against one of its frozen packages.
+  </p>
+</StoryHook>
+
+<AnalogyCard
+  id="analogy"
+  title="An Ingredient Label Plus a Freshness Check"
+  metaphor="SBOM is the ingredient list; scanning checks every recall notice"
+>
+  <p>
+    An <GlossaryTerm term="sbom">SBOM</GlossaryTerm> works like the ingredient list printed on a
+    packaged meal—every OS library and app package inside the image is recorded clearly.
+  </p>
+  <p>
+    A scanner such as Trivy or Docker Scout checks that ingredient list against public recall
+    databases (CVEs), while cryptographic <GlossaryTerm term="digest">digests</GlossaryTerm> verify
+    nobody swapped the meal after it left your kitchen.
+  </p>
+</AnalogyCard>
+
+<div id="visual-diagram">
+  <InteractiveDiagram
+    diagramId="image-security-scanning"
+    title="From Build SBOM Generation to Runtime Digest Verification"
+  />
+</div>
+
+<TryItBlock
+  id="try-it"
+  title="Scan a Public Base Image for High and Critical CVEs"
+  goal="Run Aqua Security Trivy inside Docker to audit OS packages and lockfiles inside node:20."
+  command={`docker run --rm aquasec/trivy:latest image \\
+  --severity HIGH,CRITICAL \\
+  --ignore-unfixed \\
+  node:20`}
+  output={`node:20 (debian 12.6)
+Total: 14 (HIGH: 12, CRITICAL: 2)
++------------+----------------+----------+-------------------+
+|  LIBRARY   | VULNERABILITY  | SEVERITY |   FIXED VERSION   |
++------------+----------------+----------+-------------------+
+| openssl    | CVE-2024-XXXX  | HIGH     | 3.0.14-1~deb12u1  |`}
+/>
+
+<div id="base-comparison">
+  <ComparisonTable
+    caption="How Base Image Choices Shrink CVE Counts and Tooling"
+    headers={['Base Image', 'Approx. Size', 'Shell / Package Manager', 'Typical CVE Count', 'Best Fit']}
+    rows={[
+      ['debian:bookworm', '~120 MB', 'bash, apt, curl, compilers', 'Higher', 'Build stages only'],
+      ['node:20-slim', '~75 MB', 'Minimal sh + apt', 'Moderate', 'Runtime needing glibc compatibility'],
+      ['node:20-alpine', '~50 MB', 'ash + apk (musl libc)', 'Low', 'Lightweight general workloads'],
+      ['Distroless (nonroot)', '~20-50 MB', 'None (no shell, no apt/apk)', 'Minimal', 'Hardened production APIs'],
+      ['scratch', '0 MB', 'Empty filesystem', 'Zero OS CVEs', 'Static Go or Rust binaries'],
+    ]}
+  />
+</div>
+
+<ConceptExplanation id="distroless-recipe" title="Combine Multi-Stage Builds, Distroless, and Digest Pinning">
+  <p>
+    A mutable tag like <code>node:20</code> can change tomorrow. Pinning by immutable{' '}
+    <code>@sha256:...</code> digest freezes the exact binary bits you scanned, and using a{' '}
+    <GlossaryTerm term="distroless">Distroless</GlossaryTerm> final stage strips shells and
+    package managers so attackers cannot download extra tools even if they find an app flaw:
   </p>
 </ConceptExplanation>
 
-<div id="scanning-pipeline-diagram" className="scroll-mt-20">
-  <InteractiveDiagram
-    title="Container Image Supply-Chain Scanning Flow"
-    filename="image-scanning.flow"
-    nodes={[
+<CodeBlock
+  language="dockerfile"
+  filename="Dockerfile.distroless"
+  code={`FROM node:20-bookworm-slim@sha256:2f4c8f881e6b... AS build
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci --omit=dev
+COPY . .
+
+FROM gcr.io/distroless/nodejs20-debian12:nonroot@sha256:94b0a21c3d...
+WORKDIR /app
+COPY --from=build --chown=65532:65532 /app ./
+USER nonroot
+EXPOSE 3000
+CMD ["server.js"]`}
+/>
+
+<div id="ci-workflow">
+  <StepByStep
+    title="Four-Gate Supply-Chain Pipeline"
+    steps={[
       {
-        id: 'build-img',
-        label: '1. Built OCI Image',
-        sublabel: 'OS Layers + App Dependencies',
-        role: 'Multi-stage build produces a final image containing only runtime artifacts and minimal OS dependencies.',
-        details:
-          'Scanning the final runtime stage avoids false positives from compilers or build tools discarded in earlier stages.',
+        title: 'Generate an SBOM at build time',
+        description:
+          'Attach Software Bill of Materials attestations with BuildKit (--sbom=true) or Syft.',
+        code: 'docker buildx build --sbom=true --provenance=true -t myorg/api:1.4.2 .',
       },
       {
-        id: 'sbom',
-        label: '2. SBOM Extraction',
-        sublabel: 'SPDX / CycloneDX Inventory',
-        role: 'The scanner indexes every OS package, language library, and binary version into a structured Software Bill of Materials.',
-        details:
-          'Attaching an SBOM attestation to the image lets teams answer "Are we affected by Log4j or OpenSSL CVE-X?" without re-scanning blobs.',
+        title: 'Gate pushes on fixable HIGH/CRITICAL CVEs',
+        description:
+          'Fail the build only when patched upgrades exist (--ignore-unfixed --exit-code 1) so teams get actionable tickets.',
+        code: 'trivy image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 myorg/api:1.4.2',
       },
       {
-        id: 'cve-match',
-        label: '3. Advisory Database Matching',
-        sublabel: 'NVD · Debian/Alpine SecDB · GHSA',
-        role: 'Each SBOM component version is matched against OS vendor security trackers and language advisories.',
-        details:
-          'Vendor trackers (like Debian Security Tracker) accurately reflect backported security patches that generic NVD version checks sometimes miss.',
+        title: 'Sign the exact digest with Cosign or Notation',
+        description:
+          'Cryptographic signatures prove your CI pipeline—not an attacker—produced the pushed image.',
       },
       {
-        id: 'policy-gate',
-        label: '4. Policy Gate & Signing',
-        sublabel: 'Fail on Fixable CRITICAL/HIGH · Cosign',
-        role: 'CI fails builds with fixable critical CVEs, or signs passing image digests before pushing to production registries.',
-        details:
-          'Production nodes should pull by immutable @sha256 digest rather than mutable tags like :latest.',
+        title: 'Re-scan deployed digests nightly',
+        description:
+          'Run scheduled registry scans so newly discovered CVEs trigger automated base-image rebuilds.',
       },
     ]}
   />
 </div>
 
-<ConceptExplanation
-  id="sbom-and-cves"
-  title="Generating SBOMs and Scanning with Trivy / Scout"
-  kind="implementation"
->
+<WarningCallout title="Static Images Rot Over Time">
   <p>
-    Two widely used tools for Docker image scanning are <strong>Trivy</strong> (open-source CLI by
-    Aqua Security, ideal for CI pipelines) and <strong>Docker Scout</strong> (integrated directly
-    into Docker CLI and Docker Hub). Both distinguish between <em>unpatched/won’t-fix</em>{' '}
-    low-severity notices and <em>fixable HIGH/CRITICAL</em> vulnerabilities where an upstream patch
-    already exists.
+    An image marked clean on release day keeps aging forever. Without scheduled weekly rebuilds and
+    nightly registry scans, your live production fleet quietly accumulates newly disclosed CVEs.
   </p>
-</ConceptExplanation>
-
-<ComponentDetails
-  title="Supply-Chain Scanning & Attestation Tools"
-  items={[
-    {
-      name: 'Trivy',
-      mechanism: 'trivy image --ignore-unfixed',
-      role: 'Scans OCI images, tarballs, filesystems, and IaC configs (Dockerfiles/Compose) for CVEs, misconfigurations, and leaked secrets.',
-    },
-    {
-      name: 'Docker Scout',
-      mechanism: 'docker scout cves · docker scout recommendations',
-      role: 'Analyzes image layers, compares against alternative base image tags, and suggests exact base image upgrades that eliminate CVEs.',
-    },
-    {
-      name: 'SBOM (SPDX / CycloneDX)',
-      mechanism: 'docker buildx build --sbom=true',
-      role: 'BuildKit can generate and embed an in-toto SBOM attestation inside the pushed OCI image index so registries track exact package inventories.',
-    },
-    {
-      name: 'Image Digest Pinning & Signing',
-      mechanism: 'image@sha256:... · Cosign / Notation',
-      role: 'Cryptographically guarantees that the exact scanned image digest is what runs in production, defeating tag-mutation attacks.',
-    },
-  ]}
-/>
-
-<TerminalBlock
-  title="Scan an image for fixable High and Critical vulnerabilities with Trivy"
-  command={`trivy image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 ghcr.io/acme/api:1.4.2`}
-  output={`ghcr.io/acme/api:1.4.2 (alpine 3.20.3)
-========================================
-Total: 1 (HIGH: 1, CRITICAL: 0)
-
-┌──────────┬────────────────┬──────────┬───────────────────┬───────────────┬───────────────────────────────────┐
-│ Library  │ Vulnerability  │ Severity │ Installed Version │ Fixed Version │ Title                             │
-├──────────┼────────────────┼──────────┼───────────────────┼───────────────┼───────────────────────────────────┤
-│ express  │ CVE-2024-29041 │ HIGH     │ 4.18.2            │ 4.19.2        │ Open redirect via malformed URLs  │
-└──────────┴────────────────┴──────────┴───────────────────┴───────────────┴───────────────────────────────────┘`}
-/>
-
-<ConceptExplanation
-  id="base-image-selection"
-  title="Shrinking CVEs with Minimal Base Images"
-  kind="production"
->
-  <p>
-    The easiest CVE to patch is the package you never shipped. Switching from a full Debian/Ubuntu
-    base image to <code>-slim</code>, <code>-alpine</code>, Google <code>distroless</code>, or{' '}
-    <code>scratch</code> (for static Go/Rust binaries) routinely drops image size by 80–95% and
-    cuts CVE counts from dozens to near zero.
-  </p>
-</ConceptExplanation>
-
-<ComparisonTable
-  caption="Base Image Security & Size Trade-Offs"
-  headers={['Base Image Family', 'Typical Size', 'Shell / Pkg Mgr Included?', 'CVE Surface', 'Best Fit']}
-  highlightColumn={3}
-  rows={[
-    ['node:20 (Debian full)', '~1.1 GB', 'Yes (bash, apt, curl, gcc)', 'High (hundreds of OS packages)', 'Build stages only—avoid in production'],
-    ['node:20-slim', '~200 MB', 'Minimal (sh, apt, glibc)', 'Medium-Low', 'Apps needing glibc native addons'],
-    ['node:20-alpine', '~135 MB', 'Yes (ash, apk, musl libc)', 'Low', 'Small Node/Python/Go images (test musl compatibility)'],
-    ['gcr.io/distroless/nodejs20-debian12', '~120 MB', 'No shell, no pkg manager', 'Minimal', 'High-security production Node/Java/Python'],
-    ['scratch', '0 MB (+ binary)', 'Nothing at all', 'Zero OS CVEs', 'Static compiled Go or Rust binaries'],
-  ]}
-/>
-
-<CodeBlock
-  language="dockerfile"
-  filename="Dockerfile.distroless"
-  code={`# Pin base images by immutable digest for reproducible, tamper-proof builds
-FROM node:20-bookworm-slim@sha256:41f57e27d9b6f0f2f2b5a8e6f63c1a2e1a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d AS build
-WORKDIR /app
-COPY package*.json ./
-RUN npm ci --omit=dev
-COPY src ./src
-
-# Distroless runtime ships Node.js without bash, sh, apt, or curl
-FROM gcr.io/distroless/nodejs20-debian12:nonroot
-WORKDIR /app
-COPY --from=build /app /app
-CMD ["src/server.js"]`}
-/>
-
-<StepByStep
-  title="Operationalizing Image Scanning Without Alert Fatigue"
-  steps={[
-    {
-      title: 'Rebuild regularly on a schedule',
-      description:
-        'Even if your application code does not change, new OS patches arrive daily. Trigger a nightly CI rebuild so base image security updates are picked up automatically.',
-    },
-    {
-      title: 'Gate CI on fixable HIGH/CRITICAL CVEs first',
-      description:
-        'Blocking builds on every unpatched LOW CVE stalls engineering teams. Start with --ignore-unfixed --severity HIGH,CRITICAL and ratchet down as dependencies stay fresh.',
-    },
-    {
-      title: 'Use ephemeral debug containers instead of shipping curl/bash',
-      description:
-        'When running distroless images in production, troubleshoot networking with docker debug or an ephemeral sidecar rather than reinstalling debug tools in the production image.',
-    },
-  ]}
-/>
-
-<WarningCallout title="Static Images Still Rot Over Time">
-  An image that scanned with zero CVEs on Monday can have a critical CVE on Friday when a new
-  advisory is published. Always scan both in CI at build time and continuously inside your
-  container registry.
 </WarningCallout>
 
-<InfoCallout title="Watch Out for musl vs glibc Differences in Alpine">
-  Alpine Linux uses <code>musl libc</code> instead of <code>glibc</code>. While Go and most pure
-  JavaScript apps run cleanly on Alpine, Python data-science wheels or native C++ Node addons
-  often fail to compile or experience DNS edge cases—making <code>-slim</code> or{' '}
-  <code>distroless</code> a safer choice for those stacks.
-</InfoCallout>
+<GoDeeper title="Under the Hood: Alpine musl vs Debian glibc">
+  <p>
+    Alpine images swap standard GNU <code>glibc</code> for lightweight <code>musl</code>. While
+    compact and low in CVEs, precompiled C++ Node native modules or Python wheels built for{' '}
+    <code>glibc</code> can fail to compile or show subtle DNS/threading differences on Alpine. In
+    those cases, Debian Slim or Debian-based Distroless gives you a low-CVE image with full{' '}
+    <code>glibc</code> compatibility.
+  </p>
+</GoDeeper>
 
-<KeyTakeaways
+<RecapCard
   items={[
-    'Base OS packages often account for more CVEs than your application code; minimal images eliminate unnecessary packages.',
-    'SBOMs inventory every OS and language package in an image so scanners can track newly disclosed CVEs accurately.',
-    'Trivy and Docker Scout should gate CI builds on fixable HIGH/CRITICAL CVEs while scheduled nightly rebuilds pull fresh base patches.',
-    'Pin base images by @sha256 digest and prefer distroless or scratch images in security-sensitive production workloads.',
+    'Scanners like Trivy and Docker Scout audit OS databases and app lockfiles inside image layers for known CVEs.',
+    'Minimal Distroless and scratch runtime stages shrink both CVE volume and attacker shell tools.',
+    'Pin base images by @sha256 digest and sign release digests with Cosign so mutable tags cannot surprise builds.',
+    'Schedule nightly scans and periodic rebuilds because new CVEs appear against older frozen images.',
   ]}
 />
 
 <KnowledgeCheck
   questions={[
     {
-      question: 'Why does Google Distroless improve runtime security compared to node:20-alpine?',
+      question:
+        'Why can a Distroless production container thwart an attacker even after a code injection bug?',
       options: [
-        'Distroless runs on Windows containers automatically.',
-        'Distroless removes shells (sh/bash) and package managers (apk/apt), giving attackers no living-off-the-land tools post-exploit.',
-        'Distroless disables the Linux kernel entirely.',
+        'Distroless disables all incoming TCP traffic',
+        'There is no shell (sh/bash), curl, or package manager inside the container for post-exploit tools',
+        'Distroless runs every process inside a separate hardware VM',
+        'It automatically patches JavaScript source code at runtime',
       ],
       correctIndex: 1,
       explanation:
-        'Without a shell or package manager inside the container, remote code execution payloads cannot spawn /bin/sh or install tools.',
+        'Stripping shells and package utilities removes easy "living off the land" binaries attackers rely on after gaining execution.',
     },
     {
-      question: 'What is the main risk of pinning FROM node:20-alpine without an @sha256 digest?',
+      question:
+        'Why do CI pipelines frequently combine --ignore-unfixed with --exit-code 1 in Trivy?',
       options: [
-        'Tags are mutable and can change underneath you between builds or be tampered with in a registry compromise.',
-        'Docker refuses to push tagged images.',
-        'Digests disable BuildKit layer caching.',
+        'It hides CRITICAL bugs permanently from dashboards',
+        'It skips scanning Node.js package-lock.json files',
+        'It fails builds only when a vendor fix actually exists so developers can upgrade immediately instead of hitting unactionable alerts',
+        'It automatically deletes vulnerable images from Docker Hub',
+      ],
+      correctIndex: 2,
+      explanation:
+        'Actionable CI gates prevent alert fatigue while tracking zero-fix CVEs separately until upstream patches land.',
+    },
+    {
+      question:
+        'Why does pinning FROM node:20-slim@sha256:... improve supply-chain security over FROM node:20-slim?',
+      options: [
+        'Digest pinning selects the exact immutable manifest hash instead of a mutable tag that can be overwritten',
+        'Digests speed up Node.js startup by 50%',
+        'Mutable tags do not support multi-stage builds',
+        'SHA-256 digests encrypt all outbound HTTP traffic',
       ],
       correctIndex: 0,
       explanation:
-        'Tags like :20-alpine are mutable pointers; pinning @sha256 guarantees bit-for-bit identical base layers.',
+        'Tags are mutable pointers; cryptographic digests verify exact binary content across builds and hosts.',
+    },
+    {
+      type: 'order-steps',
+      question:
+        'Order the four stages of the supply-chain security pipeline from build time to post-release monitoring:',
+      steps: [
+        'Re-scan deployed digests nightly to catch newly disclosed CVEs',
+        'Gate pushes on fixable HIGH/CRITICAL CVEs using Trivy',
+        'Generate an SBOM attestation during `docker buildx build`',
+        'Sign the verified digest with Cosign or Notation',
+      ],
+      correctOrder: [2, 1, 3, 0],
+      explanation:
+        'First generate an SBOM during build, then gate pushes with Trivy, sign the verified digest, and finally run scheduled nightly scans against deployed images.',
+    },
+    {
+      type: 'fill-command',
+      question:
+        'Complete the Trivy CI command so it exits with status code 1 only when fixable HIGH or CRITICAL vulnerabilities are detected:',
+      template: 'trivy image --severity HIGH,CRITICAL --ignore-unfixed ____ 1 myorg/api:1.4.2',
+      answer: '--exit-code',
+      acceptableAnswers: ['--exit-code'],
+      placeholder: 'flag',
+      hint: 'Pass the Trivy flag that tells CI to fail with a non-zero status code.',
+      explanation:
+        'Setting `--exit-code 1` makes Trivy fail the CI step whenever matching fixable vulnerabilities remain in the image.',
     },
   ]}
 />
