@@ -1,12 +1,16 @@
 import type { PreferredStack } from '@/stores/useLearningStore';
 
+export type BuildStepKind = 'context' | 'base' | 'metadata' | 'copy' | 'run' | 'config';
+
 export interface BuildInstructionStep {
   id: string;
   lineNumber: number;
   instruction: string;
   stage: 'context' | 'parse' | 'base' | 'deps' | 'source' | 'export';
+  kind?: BuildStepKind;
   layerId: string;
   sizeLabel: string;
+  diffBadge?: string;
   freshStatus: 'CACHED' | 'RUN';
   rebuildAfterCodeEdit: 'HIT' | 'MISS';
   caption: string;
@@ -90,8 +94,10 @@ export const BUILD_PRESETS: Record<PreferredStack, BuildStackPreset> = {
         lineNumber: 4,
         instruction: 'RUN npm ci --omit=dev',
         stage: 'deps',
+        kind: 'run',
         layerId: 'sha256:4b1288d1',
         sizeLabel: '68.4 MB',
+        diffBadge: '+ node_modules, 68.4 MB',
         freshStatus: 'RUN',
         rebuildAfterCodeEdit: 'HIT',
         caption: 'Installs production packages cleanly. On source-only edits, BuildKit reuses this cached 68.4 MB layer!',
@@ -191,8 +197,10 @@ export const BUILD_PRESETS: Record<PreferredStack, BuildStackPreset> = {
         lineNumber: 4,
         instruction: 'RUN pip install --no-cache-dir -r requirements.txt',
         stage: 'deps',
+        kind: 'run',
         layerId: 'sha256:6b21cc44',
         sizeLabel: '29.8 MB',
+        diffBadge: '+ site-packages, 29.8 MB',
         freshStatus: 'RUN',
         rebuildAfterCodeEdit: 'HIT',
         caption: 'Installs FastAPI & Uvicorn without caching wheel zips. Hits cache cleanly on app/ edits!',
@@ -292,8 +300,10 @@ export const BUILD_PRESETS: Record<PreferredStack, BuildStackPreset> = {
         lineNumber: 4,
         instruction: 'RUN go mod download',
         stage: 'deps',
+        kind: 'run',
         layerId: 'sha256:c41289b3',
         sizeLabel: '18.2 MB',
+        diffBadge: '+ /go/pkg/mod, 18.2 MB',
         freshStatus: 'RUN',
         rebuildAfterCodeEdit: 'HIT',
         caption: 'Caches Go module zip downloads once until go.mod or go.sum changes.',

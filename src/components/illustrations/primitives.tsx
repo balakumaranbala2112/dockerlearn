@@ -1,5 +1,12 @@
 import * as React from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
+import {
+  buildArrowheadPath,
+  SketchBox,
+  SketchEllipse,
+  SketchLine,
+  SketchPath,
+} from './roughEngine';
 
 export type PrimitiveIconKind =
   | 'lock'
@@ -16,7 +23,9 @@ export type PrimitiveIconKind =
   | 'layers'
   | 'server'
   | 'clock'
-  | 'branch';
+  | 'branch'
+  | 'user'
+  | 'folder';
 
 export function Lock({
   x = 0,
@@ -31,9 +40,16 @@ export function Lock({
 }) {
   const scale = size / 16;
   return (
-    <g transform={`translate(${x}, ${y}) scale(${scale})`} stroke={color} strokeWidth="1.6" fill="none">
-      <rect x="3" y="7" width="10" height="7" rx="1.5" />
-      <path d="M5.5 7V4.5a2.5 2.5 0 0 1 5 0V7" strokeLinecap="round" />
+    <g
+      transform={`translate(${x}, ${y}) scale(${scale})`}
+      stroke={color}
+      strokeWidth="1.8"
+      fill="none"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <rect x="3" y="7" width="10" height="7" rx="1.8" />
+      <path d="M5.5 7V4.5a2.5 2.5 0 0 1 5 0V7" />
     </g>
   );
 }
@@ -54,7 +70,7 @@ export function Package({
     <g
       transform={`translate(${x}, ${y}) scale(${scale})`}
       stroke={color}
-      strokeWidth="1.6"
+      strokeWidth="1.8"
       fill="none"
       strokeLinecap="round"
       strokeLinejoin="round"
@@ -87,7 +103,7 @@ export function WhaleFreeIcon({
     <g
       transform={`translate(${x}, ${y}) scale(${scale})`}
       stroke={color}
-      strokeWidth="1.6"
+      strokeWidth="1.8"
       fill="none"
       strokeLinecap="round"
       strokeLinejoin="round"
@@ -95,7 +111,7 @@ export function WhaleFreeIcon({
       {kind === 'container' && (
         <>
           <rect x="2" y="4" width="14" height="10" rx="2" />
-          <path d="M6 4v10M12 4v10" strokeOpacity="0.6" />
+          <path d="M6 4v10M12 4v10" strokeOpacity="0.65" />
         </>
       )}
       {kind === 'host' && (
@@ -148,31 +164,117 @@ export function WhaleFreeIcon({
       {kind === 'layers' && (
         <>
           <path d="M9 2.5L15.5 6 9 9.5 2.5 6 9 2.5z" />
-          <path d="M2.5 9.5L9 13l6.5-3.5" />
-          <path d="M2.5 12.5L9 16l6.5-3.5" />
+          <path d="M2.5 9.2L9 12.7l6.5-3.5" />
+          <path d="M2.5 12.4L9 15.8l6.5-3.4" />
         </>
       )}
       {kind === 'server' && (
         <>
-          <rect x="3" y="2.5" width="12" height="13" rx="2" />
-          <path d="M6 6.5h6M6 10h6" />
-          <circle cx="9" cy="13" r="0.8" fill={color} />
+          <rect x="3" y="2.5" width="12" height="5.2" rx="1.2" />
+          <rect x="3" y="10" width="12" height="5.2" rx="1.2" />
+          <circle cx="5.8" cy="5.1" r="0.7" fill={color} />
+          <circle cx="5.8" cy="12.6" r="0.7" fill={color} />
         </>
       )}
       {kind === 'clock' && (
         <>
           <circle cx="9" cy="9" r="6.5" />
-          <path d="M9 5.5v3.8l2.5 1.5" />
+          <path d="M9 5.5V9l2.4 1.6" />
         </>
       )}
       {kind === 'branch' && (
         <>
-          <circle cx="5" cy="4.5" r="1.8" />
+          <circle cx="5.5" cy="4.5" r="1.8" />
+          <circle cx="5.5" cy="13.5" r="1.8" />
           <circle cx="13" cy="6.5" r="1.8" />
-          <circle cx="5" cy="13.5" r="1.8" />
-          <path d="M5 6.3v5.4M5 10c0-2 8-1 8-1.7" />
+          <path d="M5.5 6.3v5.4M5.5 9.5c3 0 7.5-0.2 7.5-1.2" />
         </>
       )}
+      {kind === 'user' && (
+        <>
+          <circle cx="9" cy="5.5" r="3" />
+          <path d="M3.2 15.5c.8-3 2.8-4.5 5.8-4.5s5 1.5 5.8 4.5" />
+        </>
+      )}
+      {kind === 'folder' && (
+        <path d="M2.5 5a1.5 1.5 0 0 1 1.5-1.5h3.2l1.6 1.8H14A1.5 1.5 0 0 1 15.5 6.8v6.7A1.5 1.5 0 0 1 14 15H4a1.5 1.5 0 0 1-1.5-1.5V5z" />
+      )}
+    </g>
+  );
+}
+
+/**
+ * Excalidraw-style dashed rounded region with handwritten corner title.
+ */
+export function GroupRegion({
+  x,
+  y,
+  width,
+  height,
+  title,
+  subtitle,
+  stroke = 'var(--muted-foreground)',
+  fill = 'none',
+  fillOpacity = 0.45,
+  titleColor = 'var(--foreground)',
+  dashed = true,
+  radius = 16,
+  children,
+}: {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  title?: string;
+  subtitle?: string;
+  stroke?: string;
+  fill?: string;
+  fillOpacity?: number;
+  titleColor?: string;
+  dashed?: boolean;
+  radius?: number;
+  children?: React.ReactNode;
+}) {
+  return (
+    <g>
+      <SketchBox
+        x={x}
+        y={y}
+        width={width}
+        height={height}
+        radius={radius}
+        fill={fill}
+        fillOpacity={fillOpacity}
+        stroke={stroke}
+        strokeWidth={2.2}
+        dashed={dashed}
+        dashArray="8 6"
+      />
+      {title && (
+        <text
+          x={x + 16}
+          y={y + 24}
+          fill={titleColor}
+          fontSize="16.5"
+          fontWeight="700"
+          fontFamily="var(--font-diagram)"
+        >
+          {title}
+        </text>
+      )}
+      {subtitle && (
+        <text
+          x={x + width - 16}
+          y={y + 23}
+          textAnchor="end"
+          fill="var(--muted-foreground)"
+          fontSize="14"
+          fontFamily="var(--font-mono)"
+        >
+          {subtitle}
+        </text>
+      )}
+      {children}
     </g>
   );
 }
@@ -201,12 +303,12 @@ export function Bracket({
   let anchor: 'start' | 'end' | 'middle' = 'middle';
 
   if (orientation === 'left') {
-    d = `M ${x + tab} ${y} C ${x} ${y}, ${x} ${y + 8}, ${x} ${y + 14} L ${x} ${y + length - 14} C ${x} ${y + length - 8}, ${x} ${y + length}, ${x + tab} ${y + length}`;
+    d = `M ${x + tab} ${y} L ${x} ${y} L ${x} ${y + length} L ${x + tab} ${y + length}`;
     labelX = x - 12;
     labelY = y + length / 2;
     anchor = 'end';
   } else if (orientation === 'right') {
-    d = `M ${x - tab} ${y} C ${x} ${y}, ${x} ${y + 8}, ${x} ${y + 14} L ${x} ${y + length - 14} C ${x} ${y + length - 8}, ${x} ${y + length}, ${x - tab} ${y + length}`;
+    d = `M ${x - tab} ${y} L ${x} ${y} L ${x} ${y + length} L ${x - tab} ${y + length}`;
     labelX = x + 14;
     labelY = y + length / 2;
     anchor = 'start';
@@ -218,22 +320,28 @@ export function Bracket({
   } else {
     d = `M ${x} ${y - tab} L ${x} ${y} L ${x + length} ${y} L ${x + length} ${y - tab}`;
     labelX = x + length / 2;
-    labelY = y + 22;
+    labelY = y + 24;
     anchor = 'middle';
   }
 
   return (
     <g>
-      <path d={d} fill="none" stroke={color} strokeWidth="1.4" strokeOpacity="0.65" strokeLinecap="round" />
+      <SketchPath
+        d={d}
+        stroke={color}
+        strokeWidth={1.6}
+        strokeOpacity={0.78}
+        disableMultiStroke
+      />
       {label && (
         <text
           x={labelX}
-          y={sublabel ? labelY - 6 : labelY + 4}
+          y={sublabel ? labelY - 4 : labelY + 5}
           textAnchor={anchor}
           fill="var(--foreground)"
-          fontSize="14.5"
-          fontWeight="600"
-          fontFamily="var(--font-sans)"
+          fontSize="16"
+          fontWeight="700"
+          fontFamily="var(--font-diagram)"
         >
           {label}
         </text>
@@ -241,11 +349,11 @@ export function Bracket({
       {sublabel && (
         <text
           x={labelX}
-          y={labelY + 14}
+          y={labelY + 15}
           textAnchor={anchor}
           fill="var(--muted-foreground)"
-          fontSize="14"
-          fontFamily="var(--font-sans)"
+          fontSize="14.5"
+          fontFamily="var(--font-diagram)"
         >
           {sublabel}
         </text>
@@ -275,35 +383,32 @@ export function Label({
 }) {
   const anchor = align === 'right' ? 'end' : align === 'center' ? 'middle' : 'start';
   const isVertical = Math.abs(toX - fromX) < 6;
-  const textX = isVertical
-    ? toX
-    : align === 'right'
-    ? toX - 10
-    : toX + 10;
-  const titleY = isVertical ? toY + 18 : subtitle ? toY - 3 : toY + 5;
-  const subY = isVertical ? toY + 37 : toY + 16;
+  const textX = isVertical ? toX : align === 'right' ? toX - 10 : toX + 10;
+  const titleY = isVertical ? toY + 19 : subtitle ? toY - 2 : toY + 5;
+  const subY = isVertical ? toY + 38 : toY + 17;
 
   return (
     <g>
-      <line
+      <SketchLine
         x1={fromX}
         y1={fromY}
         x2={toX}
         y2={toY}
         stroke={color}
-        strokeWidth="1.25"
-        strokeOpacity="0.6"
-        strokeDasharray="3 3"
+        strokeWidth={1.5}
+        strokeOpacity={0.75}
+        dashed
+        dashArray="5 4"
       />
-      <circle cx={fromX} cy={fromY} r="3" fill={color} />
+      <SketchEllipse cx={fromX} cy={fromY} width={7} height={7} fill={color} stroke={color} strokeWidth={1.5} />
       <text
         x={textX}
         y={titleY}
         textAnchor={anchor}
         fill="var(--foreground)"
-        fontSize="14.5"
-        fontWeight="600"
-        fontFamily="var(--font-sans)"
+        fontSize="15.5"
+        fontWeight="700"
+        fontFamily="var(--font-diagram)"
       >
         {title}
       </text>
@@ -313,8 +418,8 @@ export function Label({
           y={subY}
           textAnchor={anchor}
           fill="var(--muted-foreground)"
-          fontSize="14"
-          fontFamily="var(--font-sans)"
+          fontSize="14.5"
+          fontFamily="var(--font-diagram)"
         >
           {subtitle}
         </text>
@@ -332,7 +437,7 @@ export function Layer({
   sublabel,
   sizeLabel,
   fill = 'var(--surface-elevated)',
-  stroke = 'var(--border)',
+  stroke = 'var(--foreground)',
   accent = 'var(--brand)',
   dashed = false,
   locked = false,
@@ -358,9 +463,12 @@ export function Layer({
   dimmed?: boolean;
   onClick?: () => void;
 }) {
-  const showStroke = dashed || active;
-  const textLeft = icon ? x + 56 : x + 18;
+  const textLeft = icon ? x + 52 : x + 16;
   const centerY = y + height / 2;
+  const activeStroke = active ? 'var(--brand)' : stroke === 'var(--border)' ? 'var(--foreground)' : stroke;
+  const isMonoSublabel = Boolean(
+    sublabel && (/^[/.$~:]|^(docker|RUN|COPY|FROM|CMD|ENTRYPOINT|ENV|WORKDIR|HTTP|PID)/.test(sublabel))
+  );
 
   return (
     <g
@@ -380,33 +488,30 @@ export function Layer({
       style={{ cursor: onClick ? 'pointer' : 'default', opacity: dimmed ? 0.42 : 1 }}
       className="transition-opacity focus:outline-none"
     >
-      <rect
+      <SketchBox
         x={x}
         y={y}
         width={width}
         height={height}
-        rx="14"
+        radius={14}
         fill={fill}
-        filter="url(#dl-soft-shadow)"
-        stroke={active ? 'var(--brand)' : showStroke ? stroke : 'none'}
-        strokeWidth={active ? 2 : dashed ? 1.6 : 0}
-        strokeDasharray={dashed ? '6 4' : undefined}
+        stroke={activeStroke}
+        strokeWidth={active ? 2.6 : 1.9}
+        dashed={dashed}
+        dashArray="7 5"
       />
 
       {icon && (
-        <>
-          <circle cx={x + 28} cy={centerY} r="16" fill="var(--background)" fillOpacity="0.72" />
-          <WhaleFreeIcon kind={icon} x={x + 19} y={centerY - 9} color={accent} size={18} />
-        </>
+        <WhaleFreeIcon kind={icon} x={x + 18} y={centerY - 9} color={accent} size={19} />
       )}
 
       <text
         x={textLeft}
-        y={sublabel ? centerY - 3 : centerY + 5}
+        y={sublabel ? centerY - 3 : centerY + 6}
         fill="var(--foreground)"
-        fontSize="14.5"
+        fontSize="16"
         fontWeight="700"
-        fontFamily="var(--font-sans)"
+        fontFamily="var(--font-diagram)"
       >
         {label}
       </text>
@@ -414,10 +519,10 @@ export function Layer({
       {sublabel && (
         <text
           x={textLeft}
-          y={centerY + 17}
+          y={centerY + 18}
           fill="var(--muted-foreground)"
-          fontSize="14"
-          fontFamily="var(--font-sans)"
+          fontSize={isMonoSublabel ? '13.5' : '14.5'}
+          fontFamily={isMonoSublabel ? 'var(--font-mono)' : 'var(--font-diagram)'}
         >
           {sublabel}
         </text>
@@ -425,7 +530,7 @@ export function Layer({
 
       {sizeLabel && (
         <text
-          x={x + width - (locked ? 40 : 16)}
+          x={x + width - (locked ? 38 : 16)}
           y={centerY + 5}
           textAnchor="end"
           fill={accent}
@@ -437,7 +542,7 @@ export function Layer({
         </text>
       )}
 
-      {locked && <Lock x={x + width - 30} y={centerY - 8} color={accent} size={16} />}
+      {locked && <Lock x={x + width - 29} y={centerY - 8} color={accent} size={16} />}
     </g>
   );
 }
@@ -468,9 +573,9 @@ export function Stack({
           x="0"
           y="-12"
           fill="var(--foreground)"
-          fontSize="15"
+          fontSize="17"
           fontWeight="700"
-          fontFamily="var(--font-display)"
+          fontFamily="var(--font-diagram)"
         >
           {title}
         </text>
@@ -526,38 +631,48 @@ export function Container({
       role={onClick ? 'button' : undefined}
       tabIndex={onClick ? 0 : undefined}
       onClick={onClick}
+      onKeyDown={
+        onClick
+          ? (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onClick();
+              }
+            }
+          : undefined
+      }
       style={{ cursor: onClick ? 'pointer' : 'default' }}
     >
-      {/* Main soft container body (no heavy rectangular stroke) */}
-      <rect
+      {/* Container shell (Excalidraw rough solid body) */}
+      <SketchBox
         x={x}
         y={y + 18}
         width={width}
         height={height - 18}
-        rx="14"
+        radius={14}
         fill="var(--surface-elevated)"
-        filter="url(#dl-soft-shadow)"
-        stroke={active ? 'var(--brand)' : 'none'}
-        strokeWidth={active ? 2 : 0}
+        stroke={active ? 'var(--brand)' : 'var(--foreground)'}
+        strokeWidth={active ? 2.6 : 2}
       />
-      {/* Thin dashed writable lid sitting above */}
-      <rect
+      {/* Thin dashed writable lid on top */}
+      <SketchBox
         x={x + 10}
         y={y}
         width={width - 20}
         height={24}
-        rx="8"
+        radius={8}
         fill="var(--brand-subtle)"
         stroke="var(--brand)"
-        strokeWidth="1.4"
-        strokeDasharray="4 3"
+        strokeWidth={1.8}
+        dashed
+        dashArray="6 4"
       />
       <text
         x={x + width / 2}
-        y={y + 17}
+        y={y + 16}
         textAnchor="middle"
         fill="var(--brand)"
-        fontSize="14"
+        fontSize="13.5"
         fontWeight="600"
         fontFamily="var(--font-mono)"
       >
@@ -565,23 +680,23 @@ export function Container({
       </text>
       <text
         x={x + width / 2}
-        y={y + 53}
+        y={y + 52}
         textAnchor="middle"
         fill="var(--foreground)"
-        fontSize="15"
+        fontSize="16.5"
         fontWeight="700"
-        fontFamily="var(--font-sans)"
+        fontFamily="var(--font-diagram)"
       >
         {title}
       </text>
       {subtitle && (
         <text
           x={x + width / 2}
-          y={y + 74}
+          y={y + 73}
           textAnchor="middle"
           fill="var(--muted-foreground)"
-          fontSize="14"
-          fontFamily="var(--font-sans)"
+          fontSize="14.5"
+          fontFamily="var(--font-diagram)"
         >
           {subtitle}
         </text>
@@ -608,33 +723,21 @@ export function Host({
   children?: React.ReactNode;
 }) {
   return (
-    <g>
-      <rect x={x} y={y} width={width} height={height} rx="20" fill="var(--surface)" />
-      <WhaleFreeIcon kind="host" x={x + 18} y={y + 15} color="var(--muted-foreground)" size={18} />
-      <text
-        x={x + 44}
-        y={y + 29}
-        fill="var(--foreground)"
-        fontSize="14.5"
-        fontWeight="700"
-        fontFamily="var(--font-display)"
-      >
-        {title}
-      </text>
-      {subtitle && (
-        <text
-          x={x + width - 18}
-          y={y + 29}
-          textAnchor="end"
-          fill="var(--muted-foreground)"
-          fontSize="14"
-          fontFamily="var(--font-mono)"
-        >
-          {subtitle}
-        </text>
-      )}
+    <GroupRegion
+      x={x}
+      y={y}
+      width={width}
+      height={height}
+      title={title}
+      subtitle={subtitle}
+      stroke="var(--muted-foreground)"
+      fill="var(--surface)"
+      fillOpacity={0.42}
+      dashed
+      radius={18}
+    >
       {children}
-    </g>
+    </GroupRegion>
   );
 }
 
@@ -653,41 +756,141 @@ export function Cloud({
   title: string;
   subtitle?: string;
 }) {
+  const cx = x + width / 2;
+  const cy = y + height / 2;
+  const cloudPath = [
+    `M ${x + width * 0.24} ${y + height * 0.78}`,
+    `C ${x + width * 0.04} ${y + height * 0.78}, ${x + width * 0.04} ${y + height * 0.4}, ${x + width * 0.24} ${y + height * 0.36}`,
+    `C ${x + width * 0.3} ${y + height * 0.1}, ${x + width * 0.65} ${y + height * 0.08}, ${x + width * 0.74} ${y + height * 0.32}`,
+    `C ${x + width * 0.95} ${y + height * 0.34}, ${x + width * 0.96} ${y + height * 0.78}, ${x + width * 0.76} ${y + height * 0.78}`,
+    'Z',
+  ].join(' ');
+
   return (
     <g>
-      <rect
-        x={x}
-        y={y}
-        width={width}
-        height={height}
-        rx="18"
+      <SketchPath
+        d={cloudPath}
         fill="var(--ch-09-subtle)"
         stroke="var(--ch-09)"
-        strokeWidth="1.35"
-        strokeDasharray="6 4"
+        strokeWidth={2}
       />
-      <WhaleFreeIcon kind="cloud" x={x + 16} y={y + 15} color="var(--ch-09)" size={18} />
       <text
-        x={x + 42}
-        y={y + 29}
+        x={cx}
+        y={subtitle ? cy - 2 : cy + 5}
+        textAnchor="middle"
         fill="var(--foreground)"
-        fontSize="14.5"
-        fontWeight="600"
-        fontFamily="var(--font-sans)"
+        fontSize="16"
+        fontWeight="700"
+        fontFamily="var(--font-diagram)"
       >
         {title}
       </text>
       {subtitle && (
         <text
-          x={x + 18}
-          y={y + 54}
+          x={cx}
+          y={cy + 18}
+          textAnchor="middle"
           fill="var(--muted-foreground)"
           fontSize="14"
-          fontFamily="var(--font-sans)"
+          fontFamily="var(--font-diagram)"
         >
           {subtitle}
         </text>
       )}
+    </g>
+  );
+}
+
+/**
+ * Excalidraw-style cylindrical drum for Registries, Databases, and Volumes.
+ */
+export function CylinderNode({
+  x,
+  y,
+  width = 190,
+  height = 70,
+  title,
+  subtitle,
+  fill = 'var(--ch-06-subtle)',
+  stroke = 'var(--ch-06)',
+  accent = 'var(--ch-06)',
+  locked = false,
+  active = false,
+  onClick,
+}: {
+  x: number;
+  y: number;
+  width?: number;
+  height?: number;
+  title: string;
+  subtitle?: string;
+  fill?: string;
+  stroke?: string;
+  accent?: string;
+  locked?: boolean;
+  active?: boolean;
+  onClick?: () => void;
+}) {
+  const capH = 16;
+  const cx = x + width / 2;
+  const bodyD = `M ${x} ${y + capH / 2} L ${x} ${y + height - capH / 2} Q ${cx} ${y + height + 6} ${x + width} ${y + height - capH / 2} L ${x + width} ${y + capH / 2}`;
+
+  return (
+    <g
+      role={onClick ? 'button' : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      onClick={onClick}
+      onKeyDown={
+        onClick
+          ? (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onClick();
+              }
+            }
+          : undefined
+      }
+      style={{ cursor: onClick ? 'pointer' : 'default' }}
+    >
+      <SketchPath
+        d={`${bodyD} Z`}
+        fill={fill}
+        stroke={active ? 'var(--brand)' : stroke}
+        strokeWidth={active ? 2.5 : 1.9}
+      />
+      <SketchEllipse
+        cx={cx}
+        cy={y + capH / 2 + 1}
+        width={width}
+        height={capH}
+        fill={fill}
+        stroke={active ? 'var(--brand)' : stroke}
+        strokeWidth={active ? 2.5 : 1.9}
+      />
+      <text
+        x={cx - (locked ? 8 : 0)}
+        y={y + height * 0.56}
+        textAnchor="middle"
+        fill="var(--foreground)"
+        fontSize="16"
+        fontWeight="700"
+        fontFamily="var(--font-diagram)"
+      >
+        {title}
+      </text>
+      {subtitle && (
+        <text
+          x={cx - (locked ? 8 : 0)}
+          y={y + height * 0.8}
+          textAnchor="middle"
+          fill="var(--muted-foreground)"
+          fontSize="13.5"
+          fontFamily="var(--font-mono)"
+        >
+          {subtitle}
+        </text>
+      )}
+      {locked && <Lock x={x + width - 26} y={y + height * 0.45} color={accent} size={15} />}
     </g>
   );
 }
@@ -712,17 +915,16 @@ export function Registry({
   onClick?: () => void;
 }) {
   return (
-    <Layer
+    <CylinderNode
       x={x}
       y={y}
       width={width}
       height={height}
-      label={title}
-      sublabel={subtitle}
+      title={title}
+      subtitle={subtitle}
       fill="var(--ch-03-subtle)"
       stroke="var(--ch-03)"
       accent="var(--ch-03)"
-      icon="registry"
       locked
       active={active}
       onClick={onClick}
@@ -747,25 +949,34 @@ export function Network({
 }) {
   return (
     <g>
-      <rect x={x} y={y} width={width} height={height} rx="999" fill="var(--ch-05-subtle)" />
-      <WhaleFreeIcon kind="network" x={x + 18} y={y + height / 2 - 9} color="var(--ch-05)" size={18} />
+      <SketchBox
+        x={x}
+        y={y}
+        width={width}
+        height={height}
+        radius={16}
+        fill="var(--ch-05-subtle)"
+        stroke="var(--ch-05)"
+        strokeWidth={2}
+      />
+      <WhaleFreeIcon kind="network" x={x + 16} y={y + height / 2 - 9} color="var(--ch-05)" size={18} />
       <text
-        x={x + 44}
+        x={x + 42}
         y={y + height / 2 + 5}
         fill="var(--foreground)"
-        fontSize="14.5"
-        fontWeight="600"
-        fontFamily="var(--font-sans)"
+        fontSize="16"
+        fontWeight="700"
+        fontFamily="var(--font-diagram)"
       >
         {label}
       </text>
       {subnet && (
         <text
-          x={x + width - 18}
+          x={x + width - 16}
           y={y + height / 2 + 5}
           textAnchor="end"
           fill="var(--ch-05)"
-          fontSize="14"
+          fontSize="13.5"
           fontFamily="var(--font-mono)"
         >
           {subnet}
@@ -779,7 +990,7 @@ export function Volume({
   x,
   y,
   width = 190,
-  height = 60,
+  height = 68,
   label,
   sublabel,
   active = false,
@@ -795,17 +1006,16 @@ export function Volume({
   onClick?: () => void;
 }) {
   return (
-    <Layer
+    <CylinderNode
       x={x}
       y={y}
       width={width}
       height={height}
-      label={label}
-      sublabel={sublabel}
+      title={label}
+      subtitle={sublabel}
       fill="var(--ch-06-subtle)"
       stroke="var(--ch-06)"
       accent="var(--ch-06)"
-      icon="volume"
       active={active}
       onClick={onClick}
     />
@@ -823,6 +1033,8 @@ export function Arrow({
   dashed = false,
   color = 'var(--brand)',
   animatePacket = false,
+  bidirectional = false,
+  curveOffset = 0,
 }: {
   d?: string;
   x1?: number;
@@ -834,31 +1046,86 @@ export function Arrow({
   dashed?: boolean;
   color?: string;
   animatePacket?: boolean;
+  bidirectional?: boolean;
+  curveOffset?: number;
 }) {
   const prefersReduced = useReducedMotion();
-  const pathD =
-    d ??
-    (x1 !== undefined && y1 !== undefined && x2 !== undefined && y2 !== undefined
-      ? `M ${x1} ${y1} L ${x2} ${y2}`
-      : '');
+  const hasEndpoints = x1 !== undefined && y1 !== undefined && x2 !== undefined && y2 !== undefined;
+  const mx = hasEndpoints ? (x1 + x2) / 2 : 0;
+  const my = hasEndpoints ? (y1 + y2) / 2 : 0;
 
-  const midX = x1 !== undefined && x2 !== undefined ? (x1 + x2) / 2 : 0;
-  const midY = y1 !== undefined && y2 !== undefined ? (y1 + y2) / 2 : 0;
-  const isVertical = x1 !== undefined && x2 !== undefined && Math.abs(x1 - x2) < 10;
+  let pathD = d ?? '';
+  let headFromX = x1 ?? 0;
+  let headFromY = y1 ?? 0;
+  const headToX = x2 ?? 0;
+  const headToY = y2 ?? 0;
+  let apexX = mx;
+  let apexY = my;
+
+  if (!d && hasEndpoints) {
+    if (curveOffset !== 0) {
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      const len = Math.hypot(dx, dy) || 1;
+      const nx = -dy / len;
+      const ny = dx / len;
+      const cx = mx + nx * curveOffset;
+      const cy = my + ny * curveOffset;
+      pathD = `M ${x1} ${y1} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${x2} ${y2}`;
+      headFromX = cx;
+      headFromY = cy;
+      apexX = 0.5 * mx + 0.5 * cx;
+      apexY = 0.5 * my + 0.5 * cy;
+    } else {
+      pathD = `M ${x1} ${y1} L ${x2} ${y2}`;
+    }
+  }
+
+  const endHeadPath = hasEndpoints
+    ? buildArrowheadPath(headFromX, headFromY, headToX, headToY, 10)
+    : '';
+  const startHeadPath =
+    bidirectional && hasEndpoints
+      ? buildArrowheadPath(headFromX, headFromY, x1!, y1!, 10)
+      : '';
+
+  const strokeColor = active ? color : 'var(--muted-foreground)';
+  const isVertical = hasEndpoints && Math.abs(x1 - x2) < 12;
 
   return (
-    <g style={{ opacity: active ? 1 : 0.3 }} className="transition-opacity">
-      <path
+    <g style={{ opacity: active ? 1 : 0.35 }} className="transition-opacity">
+      <SketchPath
         d={pathD}
-        fill="none"
-        stroke={active ? color : 'var(--muted-foreground)'}
-        strokeWidth={active ? 1.9 : 1.4}
-        strokeDasharray={dashed ? '5 4' : undefined}
-        markerEnd="url(#dl-arrow-head)"
+        stroke={strokeColor}
+        strokeWidth={active ? 2 : 1.5}
+        dashed={dashed}
+        dashArray="6 5"
+        disableMultiStroke
       />
+      {endHeadPath && (
+        <SketchPath
+          d={endHeadPath}
+          stroke={strokeColor}
+          strokeWidth={active ? 2 : 1.5}
+          disableMultiStroke
+          roughness={0.85}
+        />
+      )}
+      {startHeadPath && (
+        <SketchPath
+          d={startHeadPath}
+          stroke={strokeColor}
+          strokeWidth={active ? 2 : 1.5}
+          disableMultiStroke
+          roughness={0.85}
+        />
+      )}
+      {!hasEndpoints && d && (
+        <path d={d} fill="none" stroke="none" markerEnd="url(#dl-arrow-head)" />
+      )}
       {animatePacket && active && !prefersReduced && pathD && (
         <motion.circle
-          r="4"
+          r="4.2"
           fill={color}
           initial={{ offsetDistance: '0%' }}
           animate={{ offsetDistance: '100%' }}
@@ -867,38 +1134,27 @@ export function Arrow({
         />
       )}
       {label && !isVertical && (
-        <>
-          <rect
-            x={midX - Math.max(28, label.length * 4.4 + 10)}
-            y={midY - 24}
-            width={Math.max(56, label.length * 8.8 + 20)}
-            height={20}
-            rx="10"
-            fill="var(--background)"
-            fillOpacity="0.92"
-          />
-          <text
-            x={midX}
-            y={midY - 10}
-            textAnchor="middle"
-            fill="var(--muted-foreground)"
-            fontSize="14"
-            fontFamily="var(--font-mono)"
-            fontWeight="500"
-          >
-            {label}
-          </text>
-        </>
+        <text
+          x={apexX}
+          y={apexY >= my + 12 ? apexY + 18 : apexY - 9}
+          textAnchor="middle"
+          fill="var(--foreground)"
+          fontSize="14.5"
+          fontFamily="var(--font-diagram)"
+          fontWeight="700"
+        >
+          {label}
+        </text>
       )}
       {label && isVertical && (
         <text
-          x={midX + 12}
-          y={midY + 4}
+          x={apexX + 12}
+          y={apexY + 4}
           textAnchor="start"
-          fill="var(--muted-foreground)"
-          fontSize="14"
-          fontFamily="var(--font-mono)"
-          fontWeight="500"
+          fill="var(--foreground)"
+          fontSize="14.5"
+          fontFamily="var(--font-diagram)"
+          fontWeight="700"
         >
           {label}
         </text>
@@ -910,9 +1166,6 @@ export function Arrow({
 export function SvgArrowDefs() {
   return (
     <defs>
-      <filter id="dl-soft-shadow" x="-8%" y="-12%" width="116%" height="132%">
-        <feDropShadow dx="0" dy="3" stdDeviation="5" floodColor="#1C1917" floodOpacity="0.065" />
-      </filter>
       <marker
         id="dl-arrow-head"
         viewBox="0 0 10 10"
@@ -922,7 +1175,14 @@ export function SvgArrowDefs() {
         markerHeight="5.5"
         orient="auto-start-reverse"
       >
-        <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="var(--brand)" />
+        <path
+          d="M 1 1.5 L 8.5 5 L 1 8.5"
+          fill="none"
+          stroke="var(--brand)"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
       </marker>
     </defs>
   );

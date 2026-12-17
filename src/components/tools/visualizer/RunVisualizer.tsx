@@ -1,19 +1,16 @@
 import React, { useMemo, useState } from 'react';
-import { motion, useReducedMotion } from 'framer-motion';
-import { FileCode2, FileMinus, FolderOpen, HardDrive, RotateCcw, Shield, Terminal } from 'lucide-react';
 import {
-  Arrow,
-  Container,
-  Host,
-  Label,
-  Layer,
-  Lock,
-  Network,
-  SvgArrowDefs,
-  Volume,
-} from '@/components/illustrations/primitives';
-import { useIsCompactDiagram } from '@/components/illustrations/useIllustrationLayout';
+  FileCode2,
+  FileMinus,
+  FolderOpen,
+  Globe,
+  HardDrive,
+  RotateCcw,
+  Shield,
+  Terminal,
+} from 'lucide-react';
 import { INITIAL_RUN_FS, type FsNodeItem } from './presets';
+import { RunSceneCanvas, type ActiveRunContainer } from './RunSceneCanvas';
 
 function cloneFs(): FsNodeItem[] {
   return INITIAL_RUN_FS.map((item) => ({ ...item }));
@@ -29,24 +26,107 @@ function getDirName(filePath: string): string {
   return idx > 0 ? filePath.slice(0, idx) : '/';
 }
 
-const PRESET_COMMANDS = [
+const DEFAULT_CONTAINER: ActiveRunContainer = {
+  name: 'web',
+  image: 'nginx:alpine',
+  pid1: 'nginx -g "daemon off;"',
+  hostPort: 8080,
+  containerPort: 80,
+  memoryLimit: '512m',
+  cpuLimit: '1.0',
+};
+
+const QUICK_COMMANDS = [
+  'docker run -d --name web -p 8080:80 --memory=512m --cpus=1 nginx:alpine',
+  'docker run -d --name api -p 3000:3000 --memory=256m --cpus=0.5 node-api:1.0',
+  'docker run -d --name private nginx:alpine',
+  'curl localhost:8080',
   'touch /app/session.lock',
   'echo "v2" > /app/config.json',
   'rm /app/README.md',
-  'echo "row=1" > /var/lib/app/data/seed.sql',
+  'docker rm -f web',
 ];
 
+function inferPid1(image: string): string {
+  const lower = image.toLowerCase();
+  if (lower.includes('nginx')) return 'nginx -g "daemon off;"';
+  if (lower.includes('python') || lower.includes('py')) return 'uvicorn app.main:app';
+  if (lower.includes('go')) return '/server';
+  if (lower.includes('redis')) return 'redis-server';
+  if (lower.includes('postgres')) return 'postgres -D /var/lib/postgresql/data';
+  return 'node dist/server.js';
+}
+
+function parseDockerRun(cmd: string): ActiveRunContainer {
+  const tokens = cmd.match(/"[^"]+"|'[^']+'|\S+/g) ?? [];
+  let name = 'app-1';
+  let hostPort: number | null = null;
+  let containerPort = 80;
+  let memoryLimit = 'unlimited';
+  let cpuLimit = 'host';
+  let image = 'nginx:alpine';
+
+  for (let i = 0; i < tokens.length; i += 1) {
+    const t = tokens[i];
+    if (t === '--name' && tokens[i + 1]) {
+      name = tokens[++i];
+    } else if (t.startsWith('--name=')) {
+      name = t.slice(7);
+    } else if ((t === '-p' || t === '--publish') && tokens[i + 1]) {
+      const mapping = tokens[++i];
+      const parts = mapping.split(':');
+      if (parts.length >= 2) {
+        hostPort = Number(parts[0]) || 8080;
+        containerPort = Number(parts[1]) || 80;
+      } else {
+        hostPort = Number(parts[0]) || 80;
+        containerPort = hostPort;
+      }
+    } else if ((t === '--memory' || t === '-m') && tokens[i + 1]) {
+      memoryLimit = tokens[++i];
+    } else if (t.startsWith('--memory=')) {
+      memoryLimit = t.slice(9);
+    } else if (t === '--cpus' && tokens[i + 1]) {
+      cpuLimit = tokens[++i];
+    } else if (t.startsWith('--cpus=')) {
+      cpuLimit = t.slice(7);
+    } else if (
+      i >= 2 &&
+      !t.startsWith('-') &&
+      tokens[i - 1] !== '--name' &&
+      tokens[i - 1] !== '-p' &&
+      tokens[i - 1] !== '--publish' &&
+      tokens[i - 1] !== '--memory' &&
+      tokens[i - 1] !== '-m' &&
+      tokens[i - 1] !== '--cpus'
+    ) {
+      image = t;
+    }
+  }
+
+  return {
+    name,
+    image,
+    pid1: inferPid1(image),
+    hostPort,
+    containerPort,
+    memoryLimit,
+    cpuLimit,
+  };
+}
+
 export function RunVisualizer() {
-  const isCompact = useIsCompactDiagram();
-  const prefersReducedMotion = useReducedMotion();
+  const [container, setContainer] = useState<ActiveRunContainer | null>(() => ({ ...DEFAULT_CONTAINER }));
   const [fsItems, setFsItems] = useState<FsNodeItem[]>(() => cloneFs());
-  const [commandInput, setCommandInput] = useState('touch /app/session.lock');
-  const [lastEvent, setLastEvent] = useState<string>(
-    'Container started from read-only image layers plus an empty thin writable upperdir.',
+  const [commandInput, setCommandInput] = useState('curl localhost:8080');
+  const [packetPulse, setPacketPulse] = useState(0);
+  const [trafficActive, setTrafficActive] = useState(true);
+  const [whatHappened, setWhatHappened] = useState<string>(
+    'docker run started container "web" with PID 1, read-only layers, empty writable lid, 512m RAM cap, and -p 8080:80 NAT.'
   );
   const [terminalLog, setTerminalLog] = useState<string[]>([
-    '$ docker run -d --name api -p 3000:3000 -v pgdata:/var/lib/app/data --memory=512m --cpus=1 orders-api:1.0',
-    'OverlayFS merged root mounted. Lower layers stay immutable; writes land in upperdir or pgdata volume.',
+    '$ docker run -d --name web -p 8080:80 --memory=512m --cpus=1 nginx:alpine',
+    'Container web running (PID 1). Port :8080 forwarded via iptables DNAT to container :80.',
   ]);
   const [activeLayerTarget, setActiveLayerTarget] = useState<'upper' | 'lower' | 'volume' | 'all'>('all');
 
@@ -63,13 +143,63 @@ export function RunVisualizer() {
     if (!cmd) return;
 
     if (cmd === 'reset' || cmd === 'clear') {
+      setContainer({ ...DEFAULT_CONTAINER });
       setFsItems(cloneFs());
-      setLastEvent('Reset writable upperdir and volume state to initial container boot.');
-      setTerminalLog([
-        '$ reset',
-        'Container upperdir cleared. All lower image files remain untouched.',
-      ]);
+      setTrafficActive(true);
+      setPacketPulse((n) => n + 1);
+      const msg = 'Reset Docker host to initial running container "web" (-p 8080:80, 512m RAM, 1.0 CPU).';
+      setWhatHappened(msg);
+      setTerminalLog(['$ reset', msg]);
       setActiveLayerTarget('all');
+      return;
+    }
+
+    if (cmd.startsWith('docker run')) {
+      const next = parseDockerRun(cmd);
+      setContainer(next);
+      setFsItems(cloneFs());
+      setTrafficActive(next.hostPort !== null);
+      setPacketPulse((n) => n + 1);
+      const portNote = next.hostPort
+        ? `and published host port :${next.hostPort} -> container :${next.containerPort} via NAT.`
+        : 'with NO -p host port mapping (not reachable from browser).';
+      const msg = `Created container "${next.name}" (${next.image}, PID 1, ${next.memoryLimit} RAM) ${portNote}`;
+      setWhatHappened(msg);
+      setTerminalLog((prev) => [...prev.slice(-5), `$ ${cmd}`, msg]);
+      return;
+    }
+
+    if (cmd.startsWith('docker rm') || cmd.startsWith('docker stop')) {
+      const removedName = container?.name ?? 'container';
+      setContainer(null);
+      setFsItems(cloneFs());
+      setTrafficActive(false);
+      const msg = `Stopped and removed "${removedName}". Its thin writable lid vanished; read-only image layers remain cached.`;
+      setWhatHappened(msg);
+      setTerminalLog((prev) => [...prev.slice(-5), `$ ${cmd}`, msg]);
+      return;
+    }
+
+    if (cmd.startsWith('curl')) {
+      if (!container) {
+        const msg = 'Connection refused: no container is running inside the Docker host.';
+        setWhatHappened(msg);
+        setTerminalLog((prev) => [...prev.slice(-5), `$ ${cmd}`, msg]);
+        return;
+      }
+      const reqPort = Number(cmd.match(/:(\d+)/)?.[1] ?? 8080);
+      if (container.hostPort === reqPort) {
+        setTrafficActive(true);
+        setPacketPulse((n) => n + 1);
+        const msg = `HTTP packet traveled Browser -> Host :${reqPort} -> iptables DNAT -> Container "${container.name}" :${container.containerPort} (200 OK).`;
+        setWhatHappened(msg);
+        setTerminalLog((prev) => [...prev.slice(-5), `$ ${cmd}`, msg]);
+      } else {
+        setTrafficActive(false);
+        const msg = `curl: (7) Failed to connect to localhost:${reqPort} (container only listens on ${container.hostPort ? `:${container.hostPort}` : 'private IP without -p'}).`;
+        setWhatHappened(msg);
+        setTerminalLog((prev) => [...prev.slice(-5), `$ ${cmd}`, msg]);
+      }
       return;
     }
 
@@ -123,12 +253,12 @@ export function RunVisualizer() {
         ];
       });
 
-      const eventMsg = isVolume
-        ? `Created ${targetPath} directly inside named volume pgdata (persists if container stops).`
-        : `Created ${targetPath} in container upperdir. Lower image layers did not change.`;
-      setLastEvent(eventMsg);
+      const msg = isVolume
+        ? `Created ${targetPath} inside mounted volume (outside writable lid).`
+        : `Created ${targetPath} inside the thin writable layer; lower image layers stayed locked.`;
+      setWhatHappened(msg);
       setActiveLayerTarget(isVolume ? 'volume' : 'upper');
-      setTerminalLog((prev) => [...prev.slice(-5), `$ ${cmd}`, eventMsg]);
+      setTerminalLog((prev) => [...prev.slice(-5), `$ ${cmd}`, msg]);
       return;
     }
 
@@ -146,7 +276,7 @@ export function RunVisualizer() {
         const lowerFile = cleaned.find((f) => f.path === targetPath && f.layer === 'lower');
         wasCopyUp = Boolean(lowerFile && !isVolume);
         const withoutSameLayer = cleaned.filter(
-          (f) => !(f.path === targetPath && f.layer === (isVolume ? 'volume' : 'upper')),
+          (f) => !(f.path === targetPath && f.layer === (isVolume ? 'volume' : 'upper'))
         );
         return [
           ...withoutSameLayer,
@@ -159,14 +289,12 @@ export function RunVisualizer() {
         ];
       });
 
-      const eventMsg = isVolume
-        ? `Wrote "${value}" directly to volume pgdata at ${targetPath}.`
-        : wasCopyUp
-          ? `Copy-on-Write: copied ${targetPath} up to upperdir and wrote "${value}". Original lower layer stays frozen.`
-          : `Wrote "${value}" to new upperdir file ${targetPath}.`;
-      setLastEvent(eventMsg);
+      const msg = wasCopyUp
+        ? `Copy-on-Write: copied ${targetPath} up to thin writable layer and wrote "${value}".`
+        : `Wrote "${value}" to ${targetPath} inside writable layer.`;
+      setWhatHappened(msg);
       setActiveLayerTarget(isVolume ? 'volume' : 'upper');
-      setTerminalLog((prev) => [...prev.slice(-5), `$ ${cmd}`, eventMsg]);
+      setTerminalLog((prev) => [...prev.slice(-5), `$ ${cmd}`, msg]);
       return;
     }
 
@@ -177,7 +305,7 @@ export function RunVisualizer() {
       const isVolume = targetPath.startsWith('/var/lib/app/data/');
       const lowerExists = fsItems.some((f) => f.path === targetPath && f.layer === 'lower');
       const upperOrVolExists = fsItems.some(
-        (f) => f.path === targetPath && (f.layer === 'upper' || f.layer === 'volume'),
+        (f) => f.path === targetPath && (f.layer === 'upper' || f.layer === 'volume')
       );
 
       if (!lowerExists && !upperOrVolExists) {
@@ -187,8 +315,8 @@ export function RunVisualizer() {
 
       if (isVolume) {
         setFsItems((prev) => prev.filter((f) => !(f.path === targetPath && f.layer === 'volume')));
-        const msg = `Removed ${targetPath} from named volume pgdata.`;
-        setLastEvent(msg);
+        const msg = `Removed ${targetPath} from mounted volume.`;
+        setWhatHappened(msg);
         setActiveLayerTarget('volume');
         setTerminalLog((prev) => [...prev.slice(-5), `$ ${cmd}`, msg]);
         return;
@@ -212,18 +340,17 @@ export function RunVisualizer() {
 
       const msg = lowerExists
         ? `Whiteout created: ${whiteoutPath} hides ${targetPath} in the merged view. Lower image file stays untouched.`
-        : `Deleted ${targetPath} directly from container upperdir.`;
-      setLastEvent(msg);
+        : `Deleted ${targetPath} from thin writable layer.`;
+      setWhatHappened(msg);
       setActiveLayerTarget('upper');
       setTerminalLog((prev) => [...prev.slice(-5), `$ ${cmd}`, msg]);
       return;
     }
 
-    setTerminalLog((prev) => [
-      ...prev.slice(-5),
-      `$ ${cmd}`,
-      'Supported commands: touch <path>, echo "text" > <path>, rm <path>, cat <path>, ls, reset',
-    ]);
+    const helpMsg =
+      'Supported: docker run -d --name <n> -p <host>:<cnt> --memory=<m> --cpus=<c> <img >, curl localhost:<port>, docker rm -f <n>, touch/echo/rm/ls, reset';
+    setWhatHappened(helpMsg);
+    setTerminalLog((prev) => [...prev.slice(-5), `$ ${cmd}`, helpMsg]);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -235,7 +362,7 @@ export function RunVisualizer() {
     const whiteoutTargets = new Set(
       fsItems
         .filter((f) => f.deleted && f.path.includes('/.wh.'))
-        .map((f) => f.path.replace('/.wh.', '/')),
+        .map((f) => f.path.replace('/.wh.', '/'))
     );
     return fsItems.filter((item) => {
       if (activeLayerTarget === 'upper' && item.layer !== 'upper') return false;
@@ -247,262 +374,70 @@ export function RunVisualizer() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-3 py-1 text-xs font-medium text-amber-800 dark:text-amber-300">
-              <Terminal className="h-3.5 w-3.5" aria-hidden="true" />
-              Simulated container runtime
-            </span>
-            <span className="text-xs text-muted-foreground">
-              Copy-on-Write upperdir, namespaces, veth bridge &amp; volume mount
-            </span>
-          </div>
-          <p className="text-sm text-foreground">{lastEvent}</p>
+      {/* Header Strip + Send Request + Reset */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold uppercase tracking-wider text-brand">
+            <Terminal className="h-3.5 w-3.5" aria-hidden="true" />
+            Run &amp; Port Mapping Scene
+          </span>
         </div>
 
-        <button
-          type="button"
-          onClick={() => executeCommand('reset')}
-          className="inline-flex min-h-[40px] items-center gap-1.5 self-start rounded-lg bg-surface px-3.5 py-2 text-xs font-medium text-foreground transition-colors hover:bg-muted/70"
-        >
-          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-          Reset Container FS
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {container?.hostPort && (
+            <button
+              type="button"
+              onClick={() => executeCommand(`curl localhost:${container.hostPort}`)}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-brand px-4 py-1.5 text-xs font-semibold text-brand-foreground transition-opacity hover:opacity-90 cursor-pointer"
+            >
+              <Globe className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{`Send HTTP request to :${container.hostPort}`}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => executeCommand('reset')}
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-surface px-4 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-accent cursor-pointer"
+          >
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Reset Host</span>
+          </button>
+        </div>
       </div>
 
-      {/* Horizontal Illustrated Container Runtime Topology */}
-      <figure
-        aria-label="Simulated docker run architecture showing namespaces, OverlayFS writable upperdir, veth networking, and named volume"
-        className="w-full overflow-x-auto rounded-2xl bg-surface/75 p-4 sm:p-6"
-      >
-        <svg
-          viewBox={isCompact ? '0 0 420 640' : '0 0 960 420'}
-          className="h-auto w-full min-w-0"
-          role="img"
-        >
-          <SvgArrowDefs />
-          {!isCompact ? (
-            <Host x={16} y={16} width={928} height={388} title="Linux Host (Kernel 6.x + containerd-shim)">
-              {/* Left: Running Container Box with built-in dashed writable lid */}
-              <Container
-                x={38}
-                y={62}
-                width={520}
-                height={326}
-                title="Running Container: api"
-                subtitle="PID 1: node dist/server.js"
-                writableLabel={`writable upperdir (+${stats.added} new, ${stats.copiedUp} copy-up, ${stats.whiteouts} .wh)`}
-                active={activeLayerTarget === 'upper'}
-                onClick={() => setActiveLayerTarget('upper')}
-              />
+      {/* RoughJS Run & Port Mapping Scene Canvas */}
+      <RunSceneCanvas
+        container={container}
+        addedCount={stats.added}
+        copiedUpCount={stats.copiedUp}
+        whiteoutCount={stats.whiteouts}
+        activeLayerTarget={activeLayerTarget}
+        onSelectTarget={setActiveLayerTarget}
+        packetPulse={packetPulse}
+        trafficActive={trafficActive}
+      />
 
-              {/* Namespace & Cgroup Pills inside container */}
-              <g transform="translate(56, 146)">
-                <rect x={0} y={0} width={236} height={26} rx={6} fill="var(--background)" />
-                <text x={10} y={17} fill="var(--foreground)" fontSize="13" fontWeight="600" fontFamily="var(--font-sans)">
-                  Namespaces: PID / NET / MNT / UTS
-                </text>
-              </g>
-              <g transform="translate(304, 146)">
-                <rect x={0} y={0} width={234} height={26} rx={6} fill="var(--background)" />
-                <text x={10} y={17} fill="var(--foreground)" fontSize="13" fontWeight="600" fontFamily="var(--font-sans)">
-                  cgroups v2: 512m RAM | 1.0 CPU
-                </text>
-              </g>
+      {/* One-Line "What just happened:" narration */}
+      <p className="text-center text-sm leading-relaxed text-prose" aria-live="polite">
+        <span className="mr-2 font-mono text-xs font-semibold uppercase tracking-wider text-brand">
+          What just happened:
+        </span>
+        {whatHappened}
+      </p>
 
-              {/* Dashed Writable Upperdir Row */}
-              <motion.g
-                initial={prefersReducedMotion ? false : { opacity: 0.7 }}
-                animate={{ opacity: 1 }}
-                transition={{ duration: 0.25 }}
-              >
-                <Layer
-                  x={56}
-                  y={184}
-                  width={482}
-                  height={44}
-                  label={`Writable upperdir (${stats.added} new, ${stats.copiedUp} copy-up, ${stats.whiteouts} .wh)`}
-                  sizeLabel="read-write"
-                  dashed
-                  fill="var(--brand-subtle)"
-                  stroke="var(--brand)"
-                  active={activeLayerTarget === 'upper'}
-                  onClick={() => setActiveLayerTarget('upper')}
-                />
-              </motion.g>
-
-              {/* Locked Read-only Lower Layers */}
-              <Layer
-                x={56}
-                y={236}
-                width={482}
-                height={42}
-                label="Lower Layer 3: app files (/app/config.json, src)"
-                sizeLabel="24 MB"
-                locked
-                active={activeLayerTarget === 'lower'}
-                onClick={() => setActiveLayerTarget('lower')}
-              />
-              <Layer
-                x={56}
-                y={284}
-                width={482}
-                height={42}
-                label="Lower Layer 2: node:20-alpine runtime"
-                sizeLabel="112 MB"
-                locked
-                active={activeLayerTarget === 'lower'}
-                onClick={() => setActiveLayerTarget('lower')}
-              />
-              <Layer
-                x={56}
-                y={332}
-                width={482}
-                height={42}
-                label="Lower Layer 1: alpine:3.20 base OS"
-                sizeLabel="7.4 MB"
-                locked
-                active={activeLayerTarget === 'lower'}
-                onClick={() => setActiveLayerTarget('lower')}
-              />
-
-              {/* Right Column: Network & Volume */}
-              <Arrow x1={558} y1={150} x2={618} y2={122} label="veth0" dashed animatePacket />
-              <Network
-                x={622}
-                y={84}
-                width={304}
-                height={70}
-                label="app-net"
-                subnet="172.20.0.2"
-              />
-              <Label
-                fromX={774}
-                fromY={154}
-                toX={774}
-                toY={184}
-                align="center"
-                title="Published port :3000 -> :3000"
-              />
-
-              <Arrow x1={558} y1={274} x2={618} y2={252} label="mount" animatePacket />
-              <Volume
-                x={622}
-                y={214}
-                width={304}
-                height={74}
-                label="Volume: pgdata"
-                sublabel={`/var/lib/app/data (${stats.volumeFiles} file${stats.volumeFiles === 1 ? '' : 's'})`}
-                active={activeLayerTarget === 'volume'}
-                onClick={() => setActiveLayerTarget('volume')}
-              />
-
-              <Label
-                fromX={774}
-                fromY={288}
-                toX={774}
-                toY={334}
-                align="center"
-                title="Volumes bypass OverlayFS upperdir"
-                subtitle="Data persists even after docker rm api"
-              />
-            </Host>
-          ) : (
-            <Host x={12} y={12} width={396} height={614} title="Linux Host + Container Isolation">
-              <Container
-                x={26}
-                y={58}
-                width={368}
-                height={338}
-                title="Container: api"
-                subtitle="PID / NET / MNT | 512m / 1.0 CPU"
-                writableLabel={`upperdir (+${stats.added} | ${stats.copiedUp} cow | ${stats.whiteouts} .wh)`}
-                active={activeLayerTarget === 'upper'}
-                onClick={() => setActiveLayerTarget('upper')}
-              />
-              <Layer
-                x={42}
-                y={146}
-                width={336}
-                height={48}
-                label={`Writable upperdir (+${stats.added} | ${stats.copiedUp} cow | ${stats.whiteouts} .wh)`}
-                sizeLabel="R/W"
-                dashed
-                fill="var(--brand-subtle)"
-                stroke="var(--brand)"
-                active={activeLayerTarget === 'upper'}
-                onClick={() => setActiveLayerTarget('upper')}
-              />
-              <Layer
-                x={42}
-                y={202}
-                width={336}
-                height={46}
-                label="Lower: app + config.json"
-                sizeLabel="24 MB"
-                locked
-                active={activeLayerTarget === 'lower'}
-                onClick={() => setActiveLayerTarget('lower')}
-              />
-              <Layer
-                x={42}
-                y={256}
-                width={336}
-                height={46}
-                label="Lower: node:20-alpine"
-                sizeLabel="112 MB"
-                locked
-                active={activeLayerTarget === 'lower'}
-                onClick={() => setActiveLayerTarget('lower')}
-              />
-              <Layer
-                x={42}
-                y={310}
-                width={336}
-                height={46}
-                label="Lower: alpine:3.20 base"
-                sizeLabel="7.4 MB"
-                locked
-                active={activeLayerTarget === 'lower'}
-                onClick={() => setActiveLayerTarget('lower')}
-              />
-              <Arrow x1={210} y1={396} x2={210} y2={428} label="veth0" dashed animatePacket />
-              <Network
-                x={34}
-                y={432}
-                width={352}
-                height={72}
-                label="app-net"
-                subnet="172.20.0.2 (:3000)"
-              />
-              <Arrow x1={210} y1={504} x2={210} y2={534} label="volume" animatePacket />
-              <Volume
-                x={34}
-                y={538}
-                width={352}
-                height={72}
-                label="Volume: pgdata"
-                sublabel={`/var/lib/app/data (${stats.volumeFiles} file${stats.volumeFiles === 1 ? '' : 's'})`}
-                active={activeLayerTarget === 'volume'}
-                onClick={() => setActiveLayerTarget('volume')}
-              />
-            </Host>
-          )}
-        </svg>
-      </figure>
-
-      {/* Interactive Mini Prompt + Merged Filesystem Tree */}
+      {/* Bottom Workspace: Interactive Terminal (Left) + Merged Filesystem Inspection (Right) */}
       <div className="grid min-w-0 gap-6 lg:grid-cols-12">
-        {/* Left: Mini Shell Prompt */}
-        <div className="min-w-0 space-y-4 rounded-2xl bg-surface/85 p-4 sm:p-5 lg:col-span-6">
+        {/* Left: Runtime + Copy-on-Write Command Terminal */}
+        <div className="min-w-0 space-y-4 lg:col-span-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-base font-semibold text-foreground">Test Copy-on-Write inside container</h3>
-            <span className="text-xs font-medium text-muted-foreground">Simulated sh</span>
+            <h3 className="text-base font-semibold text-foreground">
+              Interactive docker run &amp; container terminal
+            </h3>
+            <span className="font-mono text-xs text-muted-foreground">Simulated runtime</span>
           </div>
 
           <div className="flex flex-wrap gap-2">
-            {PRESET_COMMANDS.map((preset) => (
+            {QUICK_COMMANDS.map((preset) => (
               <button
                 key={preset}
                 type="button"
@@ -510,7 +445,7 @@ export function RunVisualizer() {
                   setCommandInput(preset);
                   executeCommand(preset);
                 }}
-                className="min-h-[36px] max-w-full break-all rounded-lg bg-background px-2.5 py-1.5 text-left font-mono text-xs text-foreground transition-colors hover:bg-primary/10 hover:text-primary"
+                className="min-h-[36px] max-w-full break-all rounded-lg bg-surface px-2.5 py-1.5 text-left font-mono text-xs text-foreground transition-colors hover:bg-brand-subtle hover:text-brand cursor-pointer"
               >
                 {preset}
               </button>
@@ -519,19 +454,19 @@ export function RunVisualizer() {
 
           <form onSubmit={handleSubmit} className="flex min-w-0 gap-2">
             <label htmlFor="run-sim-cmd" className="sr-only">
-              Container filesystem command
+              Run or container shell command
             </label>
             <input
               id="run-sim-cmd"
               type="text"
               value={commandInput}
               onChange={(e) => setCommandInput(e.target.value)}
-              placeholder='touch /app/test.txt or rm /app/README.md'
-              className="min-h-[44px] min-w-0 flex-1 rounded-xl bg-background px-3.5 py-2 font-mono text-sm text-foreground outline-none ring-1 ring-inset ring-foreground/10 focus:ring-primary"
+              placeholder='docker run -d -p 8080:80 --memory=512m nginx or rm /app/README.md'
+              className="min-h-[44px] min-w-0 flex-1 rounded-xl bg-code-bg px-3.5 py-2 font-mono text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
             />
             <button
               type="submit"
-              className="min-h-[44px] shrink-0 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90"
+              className="min-h-[44px] shrink-0 rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-brand-foreground transition-opacity hover:opacity-90 cursor-pointer"
             >
               Run
             </button>
@@ -553,11 +488,11 @@ export function RunVisualizer() {
         </div>
 
         {/* Right: Merged Filesystem Tree */}
-        <div className="min-w-0 space-y-4 rounded-2xl bg-surface/85 p-4 sm:p-5 lg:col-span-6">
+        <div className="min-w-0 space-y-4 lg:col-span-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <FolderOpen className="h-4 w-4 text-primary" aria-hidden="true" />
-              <h3 className="text-base font-semibold text-foreground">OverlayFS Merged Filesystem</h3>
+              <FolderOpen className="h-4 w-4 text-brand" aria-hidden="true" />
+              <h3 className="text-base font-semibold text-foreground">OverlayFS Merged View</h3>
             </div>
 
             <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter filesystem layers">
@@ -566,10 +501,10 @@ export function RunVisualizer() {
                   key={filter}
                   type="button"
                   onClick={() => setActiveLayerTarget(filter)}
-                  className={`min-h-[32px] rounded-lg px-2.5 py-1 text-xs font-medium capitalize transition-colors ${
+                  className={`min-h-[34px] rounded-full px-3 py-1 text-xs font-medium capitalize transition-colors cursor-pointer ${
                     activeLayerTarget === filter
-                      ? 'bg-primary text-primary-foreground'
-                      : 'bg-background text-muted-foreground hover:text-foreground'
+                      ? 'bg-brand text-brand-foreground'
+                      : 'bg-surface text-muted-foreground hover:text-foreground'
                   }`}
                 >
                   {filter}
@@ -583,32 +518,32 @@ export function RunVisualizer() {
               const isWhiteout = Boolean(item.deleted);
               const badgeColor =
                 item.layer === 'volume'
-                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                  ? 'bg-success-subtle text-success'
                   : item.layer === 'upper'
                     ? isWhiteout
-                      ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
-                      : 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
-                    : 'bg-muted text-muted-foreground';
+                      ? 'bg-danger-subtle text-danger'
+                      : 'bg-warning-subtle text-warning'
+                    : 'bg-surface text-muted-foreground';
 
               return (
                 <li
                   key={`${item.layer}-${item.path}`}
-                  className="flex flex-col gap-1 rounded-xl bg-background/90 px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between"
+                  className="flex flex-col gap-1 rounded-xl bg-surface/65 px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
                       {item.layer === 'volume' ? (
-                        <HardDrive className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                        <HardDrive className="h-4 w-4 shrink-0 text-success" aria-hidden="true" />
                       ) : isWhiteout ? (
-                        <FileMinus className="h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" aria-hidden="true" />
+                        <FileMinus className="h-4 w-4 shrink-0 text-danger" aria-hidden="true" />
                       ) : item.layer === 'upper' ? (
-                        <FileCode2 className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+                        <FileCode2 className="h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
                       ) : (
                         <Shield className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                       )}
                       <span
                         className={`truncate font-mono text-xs font-medium ${
-                          isWhiteout ? 'line-through text-rose-700 dark:text-rose-300' : 'text-foreground'
+                          isWhiteout ? 'line-through text-danger' : 'text-foreground'
                         }`}
                       >
                         {item.path}
@@ -633,18 +568,6 @@ export function RunVisualizer() {
             })}
           </ul>
         </div>
-      </div>
-
-      {/* Tiny inline legend reusing Lock glyph visually */}
-      <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
-        <span className="inline-flex items-center gap-1.5">
-          <svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">
-            <Lock x={2} y={2} />
-          </svg>
-          Read-only image layer
-        </span>
-        <span>Dashed top layer: container upperdir (ephemeral)</span>
-        <span>Green mount: named volume (persists after container removal)</span>
       </div>
     </div>
   );

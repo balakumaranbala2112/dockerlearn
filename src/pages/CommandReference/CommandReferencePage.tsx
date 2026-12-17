@@ -5,11 +5,13 @@ import {
   ArrowUpRight,
   Check,
   Copy,
+  Download,
   Info,
   Search,
   Terminal,
   X,
 } from 'lucide-react';
+import { CheatSheetDownloadDialog } from '@/components/commands/CheatSheetDownloadDialog';
 import { PageContainer } from '@/components/layout/PageContainer';
 import {
   COMMAND_CATEGORIES as CATEGORIES,
@@ -23,6 +25,7 @@ export function CommandReferencePage() {
   useDocumentTitle('Docker Command Reference - DockerLearn');
   const [searchParams, setSearchParams] = useSearchParams();
   const [activeCategory, setActiveCategory] = useState<CommandCategory>('All');
+  const [downloadOpen, setDownloadOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [selectedEntry, setSelectedEntry] = useState<CommandEntry | null>(null);
@@ -143,18 +146,28 @@ export function CommandReferencePage() {
     <PageContainer className="py-10 sm:py-14">
       <div className="space-y-10">
         {/* Editorial Intro (borderless) */}
-        <header className="max-w-3xl space-y-3">
-          <p className="text-xs font-semibold uppercase tracking-wider text-primary">
-            Verified Docker CLI Reference
-          </p>
-          <h1 className="font-display text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
-            {COMMANDS.length} Docker CLI commands &amp; flag variants
-          </h1>
-          <p className="text-base leading-relaxed text-muted-foreground">
-            Browse commands across images, containers, run flags, logs, networking, storage,
-            Buildx, Compose, system cleanup, debugging, and contexts. Click any info icon for flag
-            details, sample output, common mistakes, and one-click terminal practice.
-          </p>
+        <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div className="max-w-3xl space-y-3">
+            <p className="text-xs font-semibold uppercase tracking-wider text-primary">
+              Verified Docker CLI Reference
+            </p>
+            <h1 className="font-display text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
+              {COMMANDS.length} Docker CLI commands &amp; flag variants
+            </h1>
+            <p className="text-base leading-relaxed text-muted-foreground">
+              Browse commands across images, containers, run flags, logs, networking, storage,
+              Buildx, Compose, system cleanup, debugging, and contexts. Click any info icon for flag
+              details, sample output, common mistakes, and one-click terminal practice.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setDownloadOpen(true)}
+            className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 self-start rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 cursor-pointer sm:self-end"
+          >
+            <Download className="h-4 w-4" aria-hidden="true" />
+            <span>Download cheat sheet</span>
+          </button>
         </header>
 
         {/* Search & Category Filter Band */}
@@ -518,6 +531,7 @@ export function CommandReferencePage() {
           </div>
         </div>
       )}
+      <CheatSheetDownloadDialog open={downloadOpen} onOpenChange={setDownloadOpen} />
     </PageContainer>
   );
 }

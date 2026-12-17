@@ -14,6 +14,7 @@ import {
   WhaleFreeIcon,
   type PrimitiveIconKind,
 } from './primitives';
+import { SketchBox, SketchEllipse, SketchLine } from './roughEngine';
 import { StepControls } from './StepControls';
 import { FloatingNodeCallout, type HotspotDetails } from './FloatingNodeCallout';
 import { useIsCompactDiagram } from './useIllustrationLayout';
@@ -152,24 +153,22 @@ export function IllustratedSpecCanvas({
                 onClick={() => toggleNode(node.id)}
                 style={{ cursor: 'pointer', opacity: dimmed ? 0.45 : 1 }}
               >
-                <rect
+                <SketchBox
                   x={14}
                   y={y}
                   width={cardW}
                   height={cardH}
-                  rx="16"
+                  radius={14}
                   fill={tone.fill}
-                  filter="url(#dl-soft-shadow)"
-                  stroke={highlighted ? 'var(--brand)' : tone.dashed ? tone.stroke : 'none'}
-                  strokeWidth={highlighted ? 2 : tone.dashed ? 1.5 : 0}
-                  strokeDasharray={tone.dashed ? '6 4' : undefined}
+                  stroke={highlighted ? 'var(--brand)' : tone.dashed ? tone.stroke : 'var(--foreground)'}
+                  strokeWidth={highlighted ? 2.5 : 1.9}
+                  dashed={tone.dashed}
                 />
-                <circle cx={42} cy={y + cardH / 2} r="16" fill="var(--background)" fillOpacity="0.75" />
-                <WhaleFreeIcon kind={CATEGORY_ICON[node.data.category]} x={33} y={y + cardH / 2 - 9} color={tone.accent} size={18} />
-                <text x={70} y={y + 32} fill="var(--foreground)" fontSize="15" fontWeight="700" fontFamily="var(--font-sans)">
+                <WhaleFreeIcon kind={CATEGORY_ICON[node.data.category]} x={28} y={y + cardH / 2 - 9} color={tone.accent} size={18} />
+                <text x={58} y={y + 32} fill="var(--foreground)" fontSize="16" fontWeight="700" fontFamily="var(--font-diagram)">
                   {titleLines}
                 </text>
-                <text x={70} y={y + 54} fill="var(--muted-foreground)" fontSize="14" fontFamily="var(--font-sans)">
+                <text x={58} y={y + 54} fill="var(--muted-foreground)" fontSize="14.5" fontFamily="var(--font-diagram)">
                   {subLine}
                 </text>
                 {tone.locked && <Lock x={cardW - 14} y={y + 14} color={tone.accent} size={15} />}
@@ -226,21 +225,19 @@ export function IllustratedSpecCanvas({
                 onClick={() => toggleNode(node.id)}
                 style={{ cursor: 'pointer', opacity: dimmed ? 0.45 : 1 }}
               >
-                <rect
+                <SketchBox
                   x={startX}
                   y={y}
                   width={slabW}
                   height={slabH}
-                  rx="14"
+                  radius={14}
                   fill={tone.fill}
-                  filter="url(#dl-soft-shadow)"
-                  stroke={highlighted ? 'var(--brand)' : tone.dashed ? tone.stroke : 'none'}
-                  strokeWidth={highlighted ? 2 : tone.dashed ? 1.5 : 0}
-                  strokeDasharray={tone.dashed ? '6 4' : undefined}
+                  stroke={highlighted ? 'var(--brand)' : tone.dashed ? tone.stroke : 'var(--foreground)'}
+                  strokeWidth={highlighted ? 2.5 : 1.9}
+                  dashed={tone.dashed}
                 />
-                <circle cx={startX + 28} cy={y + slabH / 2} r="16" fill="var(--background)" fillOpacity="0.72" />
-                <WhaleFreeIcon kind={CATEGORY_ICON[node.data.category]} x={startX + 19} y={y + slabH / 2 - 9} color={tone.accent} size={18} />
-                <text x={startX + 56} y={y + slabH / 2 + 5} fill="var(--foreground)" fontSize="15" fontWeight="700" fontFamily="var(--font-sans)">
+                <WhaleFreeIcon kind={CATEGORY_ICON[node.data.category]} x={startX + 20} y={y + slabH / 2 - 9} color={tone.accent} size={18} />
+                <text x={startX + 48} y={y + slabH / 2 + 5} fill="var(--foreground)" fontSize="16" fontWeight="700" fontFamily="var(--font-diagram)">
                   {title}
                 </text>
                 {tone.locked && <Lock x={startX + slabW - 30} y={y + slabH / 2 - 8} color={tone.accent} size={16} />}
@@ -276,14 +273,13 @@ export function IllustratedSpecCanvas({
       <svg viewBox="0 0 860 225" className="h-auto w-full select-none" role="img" aria-label={definition.title}>
         <SvgArrowDefs />
         {/* Horizontal axis track */}
-        <line
+        <SketchLine
           x1={startX}
           y1={axisY}
           x2={endX}
           y2={axisY}
-          stroke="var(--border)"
-          strokeWidth="3"
-          strokeLinecap="round"
+          stroke="var(--muted-foreground)"
+          strokeWidth={2.5}
         />
 
         {raw.map((node, idx) => {
@@ -318,14 +314,14 @@ export function IllustratedSpecCanvas({
               </text>
 
               {/* Milestone Disc */}
-              <circle
+              <SketchEllipse
                 cx={cx}
                 cy={axisY}
-                r={highlighted ? 25 : 22}
+                width={highlighted ? 52 : 46}
+                height={highlighted ? 52 : 46}
                 fill={tone.fill}
-                filter="url(#dl-soft-shadow)"
-                stroke={highlighted ? 'var(--brand)' : 'none'}
-                strokeWidth={highlighted ? 2.5 : 0}
+                stroke={highlighted ? 'var(--brand)' : tone.stroke}
+                strokeWidth={highlighted ? 2.6 : 1.9}
               />
               <WhaleFreeIcon
                 kind={CATEGORY_ICON[node.data.category]}
@@ -343,9 +339,9 @@ export function IllustratedSpecCanvas({
                   y={154 + li * 19}
                   textAnchor="middle"
                   fill="var(--foreground)"
-                  fontSize="14.5"
+                  fontSize="16"
                   fontWeight="700"
-                  fontFamily="var(--font-sans)"
+                  fontFamily="var(--font-diagram)"
                 >
                   {line}
                 </text>
@@ -356,8 +352,8 @@ export function IllustratedSpecCanvas({
                   y={154 + titleLines.length * 19 + 4}
                   textAnchor="middle"
                   fill="var(--muted-foreground)"
-                  fontSize="14"
-                  fontFamily="var(--font-sans)"
+                  fontSize="14.5"
+                  fontFamily="var(--font-diagram)"
                 >
                   {wrapLines(node.data.sublabel, 20, 1)[0]}
                 </text>
@@ -397,18 +393,16 @@ export function IllustratedSpecCanvas({
             onClick={() => toggleNode(node.id)}
             style={{ cursor: 'pointer', opacity: dimmed ? 0.45 : 1 }}
           >
-            <rect
+            <SketchBox
               x={x}
               y={y}
               width={slabW}
               height={slabH}
-              rx="16"
+              radius={14}
               fill={tone.fill}
-              filter="url(#dl-soft-shadow)"
-              stroke={highlighted ? 'var(--brand)' : 'none'}
-              strokeWidth={highlighted ? 2 : 0}
+              stroke={highlighted ? 'var(--brand)' : tone.stroke}
+              strokeWidth={highlighted ? 2.5 : 1.9}
             />
-            <circle cx={x + 28} cy={y + slabH / 2} r="16" fill="var(--background)" fillOpacity="0.72" />
             <WhaleFreeIcon
               kind={CATEGORY_ICON[node.data.category]}
               x={x + 19}
@@ -419,12 +413,12 @@ export function IllustratedSpecCanvas({
             {lines.map((line, li) => (
               <text
                 key={`${node.id}-sp-${li}`}
-                x={x + 56}
+                x={x + 48}
                 y={y + (lines.length === 1 ? 42 : 31 + li * 19)}
                 fill="var(--foreground)"
-                fontSize="14.5"
+                fontSize="15.5"
                 fontWeight="700"
-                fontFamily="var(--font-sans)"
+                fontFamily="var(--font-diagram)"
               >
                 {line}
               </text>
@@ -447,8 +441,8 @@ export function IllustratedSpecCanvas({
         <Bracket x={814} y={startY + 4} length={Math.max(40, colH - 8)} orientation="right" color="var(--success)" />
 
         {/* Subtle VS emblem in center whitespace */}
-        <circle cx={430} cy={startY + colH / 2} r="20" fill="var(--surface)" />
-        <text x={430} y={startY + colH / 2 + 5} textAnchor="middle" fill="var(--muted-foreground)" fontSize="14" fontWeight="700" fontFamily="var(--font-mono)">
+        <SketchEllipse cx={430} cy={startY + colH / 2} width={42} height={42} fill="var(--surface)" stroke="var(--muted-foreground)" strokeWidth={1.6} />
+        <text x={430} y={startY + colH / 2 + 5} textAnchor="middle" fill="var(--muted-foreground)" fontSize="15" fontWeight="700" fontFamily="var(--font-diagram)">
           vs
         </text>
 
@@ -547,29 +541,26 @@ export function IllustratedSpecCanvas({
               style={{ cursor: 'pointer', opacity: dimmed ? 0.45 : 1 }}
               className="transition-opacity focus:outline-none"
             >
-              <rect
+              <SketchBox
                 x={box.x}
                 y={box.y}
                 width={box.w}
                 height={box.h}
-                rx="16"
+                radius={14}
                 fill={tone.fill}
-                filter="url(#dl-soft-shadow)"
-                stroke={highlighted ? 'var(--brand)' : tone.dashed ? tone.stroke : 'none'}
-                strokeWidth={highlighted ? 2 : tone.dashed ? 1.5 : 0}
-                strokeDasharray={tone.dashed ? '6 4' : undefined}
+                stroke={highlighted ? 'var(--brand)' : tone.dashed ? tone.stroke : 'var(--foreground)'}
+                strokeWidth={highlighted ? 2.5 : 1.9}
+                dashed={tone.dashed}
               />
 
-              {/* Circular Icon Medallion */}
-              <circle cx={box.x + 26} cy={box.y + 24} r="14" fill="var(--background)" fillOpacity="0.72" />
-              <WhaleFreeIcon kind={CATEGORY_ICON[node.data.category]} x={box.x + 18} y={box.y + 16} color={tone.accent} size={16} />
+              <WhaleFreeIcon kind={CATEGORY_ICON[node.data.category]} x={box.x + 16} y={box.y + 16} color={tone.accent} size={17} />
 
               {/* Category Pill Text */}
               <text
-                x={box.x + 48}
+                x={box.x + 42}
                 y={box.y + 29}
                 fill={tone.accent}
-                fontSize="14"
+                fontSize="13.5"
                 fontWeight="600"
                 fontFamily="var(--font-mono)"
               >
@@ -584,9 +575,9 @@ export function IllustratedSpecCanvas({
                   x={box.x + 16}
                   y={box.y + 58 + li * 19}
                   fill="var(--foreground)"
-                  fontSize="14.5"
+                  fontSize="15.5"
                   fontWeight="700"
-                  fontFamily="var(--font-sans)"
+                  fontFamily="var(--font-diagram)"
                 >
                   {line}
                 </text>

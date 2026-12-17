@@ -9,16 +9,16 @@ export function Footer() {
   const editRepoUrl = `${repoUrl}/tree/${SITE_CONFIG.defaultBranch}/src/content`;
 
   return (
-    <footer className="bg-surface print:hidden">
-      <div className="mx-auto max-w-[1440px] px-4 py-16 sm:px-6 lg:px-8 lg:py-24">
+    <footer className="mt-24 lg:mt-32 print:hidden">
+      <div className="mx-auto max-w-[1440px] px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
         <div className="grid grid-cols-1 gap-12 md:grid-cols-12">
           <div className="space-y-4 md:col-span-5">
-            <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex flex-wrap items-baseline gap-3">
               <span className="font-display text-lg font-bold tracking-tight text-foreground">
                 {SITE_CONFIG.name}
               </span>
-              <span className="whitespace-nowrap rounded-full bg-background px-2.5 py-0.5 font-mono text-xs text-muted-foreground">
-                {CHAPTERS.length} Chapters · {TOTAL_LESSONS} Lessons
+              <span className="font-mono text-xs text-muted-foreground">
+                {CHAPTERS.length} Chapters, {TOTAL_LESSONS} Lessons
               </span>
             </div>
 

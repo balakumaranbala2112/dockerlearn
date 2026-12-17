@@ -78,7 +78,7 @@ const PRACTICE_AND_REFERENCE: PlaygroundTool[] = [
   },
   {
     title: 'Printable Cheat Sheet',
-    to: '/cheat-sheet',
+    to: '/cheatsheet',
     purpose: 'Compact single-page command reference ready to bookmark or print.',
     icon: Printer,
     tag: 'Quick lookup',

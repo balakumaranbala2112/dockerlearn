@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FocusEvent } from 'react';
+import { useReducedMotion } from 'framer-motion';
 import {
   Arrow,
   Bracket,
   Container,
+  GroupRegion,
   Label,
   Layer,
   Registry,
@@ -60,28 +62,58 @@ const STEPS = [
   { id: 'container', title: '5. Container runs on host kernel', description: 'The live process runs inside its isolated rootfs with a thin writable layer on top.' },
 ];
 
-export function DockerArchitectureSvg() {
+export interface DockerArchitectureSvgProps {
+  autoPlay?: boolean;
+  loop?: boolean;
+  stepIntervalMs?: number;
+}
+
+export function DockerArchitectureSvg({
+  autoPlay = false,
+  loop = false,
+  stepIntervalMs = 2400,
+}: DockerArchitectureSvgProps = {}) {
   const isCompact = useIsCompactDiagram();
+  const prefersReducedMotion = useReducedMotion();
   const [step, setStep] = useState(0);
-  const [playing, setPlaying] = useState(false);
+  const [playing, setPlaying] = useState(() => Boolean(autoPlay && !prefersReducedMotion));
+  const [isPausedByInteraction, setIsPausedByInteraction] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!playing) return;
+    if (prefersReducedMotion) {
+      setPlaying(false);
+    }
+  }, [prefersReducedMotion]);
+
+  useEffect(() => {
+    if (!playing || isPausedByInteraction || prefersReducedMotion) return;
     const t = window.setInterval(() => {
       setStep((s) => {
         if (s + 1 >= STEPS.length) {
+          if (loop) return 0;
           setPlaying(false);
           return s;
         }
         return s + 1;
       });
-    }, 2400);
+    }, stepIntervalMs);
     return () => window.clearInterval(t);
-  }, [playing]);
+  }, [playing, isPausedByInteraction, prefersReducedMotion, loop, stepIntervalMs]);
+
+  const handleBlurCapture = (e: FocusEvent<HTMLDivElement>) => {
+    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+      setIsPausedByInteraction(false);
+    }
+  };
 
   return (
-    <div>
+    <div
+      onMouseEnter={() => setIsPausedByInteraction(true)}
+      onMouseLeave={() => setIsPausedByInteraction(false)}
+      onFocusCapture={() => setIsPausedByInteraction(true)}
+      onBlurCapture={handleBlurCapture}
+    >
       {isCompact ? (
         <CompactVerticalDiagram
           ariaLabel="Docker Engine architecture"
@@ -94,13 +126,13 @@ export function DockerArchitectureSvg() {
           ]}
         />
       ) : (
-      <svg viewBox="0 0 980 330" className="h-auto w-full select-none" role="img" aria-label="Docker Engine horizontal architecture">
+      <svg viewBox="0 0 980 356" className="h-auto w-full select-none" role="img" aria-label="Docker Engine horizontal architecture">
         <SvgArrowDefs />
 
         {/* Registry above Daemon */}
         <Registry
           x={260}
-          y={20}
+          y={16}
           width={230}
           height={68}
           title="Docker Registry"
@@ -108,7 +140,20 @@ export function DockerArchitectureSvg() {
           active={step === 1}
           onClick={() => setSelected('registry')}
         />
-        <Arrow x1={375} y1={142} x2={375} y2={92} label="HTTPS pull" active={step === 1} animatePacket={step === 1 || playing} color="var(--ch-03)" />
+
+        {/* Docker Host Dashed Boundary */}
+        <GroupRegion
+          x={244}
+          y={104}
+          width={730}
+          height={152}
+          title="Docker Host"
+          stroke="var(--muted-foreground)"
+          fill="var(--surface)"
+          fillOpacity={0.28}
+        />
+
+        <Arrow x1={375} y1={142} x2={375} y2={88} label="HTTPS pull" active={step === 1} animatePacket={step === 1 || playing} color="var(--ch-03)" />
 
         {/* Horizontal Execution Pipeline */}
         <Layer
@@ -172,12 +217,12 @@ export function DockerArchitectureSvg() {
         />
 
         {/* External brackets & annotations underneath */}
-        <Bracket x={260} y={248} length={480} orientation="bottom" color="var(--muted-foreground)" label="Daemon & OCI Control Plane" sublabel="containerd-shim stays alive if dockerd restarts" />
+        <Bracket x={260} y={264} length={480} orientation="bottom" color="var(--muted-foreground)" label="Daemon & OCI Control Plane" sublabel="containerd-shim stays alive if dockerd restarts" />
         <Label
           fromX={880}
           fromY={238}
           toX={880}
-          toY={268}
+          toY={276}
           title="runc exits after fork"
           subtitle="Click any shape for CLI flags"
           align="center"

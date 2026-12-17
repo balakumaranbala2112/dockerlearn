@@ -1,6 +1,4 @@
 import { Bookmark, CheckCircle2, Circle } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
-import { Progress } from '@/components/ui/progress';
 import { ReadingProgress } from '@/components/documentation/ReadingProgress';
 import { useLearningStore } from '@/stores/useLearningStore';
 import { TOTAL_LESSONS } from '@/data/curriculum/chapters';
@@ -46,12 +44,12 @@ export function TableOfContents({
         <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
           On This Page
         </h4>
-        <ul className="space-y-1.5 border-l border-border pl-3">
+        <ul className="space-y-1.5">
           {sections.map((section) => (
             <li key={section.id}>
               <a
                 href={`#${section.id}`}
-                className="block py-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
+                className="block py-1 text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-xs"
               >
                 {section.label}
               </a>
@@ -60,57 +58,67 @@ export function TableOfContents({
         </ul>
       </div>
 
-      <div className="space-y-2.5">
+      <div className="space-y-2">
         <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
           Key Concepts
         </h4>
-        <div className="flex flex-wrap gap-1.5">
+        <ul className="space-y-1 text-xs text-muted-foreground">
           {keyConcepts.map((concept) => (
-            <Badge key={concept} variant="secondary" className="font-normal text-xs">
+            <li key={concept} className="leading-relaxed">
               {concept}
-            </Badge>
+            </li>
           ))}
-        </div>
+        </ul>
       </div>
 
-      <div className="space-y-2 pt-3">
+      <div className="space-y-1 pt-1">
         <button
           type="button"
           onClick={() => toggleLessonComplete(lessonId)}
-          className="flex min-h-[42px] w-full items-center justify-between rounded-xl bg-surface px-3.5 py-2 text-xs font-medium text-foreground transition-colors hover:bg-accent cursor-pointer"
+          className="flex min-h-[36px] w-full items-center gap-2 rounded-md py-1.5 text-left text-xs font-medium text-foreground transition-colors hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
         >
-          <span className="flex items-center gap-2">
-            {isCompleted ? (
-              <CheckCircle2 className="h-4 w-4 text-success" />
-            ) : (
-              <Circle className="h-4 w-4 text-muted-foreground" />
-            )}
-            {isCompleted ? 'Completed' : 'Mark as Complete'}
-          </span>
+          {isCompleted ? (
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-success" />
+          ) : (
+            <Circle className="h-4 w-4 shrink-0 text-muted-foreground" />
+          )}
+          <span>{isCompleted ? 'Completed' : 'Mark as Complete'}</span>
         </button>
 
         <button
           type="button"
           onClick={() => toggleBookmark(lessonId)}
-          className="flex w-full items-center justify-between rounded-md border border-border bg-surface px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-accent cursor-pointer"
+          className="flex min-h-[36px] w-full items-center gap-2 rounded-md py-1.5 text-left text-xs font-medium text-foreground transition-colors hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
         >
-          <span className="flex items-center gap-2">
-            <Bookmark
-              className={
-                isBookmarked ? 'h-4 w-4 fill-brand text-brand' : 'h-4 w-4 text-muted-foreground'
-              }
-            />
-            {isBookmarked ? 'Bookmarked' : 'Bookmark Lesson'}
-          </span>
+          <Bookmark
+            className={
+              isBookmarked
+                ? 'h-4 w-4 shrink-0 fill-brand text-brand'
+                : 'h-4 w-4 shrink-0 text-muted-foreground'
+            }
+          />
+          <span>{isBookmarked ? 'Bookmarked' : 'Bookmark Lesson'}</span>
         </button>
       </div>
 
-      <div className="rounded-md border border-border bg-surface p-3.5 space-y-2">
+      <div className="space-y-2 pt-2">
         <div className="flex items-center justify-between text-xs text-muted-foreground">
           <span>Course Progress</span>
           <span className="font-mono font-semibold text-foreground">{overallPercent}%</span>
         </div>
-        <Progress value={overallPercent} className="h-2" />
+        <div
+          role="progressbar"
+          aria-label="Course progress"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={overallPercent}
+          className="h-1 w-full overflow-hidden rounded-full bg-secondary"
+        >
+          <div
+            className="h-full transition-all duration-300"
+            style={{ width: `${overallPercent}%`, backgroundColor: chapterTheme.accentVar }}
+          />
+        </div>
         <p className="text-xs text-muted-foreground">
           {completedLessonIds.length} of {TOTAL_LESSONS} lessons completed
         </p>

@@ -127,6 +127,7 @@ function AppShellRoutes() {
                   <Route path="/challenges" element={<ChallengesPage />} />
                   <Route path="/glossary" element={<GlossaryPage />} />
                   <Route path="/cheatsheet" element={<CheatSheetPage />} />
+                  <Route path="/cheat-sheet" element={<Navigate to="/cheatsheet" replace />} />
                   <Route path="/commands" element={<CommandReferencePage />} />
                   <Route path="/projects" element={<ProjectsPage />} />
                   <Route path="/progress" element={<ProgressPage />} />

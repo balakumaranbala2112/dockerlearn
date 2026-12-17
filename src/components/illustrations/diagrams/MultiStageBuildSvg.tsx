@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Arrow, Bracket, Label, Layer, SvgArrowDefs } from '../primitives';
+import { Arrow, Bracket, GroupRegion, Label, Layer, SvgArrowDefs } from '../primitives';
 import { StepControls } from '../StepControls';
 import { FloatingNodeCallout, type HotspotDetails } from '../FloatingNodeCallout';
 import { useIsCompactDiagram } from '../useIllustrationLayout';
@@ -63,13 +63,22 @@ export function MultiStageBuildSvg() {
           ]}
         />
       ) : (
-      <svg viewBox="0 0 980 340" className="h-auto w-full select-none" role="img" aria-label="Multi-stage build horizontal comparison">
+      <svg viewBox="0 0 980 350" className="h-auto w-full select-none" role="img" aria-label="Multi-stage build horizontal comparison">
         <SvgArrowDefs />
 
-        {/* Left: Discarded Builder Stage */}
-        <text x="86" y="34" fill="var(--muted-foreground)" fontSize="14" fontWeight="700" fontFamily="var(--font-display)">
-          Stage 1: AS builder (Discarded after build)
-        </text>
+        {/* Left: Discarded Builder Stage Group */}
+        <GroupRegion
+          x={74}
+          y={12}
+          width={334}
+          height={270}
+          title="Stage 1: AS builder"
+          subtitle="Discarded"
+          stroke="var(--danger)"
+          titleColor="var(--danger)"
+          fill="var(--surface)"
+          fillOpacity={0.35}
+        />
         <Bracket x={64} y={54} length={218} orientation="left" color="var(--danger)" label="~920 MB" sublabel="Dropped" />
 
         <Layer
@@ -127,11 +136,19 @@ export function MultiStageBuildSvg() {
           color="var(--brand)"
         />
 
-        {/* Right: Shipped Runtime Stage */}
-        <text x="562" y="34" fill="var(--foreground)" fontSize="14" fontWeight="700" fontFamily="var(--font-display)">
-          Stage 2: Final Production Image
-        </text>
-        <Bracket x={888} y={84} length={166} orientation="right" color="var(--success)" label="~42 MB" sublabel="95% smaller" />
+        {/* Right: Shipped Runtime Stage Group */}
+        <GroupRegion
+          x={550}
+          y={36}
+          width={334}
+          height={224}
+          title="Stage 2: Final Production Image"
+          stroke="var(--success)"
+          titleColor="var(--success)"
+          fill="var(--success-subtle)"
+          fillOpacity={0.22}
+        />
+        <Bracket x={896} y={84} length={166} orientation="right" color="var(--success)" label="~42 MB" sublabel="95% smaller" />
 
         <Layer
           x={562}

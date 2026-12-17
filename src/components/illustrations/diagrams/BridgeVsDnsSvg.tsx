@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Arrow, Container, Label, Layer, Network, SvgArrowDefs } from '../primitives';
+import { Arrow, Container, GroupRegion, Label, Layer, Network, SvgArrowDefs } from '../primitives';
 import { StepControls } from '../StepControls';
 import { FloatingNodeCallout, type HotspotDetails } from '../FloatingNodeCallout';
 import { useIsCompactDiagram } from '../useIllustrationLayout';
@@ -160,7 +160,7 @@ export function BridgeVsDnsSvg() {
         />
       ) : (
         <svg
-          viewBox="0 0 980 310"
+          viewBox="0 0 980 348"
           className="h-auto w-full select-none"
           role="img"
           aria-label="Default bridge vs user-defined bridge with embedded DNS"
@@ -169,6 +169,18 @@ export function BridgeVsDnsSvg() {
 
           {mode === 'user' ? (
             <g>
+              <GroupRegion
+                x={12}
+                y={10}
+                width={956}
+                height={254}
+                title="Bridge Network: app-net"
+                subtitle="172.20.0.0/16"
+                stroke="var(--ch-05)"
+                titleColor="var(--ch-05)"
+                fill="var(--surface)"
+                fillOpacity={0.22}
+              />
               <Container
                 x={24}
                 y={48}
@@ -240,7 +252,7 @@ export function BridgeVsDnsSvg() {
                 fromX={489}
                 fromY={148}
                 toX={489}
-                toY={260}
+                toY={286}
                 title="Automatic name lookup"
                 subtitle="Also forwards public domain queries upstream"
                 align="center"

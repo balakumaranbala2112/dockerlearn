@@ -1,4 +1,5 @@
 import { Arrow, Lock, SvgArrowDefs, WhaleFreeIcon, type PrimitiveIconKind } from './primitives';
+import { SketchBox } from './roughEngine';
 
 export interface CompactDiagramNode {
   id: string;
@@ -16,7 +17,10 @@ export interface CompactDiagramNode {
   onClick?: () => void;
 }
 
-/** Vertical mobile (< 640px) SVG stack guaranteeing >= 14px rendered typography on 360px viewports. */
+/**
+ * Vertical mobile (< 640px) Excalidraw-style SVG stack guaranteeing >= 14px
+ * rendered typography and zero horizontal scrolling on narrow viewports.
+ */
 export function CompactVerticalDiagram({
   nodes,
   ariaLabel,
@@ -26,7 +30,7 @@ export function CompactVerticalDiagram({
 }) {
   const cardW = 312;
   const cardH = 74;
-  const gap = 36;
+  const gap = 38;
   const height = Math.max(180, 16 + nodes.length * cardH + Math.max(0, nodes.length - 1) * gap + 16);
 
   return (
@@ -41,18 +45,29 @@ export function CompactVerticalDiagram({
               role={node.onClick ? 'button' : undefined}
               tabIndex={node.onClick ? 0 : undefined}
               onClick={node.onClick}
+              onKeyDown={
+                node.onClick
+                  ? (e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        node.onClick?.();
+                      }
+                    }
+                  : undefined
+              }
               style={{ cursor: node.onClick ? 'pointer' : 'default' }}
             >
-              <rect
+              <SketchBox
                 x={14}
                 y={y}
                 width={cardW}
                 height={cardH}
-                rx="12"
+                radius={14}
                 fill={node.fill ?? 'var(--surface-elevated)'}
-                stroke={node.active ? 'var(--brand)' : node.stroke ?? 'var(--border)'}
-                strokeWidth={node.active ? 2.25 : 1.5}
-                strokeDasharray={node.dashed ? '6 4' : undefined}
+                stroke={node.active ? 'var(--brand)' : node.stroke ?? 'var(--foreground)'}
+                strokeWidth={node.active ? 2.5 : 1.9}
+                dashed={node.dashed}
+                dashArray="7 5"
               />
               {node.icon && (
                 <WhaleFreeIcon
@@ -67,11 +82,11 @@ export function CompactVerticalDiagram({
                 x={node.icon ? 52 : 28}
                 y={y + (node.sublabel ? 31 : 42)}
                 fill="var(--foreground)"
-                fontSize="15"
+                fontSize="16"
                 fontWeight="700"
-                fontFamily="var(--font-sans)"
+                fontFamily="var(--font-diagram)"
               >
-                {node.label.length > 26 ? `${node.label.slice(0, 24)}...` : node.label}
+                {node.label.length > 27 ? `${node.label.slice(0, 25)}...` : node.label}
               </text>
               {node.sublabel && (
                 <text
@@ -79,9 +94,9 @@ export function CompactVerticalDiagram({
                   y={y + 52}
                   fill="var(--muted-foreground)"
                   fontSize="14.5"
-                  fontFamily="var(--font-sans)"
+                  fontFamily="var(--font-diagram)"
                 >
-                  {node.sublabel.length > 29 ? `${node.sublabel.slice(0, 27)}...` : node.sublabel}
+                  {node.sublabel.length > 31 ? `${node.sublabel.slice(0, 29)}...` : node.sublabel}
                 </text>
               )}
               {node.sizeLabel && (
@@ -90,7 +105,7 @@ export function CompactVerticalDiagram({
                   y={y + 31}
                   textAnchor="end"
                   fill={node.accent ?? 'var(--brand)'}
-                  fontSize="14.5"
+                  fontSize="14"
                   fontWeight="600"
                   fontFamily="var(--font-mono)"
                 >
@@ -98,32 +113,25 @@ export function CompactVerticalDiagram({
                 </text>
               )}
               {node.locked && (
-                <Lock x={14 + cardW - 28} y={y + 18} color={node.accent ?? 'var(--muted-foreground)'} size={15} />
+                <Lock
+                  x={14 + cardW - 28}
+                  y={y + cardH / 2 - 8}
+                  color={node.accent ?? 'var(--brand)'}
+                  size={15}
+                />
               )}
             </g>
 
             {!isLast && (
-              <>
-                <Arrow
-                  x1={170}
-                  y1={y + cardH}
-                  x2={170}
-                  y2={y + cardH + gap - 4}
-                  active={node.active !== false}
-                  color={node.accent ?? 'var(--brand)'}
-                />
-                {node.arrowLabel && (
-                  <text
-                    x={182}
-                    y={y + cardH + gap / 2 + 4}
-                    fill="var(--muted-foreground)"
-                    fontSize="14.5"
-                    fontFamily="var(--font-mono)"
-                  >
-                    {node.arrowLabel}
-                  </text>
-                )}
-              </>
+              <Arrow
+                x1={170}
+                y1={y + cardH + 2}
+                x2={170}
+                y2={y + cardH + gap - 4}
+                label={node.arrowLabel}
+                active
+                color={node.accent ?? 'var(--brand)'}
+              />
             )}
           </g>
         );

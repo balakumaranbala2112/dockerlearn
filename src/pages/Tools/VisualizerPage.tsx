@@ -1,22 +1,45 @@
 import { useState, useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Layers, Play, Terminal } from 'lucide-react';
+import { ArrowLeft, Boxes, Cloud, HardDrive, Layers, Network, Play, Terminal } from 'lucide-react';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { BuildVisualizer } from '@/components/tools/visualizer/BuildVisualizer';
+import { ComposeVisualizer } from '@/components/tools/visualizer/ComposeVisualizer';
+import { NetworkVisualizer } from '@/components/tools/visualizer/NetworkVisualizer';
+import { RegistryVisualizer } from '@/components/tools/visualizer/RegistryVisualizer';
 import { RunVisualizer } from '@/components/tools/visualizer/RunVisualizer';
+import { VolumeVisualizer } from '@/components/tools/visualizer/VolumeVisualizer';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 
-type VisualizerMode = 'build' | 'run';
+type VisualizerMode = 'build' | 'run' | 'network' | 'volume' | 'compose' | 'registry';
 
 export function VisualizerPage() {
   useDocumentTitle('Build & Run Visualizer - DockerLearn');
   const [searchParams, setSearchParams] = useSearchParams();
-  const initialMode: VisualizerMode = searchParams.get('mode') === 'run' ? 'run' : 'build';
+  const param = searchParams.get('mode');
+  const initialMode: VisualizerMode =
+    param === 'run'
+      ? 'run'
+      : param === 'network'
+        ? 'network'
+        : param === 'volume'
+          ? 'volume'
+          : param === 'compose'
+            ? 'compose'
+            : param === 'registry'
+              ? 'registry'
+              : 'build';
   const [mode, setMode] = useState<VisualizerMode>(initialMode);
 
   useEffect(() => {
     const paramMode = searchParams.get('mode');
-    if (paramMode === 'build' || paramMode === 'run') {
+    if (
+      paramMode === 'build' ||
+      paramMode === 'run' ||
+      paramMode === 'network' ||
+      paramMode === 'volume' ||
+      paramMode === 'compose' ||
+      paramMode === 'registry'
+    ) {
       setMode(paramMode);
     }
   }, [searchParams]);
@@ -95,10 +118,82 @@ export function VisualizerPage() {
             <Play className="h-4 w-4" aria-hidden="true" />
             What happens when you docker run
           </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'network'}
+            onClick={() => selectMode('network')}
+            className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors ${
+              mode === 'network'
+                ? 'bg-primary text-primary-foreground shadow-sm'
+                : 'text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            <Network className="h-4 w-4" aria-hidden="true" />
+            Networks &amp; internet
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'volume'}
+            onClick={() => selectMode('volume')}
+            className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors ${
+              mode === 'volume'
+                ? 'bg-primary text-primary-foreground shadow-sm'
+                : 'text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            <HardDrive className="h-4 w-4" aria-hidden="true" />
+            Volumes &amp; storage
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'compose'}
+            onClick={() => selectMode('compose')}
+            className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors ${
+              mode === 'compose'
+                ? 'bg-primary text-primary-foreground shadow-sm'
+                : 'text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            <Boxes className="h-4 w-4" aria-hidden="true" />
+            Docker Compose
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'registry'}
+            onClick={() => selectMode('registry')}
+            className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors ${
+              mode === 'registry'
+                ? 'bg-primary text-primary-foreground shadow-sm'
+                : 'text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            <Cloud className="h-4 w-4" aria-hidden="true" />
+            Registry push &amp; pull
+          </button>
         </div>
 
-        <section aria-live="polite" className="rounded-3xl bg-surface/45 p-4 sm:p-8">
-          {mode === 'build' ? <BuildVisualizer /> : <RunVisualizer />}
+        <section aria-live="polite" className="pt-2">
+          {mode === 'build' ? (
+            <BuildVisualizer />
+          ) : mode === 'run' ? (
+            <RunVisualizer />
+          ) : mode === 'network' ? (
+            <NetworkVisualizer />
+          ) : mode === 'volume' ? (
+            <VolumeVisualizer />
+          ) : mode === 'compose' ? (
+            <ComposeVisualizer />
+          ) : (
+            <RegistryVisualizer />
+          )}
         </section>
       </div>
     </PageContainer>

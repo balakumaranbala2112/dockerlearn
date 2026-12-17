@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { ChevronDown, Menu, Search, Star, X } from 'lucide-react';
-import { CHAPTERS, TOTAL_LESSONS, getLessonUrl } from '@/data/curriculum/chapters';
+import { CHAPTERS, TOTAL_LESSONS, getLessonByPath, getLessonUrl } from '@/data/curriculum/chapters';
 import { useLearningStore } from '@/stores/useLearningStore';
 import { ThemeToggle } from './ThemeToggle';
+import { ChapterSidebar } from '@/components/navigation/ChapterSidebar';
 import { SearchDialog } from '@/components/navigation/SearchDialog';
 import { useKeyboardShortcut } from '@/hooks/useKeyboardShortcut';
 import { SITE_CONFIG, getGitHubRepoUrl, isGitHubConfigured } from '@/config/site';
@@ -34,6 +35,10 @@ export function Navbar() {
   const completedLessonIds = useLearningStore((s) => s.completedLessonIds);
   const completedCount = completedLessonIds.length;
   const percent = Math.round((completedCount / TOTAL_LESSONS) * 100);
+
+  // Determine current lesson ID when browsing /docs/:chapterSlug/:lessonSlug
+  const docsMatch = /^\/docs\/([^/]+)(?:\/([^/]+))?/.exec(location.pathname);
+  const activeLessonId = docsMatch ? getLessonByPath(docsMatch[1], docsMatch[2])?.lesson.id : undefined;
 
   useKeyboardShortcut('k', () => setSearchOpen((prev) => !prev));
 
@@ -362,44 +367,50 @@ export function Navbar() {
           </div>
         </div>
 
-        {/* Clean Mobile Drawer (44px tap targets, borderless warm surface) */}
+        {/* Clean Mobile Drawer: Lessons list FIRST, then site links below */}
         {mobileMenuOpen && (
-          <div className="max-h-[calc(100vh-3.5rem)] overflow-y-auto bg-surface px-4 py-5 shadow-lg lg:hidden">
-            <nav aria-label="Mobile Primary" className="flex flex-col space-y-1">
-              <Link
-                to="/docs"
-                className="flex min-h-[44px] items-center justify-between rounded-xl px-3.5 text-sm font-medium text-foreground hover:bg-accent"
-              >
-                <span>Documentation (9 Chapters)</span>
-                <span className="font-mono text-xs text-muted-foreground">{TOTAL_LESSONS} lessons</span>
-              </Link>
+          <div className="max-h-[calc(100vh-3.5rem)] overflow-y-auto bg-background px-4 py-5 shadow-lg lg:hidden">
+            <div className="space-y-2">
+              <div className="px-2 font-mono text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Lessons (9 Chapters)
+              </div>
+              <ChapterSidebar
+                currentLessonId={activeLessonId}
+                onNavigate={() => setMobileMenuOpen(false)}
+              />
+            </div>
+
+            <nav aria-label="Mobile Site Links" className="mt-6 flex flex-col space-y-1">
+              <div className="px-2 pb-1 font-mono text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Explore
+              </div>
               <Link
                 to="/tools"
-                className="flex min-h-[44px] items-center rounded-xl px-3.5 text-sm font-medium text-foreground hover:bg-accent"
+                className="flex min-h-[44px] items-center rounded-md px-3 text-sm font-medium text-foreground hover:text-brand"
               >
-                Playground &amp; Visualizers
+                Playground
               </Link>
               <Link
                 to="/commands"
-                className="flex min-h-[44px] items-center rounded-xl px-3.5 text-sm font-medium text-foreground hover:bg-accent"
+                className="flex min-h-[44px] items-center rounded-md px-3 text-sm font-medium text-foreground hover:text-brand"
               >
-                Command Reference
+                Commands
               </Link>
               <Link
                 to="/projects"
-                className="flex min-h-[44px] items-center rounded-xl px-3.5 text-sm font-medium text-foreground hover:bg-accent"
+                className="flex min-h-[44px] items-center rounded-md px-3 text-sm font-medium text-foreground hover:text-brand"
               >
-                Practical Projects
+                Projects
               </Link>
               <Link
                 to="/architecture"
-                className="flex min-h-[44px] items-center rounded-xl px-3.5 text-sm font-medium text-foreground hover:bg-accent"
+                className="flex min-h-[44px] items-center rounded-md px-3 text-sm font-medium text-foreground hover:text-brand"
               >
-                Visual Architecture Lab
+                Architecture Lab
               </Link>
               <Link
                 to="/progress"
-                className="flex min-h-[44px] items-center justify-between rounded-xl px-3.5 text-sm font-medium text-foreground hover:bg-accent"
+                className="flex min-h-[44px] items-center justify-between rounded-md px-3 text-sm font-medium text-foreground hover:text-brand"
               >
                 <span>My progress</span>
                 <span className="font-mono text-xs text-brand">
@@ -410,11 +421,11 @@ export function Navbar() {
                 href={githubConfigured ? repoUrl : '#github-config'}
                 target={githubConfigured ? '_blank' : undefined}
                 rel={githubConfigured ? 'noreferrer' : undefined}
-                className="flex min-h-[44px] items-center justify-between rounded-xl px-3.5 text-sm font-medium text-foreground hover:bg-accent"
+                className="flex min-h-[44px] items-center justify-between rounded-md px-3 text-sm font-medium text-foreground hover:text-brand"
               >
                 <span className="inline-flex items-center gap-2">
                   <Star className="h-4 w-4 text-brand" />
-                  <span>Star on GitHub</span>
+                  <span>Star</span>
                 </span>
                 {starCount !== null && (
                   <span className="font-mono text-xs text-muted-foreground">
@@ -422,30 +433,11 @@ export function Navbar() {
                   </span>
                 )}
               </a>
+              <div className="flex min-h-[44px] items-center justify-between px-3 text-sm font-medium text-foreground">
+                <span>Theme</span>
+                <ThemeToggle />
+              </div>
             </nav>
-
-            <div className="mt-5 space-y-1.5 rounded-2xl bg-background/70 p-3">
-              <div className="px-2 font-mono text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Jump to Chapter
-              </div>
-              <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
-                {CHAPTERS.map((ch) => (
-                  <Link
-                    key={ch.id}
-                    to={getLessonUrl(ch.slug, ch.lessons[0].slug)}
-                    className="flex min-h-[44px] items-center gap-2.5 rounded-lg px-2.5 text-sm text-foreground hover:bg-surface"
-                  >
-                    <span
-                      className="h-2 w-2 shrink-0 rounded-full"
-                      style={{ backgroundColor: `var(--ch-${ch.number})` }}
-                    />
-                    <span className="truncate">
-                      {ch.number}. {ch.title}
-                    </span>
-                  </Link>
-                ))}
-              </div>
-            </div>
           </div>
         )}
       </header>

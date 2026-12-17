@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { useState, useEffect } from 'react';
-import { PanelLeft } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ChevronRight, PanelLeft } from 'lucide-react';
 import { ChapterSidebar } from '@/components/navigation/ChapterSidebar';
 import { MobileDocsDrawer } from '@/components/navigation/MobileDocsDrawer';
 import { TableOfContents, type TocSection } from '@/components/navigation/TableOfContents';
@@ -55,29 +56,40 @@ export function DocsLayout({
         } as React.CSSProperties
       }
     >
-      {/* Mobile documentation bar */}
-      <div className="sticky top-14 z-30 flex items-center justify-between gap-2 bg-surface/92 px-4 py-2 backdrop-blur-md lg:hidden">
+      {/* Sticky mobile documentation bar (single-line breadcrumb + icon-only sidebar toggle) */}
+      <div className="sticky top-14 z-30 flex items-center gap-1.5 bg-background/95 px-4 py-1.5 backdrop-blur-md lg:hidden">
         <button
           type="button"
           onClick={() => setDrawerOpen(true)}
-          aria-label="Open curriculum navigation drawer"
-          className="inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-lg bg-background px-3 py-2 text-xs font-medium text-foreground hover:bg-accent cursor-pointer"
+          aria-label="Open lessons"
+          className="inline-flex min-h-[44px] min-w-[44px] -ml-2 shrink-0 items-center justify-center rounded-md text-foreground hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
         >
-          <PanelLeft className="h-4 w-4" />
-          <span>Curriculum</span>
+          <PanelLeft className="h-5 w-5" aria-hidden="true" />
         </button>
-        <div className="min-w-0 flex-1 truncate pl-2 text-right text-xs text-muted-foreground">
-          <span>{chapterTitle}</span>
-          <span className="mx-1.5">/</span>
-          <span className="font-medium text-foreground">{lessonTitle}</span>
-        </div>
+
+        <nav
+          aria-label="Mobile Breadcrumb"
+          className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden whitespace-nowrap text-xs text-muted-foreground"
+        >
+          <Link to="/docs" className="shrink-0 hover:text-foreground transition-colors">
+            Docs
+          </Link>
+          <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-60" aria-hidden="true" />
+          <span className="min-w-0 shrink-[5] truncate">
+            {chapterTitle}
+          </span>
+          <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-60" aria-hidden="true" />
+          <span className="min-w-0 shrink-[1] truncate font-medium text-foreground">
+            {lessonTitle}
+          </span>
+        </nav>
       </div>
 
       <div className="flex flex-1 min-w-0">
-        {/* Left Sidebar */}
+        {/* Left Sidebar (same background as page) */}
         <aside
           aria-label="Curriculum chapters"
-          className="hidden w-76 shrink-0 bg-surface/65 lg:block"
+          className="hidden w-76 shrink-0 lg:block"
         >
           <div className="sticky top-14 h-[calc(100vh-3.5rem)]">
             <ChapterSidebar currentLessonId={currentLessonId} />
@@ -86,15 +98,15 @@ export function DocsLayout({
 
         {/* Center Content (~68ch comfortable reading column) */}
         <div className="min-w-0 flex-1 overflow-x-clip">
-          <div className="mx-auto w-full max-w-[46rem] px-5 py-10 sm:px-8 lg:py-12">
+          <div className="mx-auto w-full max-w-[46rem] px-5 py-8 sm:px-8 lg:py-12">
             {children}
           </div>
         </div>
 
-        {/* Right Sidebar */}
+        {/* Right Sidebar (same background as page) */}
         <aside
           aria-label="On this page"
-          className="hidden w-68 shrink-0 bg-surface/40 xl:block"
+          className="hidden w-68 shrink-0 xl:block"
         >
           <div className="sticky top-14 h-[calc(100vh-3.5rem)] overflow-y-auto docs-scrollbar">
             <TableOfContents

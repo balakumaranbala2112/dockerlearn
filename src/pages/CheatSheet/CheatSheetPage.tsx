@@ -1,11 +1,20 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, Printer } from 'lucide-react';
+import { ArrowLeft, Download, FileText, Loader2, Printer, SlidersHorizontal } from 'lucide-react';
+import { CheatSheetDownloadDialog } from '@/components/commands/CheatSheetDownloadDialog';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { DOCKER_COMMANDS } from '@/data/commands';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
+import {
+  ALL_CHEAT_SHEET_CATEGORIES,
+  buildCheatSheetMarkdown,
+  formatIsoDate,
+  generateCheatSheetPdfBytes,
+  triggerFileDownload,
+} from '@/lib/cheatSheetGenerator';
 
 const DOCKERFILE_QUICK = [
   ['FROM node:22-alpine AS build', 'Pick base OS image (alias for multi-stage)'],
@@ -29,6 +38,37 @@ const COMPOSE_QUICK = [
 
 export function CheatSheetPage() {
   useDocumentTitle('Printable Docker Cheat Sheet | DockerLearn');
+  const [customizeOpen, setCustomizeOpen] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+
+  const handleQuickPdf = async () => {
+    setDownloadingPdf(true);
+    try {
+      const bytes = await generateCheatSheetPdfBytes({
+        categories: ALL_CHEAT_SHEET_CATEGORIES,
+        includeFlags: true,
+        includeExamples: true,
+      });
+      const copy = new Uint8Array(bytes.byteLength);
+      copy.set(bytes);
+      triggerFileDownload(
+        `docker-cheatsheet-${formatIsoDate()}.pdf`,
+        copy.buffer,
+        'application/pdf',
+      );
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
+
+  const handleQuickMarkdown = () => {
+    const md = buildCheatSheetMarkdown({
+      categories: ALL_CHEAT_SHEET_CATEGORIES,
+      includeFlags: true,
+      includeExamples: true,
+    });
+    triggerFileDownload('docker-cheatsheet.md', md, 'text/markdown;charset=utf-8');
+  };
 
   return (
     <PageContainer className="print:max-w-none print:p-0">
@@ -36,10 +76,10 @@ export function CheatSheetPage() {
         <div className="space-y-1.5">
           <Link
             to="/tools"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors print:hidden"
+            className="inline-flex min-h-[44px] items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors print:hidden"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            Back to Interactive Tools
+            Back to Playground
           </Link>
           <div className="print:hidden">
             <Badge variant="brand" className="font-mono">
@@ -54,16 +94,53 @@ export function CheatSheetPage() {
           </p>
         </div>
 
-        <Button
-          type="button"
-          variant="brand"
-          size="sm"
-          onClick={() => window.print()}
-          className="print:hidden shrink-0"
-        >
-          <Printer className="h-4 w-4" />
-          Print / Save PDF
-        </Button>
+        <div className="flex flex-wrap items-center gap-2 print:hidden shrink-0">
+          <Button
+            type="button"
+            variant="brand"
+            size="sm"
+            onClick={handleQuickPdf}
+            disabled={downloadingPdf}
+            className="min-h-[44px]"
+          >
+            {downloadingPdf ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Download className="h-4 w-4" />
+            )}
+            Download PDF
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleQuickMarkdown}
+            className="min-h-[44px]"
+          >
+            <FileText className="h-4 w-4" />
+            Download Markdown
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setCustomizeOpen(true)}
+            className="min-h-[44px]"
+          >
+            <SlidersHorizontal className="h-4 w-4" />
+            Customize
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => window.print()}
+            className="min-h-[44px]"
+          >
+            <Printer className="h-4 w-4" />
+            Print
+          </Button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 print:grid-cols-2 print:gap-3">
@@ -111,6 +188,8 @@ export function CheatSheetPage() {
           </Card>
         </div>
       </div>
+
+      <CheatSheetDownloadDialog open={customizeOpen} onOpenChange={setCustomizeOpen} />
     </PageContainer>
   );
 }

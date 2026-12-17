@@ -268,3 +268,98 @@ test('CLI Command Reference contains at least 120 verified commands and zero div
   }
   assert.deepEqual(dividerHits, [], `Found forbidden divider borders in: ${dividerHits.join(', ')}`);
 });
+
+test('every route link in ToolsHubPage and SearchDialog resolves to a Router.tsx route', () => {
+  const routerSource = fs.readFileSync(path.join(ROOT, 'src/app/Router.tsx'), 'utf8');
+  const routePatterns = [...routerSource.matchAll(/<Route\s+path="([^"]+)"/g)]
+    .map((m) => m[1])
+    .filter((p) => p !== '*');
+
+  const routeRegexes = routePatterns.map((pattern) => {
+    const escaped = pattern
+      .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      .replace(/:[^/]+/g, '[^/]+');
+    return new RegExp(`^${escaped}$`);
+  });
+
+  const targetFiles = [
+    'src/pages/Tools/ToolsHubPage.tsx',
+    'src/components/navigation/SearchDialog.tsx',
+  ];
+
+  for (const rel of targetFiles) {
+    const src = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+    const links = [
+      ...[...src.matchAll(/\bto:\s*'([^']+)'/g)].map((m) => m[1]),
+      ...[...src.matchAll(/\bto="([^"]+)"/g)].map((m) => m[1]),
+    ];
+    assert.ok(links.length > 0, `Expected route links in ${rel}`);
+    for (const rawTarget of links) {
+      const cleanPath = rawTarget.split('?')[0];
+      const matchesRoute = routeRegexes.some((re) => re.test(cleanPath));
+      assert.ok(
+        matchesRoute,
+        `Unmatched route "${rawTarget}" in ${rel}. Registered routes: ${routePatterns.join(', ')}`,
+      );
+    }
+  }
+
+  assert.ok(routePatterns.includes('/cheatsheet'), 'Router must define /cheatsheet');
+  assert.ok(routePatterns.includes('/cheat-sheet'), 'Router must redirect /cheat-sheet');
+});
+
+test('cheat sheet Markdown and PDF generators produce non-empty outputs with every selected category', async () => {
+  const { createServer } = await import('vite');
+  const zlib = await import('node:zlib');
+  const server = await createServer({
+    root: ROOT,
+    logLevel: 'silent',
+    server: { middlewareMode: true },
+    appType: 'custom',
+  });
+
+  try {
+    const mod = await server.ssrLoadModule('/src/lib/cheatSheetGenerator.ts');
+    const selected = mod.ALL_CHEAT_SHEET_CATEGORIES;
+    assert.ok(selected.length >= 10, `Expected >= 10 cheat sheet categories, got ${selected.length}`);
+
+    const md = mod.buildCheatSheetMarkdown({
+      categories: selected,
+      includeFlags: true,
+      includeExamples: true,
+    });
+    assert.ok(md.length > 2000, 'Expected substantial Markdown cheat sheet output');
+    for (const cat of selected) {
+      assert.ok(md.includes(`## ${cat}`), `Markdown output missing category "${cat}"`);
+    }
+
+    const pdfBytes = await mod.generateCheatSheetPdfBytes({
+      categories: selected,
+      includeFlags: true,
+      includeExamples: true,
+    });
+    assert.ok(pdfBytes instanceof Uint8Array && pdfBytes.byteLength > 3000, 'Expected non-empty PDF bytes');
+    const pdfLatin = Buffer.from(pdfBytes).toString('latin1');
+    assert.ok(pdfLatin.startsWith('%PDF-'), 'Expected valid PDF header');
+
+    let extractedText = pdfLatin;
+    const streamRegex = /stream\r?\n([\s\S]*?)\r?\nendstream/g;
+    let match;
+    while ((match = streamRegex.exec(pdfLatin)) !== null) {
+      const rawBuf = Buffer.from(match[1], 'latin1');
+      try {
+        extractedText += '\n' + zlib.inflateSync(rawBuf).toString('latin1');
+      } catch {
+        // Ignore uncompressed/font streams
+      }
+    }
+
+    assert.ok(extractedText.includes('DockerLearn'), 'Expected site header in PDF');
+    assert.ok(extractedText.includes('Page 1 of '), 'Expected footer page numbers in PDF');
+    for (const cat of selected) {
+      assert.ok(extractedText.includes(cat.toUpperCase()), `PDF output missing category "${cat}"`);
+    }
+  } finally {
+    await server.close();
+  }
+});

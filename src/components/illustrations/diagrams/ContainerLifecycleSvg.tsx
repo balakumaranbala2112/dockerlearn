@@ -143,7 +143,11 @@ export function ContainerLifecycleSvg() {
 
         {/* Restart loop arrow */}
         <Arrow
-          d="M 593 188 C 593 252, 323 252, 323 198"
+          x1={593}
+          y1={188}
+          x2={323}
+          y2={198}
+          curveOffset={-58}
           label="docker restart / start"
           active={step === 2}
           dashed

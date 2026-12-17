@@ -86,6 +86,17 @@ test.describe('DockerLearn Redesign E2E Verification Suite', () => {
     await input.fill('rm /app/README.md');
     await page.getByRole('button', { name: 'Run', exact: true }).click();
     await expect(page.getByText('whiteout (.wh.)')).toBeVisible();
+
+    await page.getByRole('tab', { name: /Docker Compose/i }).click();
+    await page.getByRole('button', { name: 'Simulate db fail' }).click();
+    await expect(page.locator('#compose-sim-cmd')).toBeVisible();
+    await expect(page.getByText(/db healthcheck failed/i).first()).toBeVisible();
+
+    await page.getByRole('tab', { name: /Registry push & pull/i }).click();
+    await page.getByRole('button', { name: /Push acme\/api:1.0/i }).first().click();
+    await expect(page.getByText(/uploaded 84.2 MB/i).first()).toBeVisible();
+    await page.getByRole('button', { name: /Rebuild :1.1/i }).click();
+    await expect(page.getByText(/Uploaded only 4.4 MB/i).first()).toBeVisible();
   });
 
   test('5. CLI Command Reference (138 commands) opens accessible popover and launches terminal', async ({ page }) => {
@@ -128,5 +139,85 @@ test.describe('DockerLearn Redesign E2E Verification Suite', () => {
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
       expect(overflow, `Horizontal overflow on ${route} at 360px`).toBe(false);
     }
+
+    // Mobile docs sticky bar has icon-only trigger (no "Curriculum" word) and single breadcrumb
+    await page.goto('/docs/docker-images/docker-image-layers', { waitUntil: 'domcontentloaded' });
+    const openLessonsBtn = page.getByRole('button', { name: 'Open lessons' });
+    await expect(openLessonsBtn).toBeVisible();
+    await expect(openLessonsBtn.locator('..').getByText('Curriculum')).toHaveCount(0);
+    await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toHaveCount(1);
+
+    // Navbar hamburger shows lessons accordion before site links
+    await page.getByRole('button', { name: 'Open navigation menu' }).click();
+    const lessonsHeading = page.getByText('Lessons (9 Chapters)');
+    const exploreHeading = page.getByLabel('Mobile Site Links').getByText('Explore');
+    await expect(lessonsHeading).toBeVisible();
+    await expect(exploreHeading).toBeVisible();
+    const lessonsBox = await lessonsHeading.boundingBox();
+    const exploreBox = await exploreHeading.boundingBox();
+    expect(Boolean(lessonsBox && exploreBox && lessonsBox.y < exploreBox.y)).toBe(true);
+  });
+
+  test('8. Single-open sidebar accordion, /cheat-sheet redirect & PDF/Markdown cheat sheet downloads', async ({ page }) => {
+    await stubExternalNetwork(page);
+
+    // Seed old multi-chapter localStorage state and ensure migration keeps only 1 chapter
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        'dockerlearn-progress',
+        JSON.stringify({
+          state: {
+            completedLessonIds: [],
+            bookmarkedLessonIds: [],
+            recentLessonIds: [],
+            expandedChapterIds: ['chapter-01', 'chapter-02', 'chapter-03'],
+            preferredStack: 'nodejs',
+          },
+          version: 0,
+        }),
+      );
+    });
+
+    await page.goto('/docs/docker-images/docker-image-layers', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: 'Docker Image Layers' })).toBeVisible();
+    const storedAfterRoute = await page.evaluate(() => {
+      const parsed = JSON.parse(localStorage.getItem('dockerlearn-progress') || '{}');
+      return parsed?.state?.expandedChapterIds ?? [];
+    });
+    expect(storedAfterRoute).toEqual(['chapter-03']);
+
+    // Clicking another chapter in desktop sidebar opens only that chapter and closes previous
+    const sidebar = page.locator('aside[aria-label="Curriculum chapters"]');
+    await sidebar.getByRole('button', { name: /Why Docker Exists/i }).click();
+    await expect(sidebar.getByRole('button', { name: /Why Docker Exists/i })).toHaveAttribute('aria-expanded', 'true');
+    await expect(sidebar.getByRole('button', { name: /Docker Images/i })).toHaveAttribute('aria-expanded', 'false');
+
+    // /cheat-sheet redirects to /cheatsheet
+    await page.goto('/cheat-sheet', { waitUntil: 'domcontentloaded' });
+    await expect(page).toHaveURL(/\/cheatsheet$/);
+    await expect(page.getByRole('heading', { name: /Docker & Compose Cheat Sheet/i })).toBeVisible();
+
+    // /commands cheat sheet download dialog exports both Markdown and PDF
+    await page.goto('/commands', { waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', { name: /Download cheat sheet/i }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+
+    const mdRadio = dialog.getByRole('radio', { name: /Markdown/i });
+    await mdRadio.click();
+    const [mdDownload] = await Promise.all([
+      page.waitForEvent('download'),
+      dialog.getByRole('button', { name: 'Download Markdown' }).click(),
+    ]);
+    expect(mdDownload.suggestedFilename()).toBe('docker-cheatsheet.md');
+
+    await page.getByRole('button', { name: /Download cheat sheet/i }).click();
+    const dialogPdf = page.getByRole('dialog');
+    await dialogPdf.getByRole('radio', { name: /PDF/i }).click();
+    const [pdfDownload] = await Promise.all([
+      page.waitForEvent('download'),
+      dialogPdf.getByRole('button', { name: 'Download PDF' }).click(),
+    ]);
+    expect(pdfDownload.suggestedFilename()).toBe('docker-cheatsheet.pdf');
   });
 });

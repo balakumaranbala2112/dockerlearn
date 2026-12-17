@@ -58,7 +58,7 @@ export function ContainerVsVmSvg() {
       <svg viewBox="0 0 980 390" className="h-auto w-full select-none" role="img" aria-label="Container vs Virtual Machine horizontal comparison">
         <SvgArrowDefs />
         {/* Left: Virtual Machine Architecture */}
-        <text x="120" y="30" fill="var(--foreground)" fontSize="15" fontWeight="700" fontFamily="var(--font-display)">
+        <text x="120" y="30" fill="var(--foreground)" fontSize="18" fontWeight="700" fontFamily="var(--font-diagram)">
           Virtual Machines (Separate Houses)
         </text>
 
@@ -119,7 +119,7 @@ export function ContainerVsVmSvg() {
         <Bracket x={100} y={96} length={118} orientation="left" color="var(--danger)" label="30-60s" sublabel="Full OS boot" />
 
         {/* Right: Container Architecture */}
-        <text x="530" y="30" fill="var(--foreground)" fontSize="15" fontWeight="700" fontFamily="var(--font-display)">
+        <text x="530" y="30" fill="var(--foreground)" fontSize="18" fontWeight="700" fontFamily="var(--font-diagram)">
           Docker Containers (Apartments on One Foundation)
         </text>
 

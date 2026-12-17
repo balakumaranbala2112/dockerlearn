@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Arrow, Container, Layer, Network, SvgArrowDefs, Volume } from '../primitives';
+import { Arrow, Container, GroupRegion, Layer, Network, SvgArrowDefs, Volume } from '../primitives';
 import { StepControls } from '../StepControls';
 import { FloatingNodeCallout, type HotspotDetails } from '../FloatingNodeCallout';
 import { useIsCompactDiagram } from '../useIllustrationLayout';
@@ -73,8 +73,21 @@ export function ComposeStartupSvg() {
           ]}
         />
       ) : (
-      <svg viewBox="0 0 980 310" className="h-auto w-full select-none" role="img" aria-label="Docker Compose multi-service startup order">
+      <svg viewBox="0 0 980 326" className="h-auto w-full select-none" role="img" aria-label="Docker Compose multi-service startup order">
         <SvgArrowDefs />
+
+        <GroupRegion
+          x={12}
+          y={8}
+          width={956}
+          height={272}
+          title="Docker Compose Stack"
+          subtitle="compose.yaml"
+          stroke="var(--ch-07)"
+          titleColor="var(--ch-07)"
+          fill="var(--surface)"
+          fillOpacity={0.25}
+        />
 
         {/* Horizontal Service Chain */}
         <Container

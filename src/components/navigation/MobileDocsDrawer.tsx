@@ -21,9 +21,9 @@ export function MobileDocsDrawer({
           aria-describedby={undefined}
           className="fixed inset-y-0 left-0 z-50 flex w-80 max-w-[85vw] flex-col bg-background shadow-2xl lg:hidden"
         >
-          <div className="flex h-14 items-center justify-between bg-surface/75 px-4">
+          <div className="flex h-14 items-center justify-between px-4">
             <Dialog.Title className="text-sm font-semibold">
-              Curriculum Navigation
+              Lessons
             </Dialog.Title>
             <Dialog.Close asChild>
               <button

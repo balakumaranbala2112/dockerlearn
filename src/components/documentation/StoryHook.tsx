@@ -19,12 +19,12 @@ export function StoryHook({
     <section
       id={id}
       className={cn(
-        'my-7 scroll-mt-20 rounded-xl border border-border bg-surface/70 p-5 sm:p-6',
+        'my-8 scroll-mt-20 space-y-2.5',
         className
       )}
     >
-      <div className="mb-2.5 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-brand">
-        <MessageSquareQuote className="h-4 w-4" />
+      <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-brand">
+        <MessageSquareQuote className="h-4 w-4" aria-hidden="true" />
         <span>{title}</span>
       </div>
       <div className="lesson-prose space-y-3 [&>p]:my-2">{children}</div>

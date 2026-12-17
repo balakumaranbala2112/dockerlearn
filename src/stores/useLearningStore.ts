@@ -241,18 +241,17 @@ export const useLearningStore = create<LearningState>()(
       },
 
       toggleChapterExpanded: (chapterId) => {
-        const exists = get().expandedChapterIds.includes(chapterId);
+        const current = get().expandedChapterIds[0];
         set({
-          expandedChapterIds: exists
-            ? get().expandedChapterIds.filter((id) => id !== chapterId)
-            : [...get().expandedChapterIds, chapterId],
+          expandedChapterIds: current === chapterId ? [] : [chapterId],
         });
       },
 
       expandChapter: (chapterId) => {
-        if (get().expandedChapterIds.includes(chapterId)) return;
+        const current = get().expandedChapterIds;
+        if (current.length === 1 && current[0] === chapterId) return;
         set({
-          expandedChapterIds: [...get().expandedChapterIds, chapterId],
+          expandedChapterIds: [chapterId],
         });
       },
 
@@ -424,10 +423,11 @@ export const useLearningStore = create<LearningState>()(
               )
             : get().recentlyViewed;
 
+          const rawExpanded = strArray(parsed.expandedChapterIds, get().expandedChapterIds);
           set({
             completedLessonIds: strArray(parsed.completedLessonIds, get().completedLessonIds),
             bookmarkedLessonIds: strArray(parsed.bookmarkedLessonIds, get().bookmarkedLessonIds),
-            expandedChapterIds: strArray(parsed.expandedChapterIds, get().expandedChapterIds),
+            expandedChapterIds: rawExpanded.slice(0, 1),
             completedLabIds: strArray(parsed.completedLabIds, get().completedLabIds),
             completedChallengeIds: strArray(parsed.completedChallengeIds, get().completedChallengeIds),
             quizProgress: objRecord<QuizAttemptState>(parsed.quizProgress, get().quizProgress),
@@ -465,6 +465,11 @@ export const useLearningStore = create<LearningState>()(
     }),
     {
       name: 'dockerlearn-progress',
+      onRehydrateStorage: () => (state) => {
+        if (state && Array.isArray(state.expandedChapterIds) && state.expandedChapterIds.length > 1) {
+          state.expandChapter(state.expandedChapterIds[0]);
+        }
+      },
     }
   )
 );
