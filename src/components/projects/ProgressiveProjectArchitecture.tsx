@@ -41,37 +41,37 @@ export function ProgressiveProjectArchitecture({
   const delta = getStageChanges(project.id, stepIndex, step);
 
   return (
-    <div className="space-y-4">
-      <div className="rounded-2xl bg-surface/65 p-4 sm:p-5 space-y-4">
+    <div className="space-y-5">
+      <div className="rounded-3xl bg-surface/65 p-5 sm:p-7 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <span className="font-mono text-[13px] font-semibold uppercase tracking-wider text-brand">
               Progressive 2D Architecture
             </span>
-            <h3 className="font-display text-base font-bold text-foreground">
+            <h3 className="font-display text-lg font-bold text-foreground sm:text-xl">
               Stage {stepIndex + 1} State Evolution
             </h3>
           </div>
-          <span className="rounded-full bg-background px-3 py-1 font-mono text-[12.5px] font-medium text-muted-foreground">
+          <span className="rounded-full bg-background px-3.5 py-1 font-mono text-[13px] font-medium text-muted-foreground">
             {delta.highlight}
           </span>
         </div>
 
-        {/* Before / After Delta Strip */}
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-[13px]">
-          <div className="rounded-xl bg-background/80 p-3">
-            <div className="font-mono text-[12.5px] font-semibold text-muted-foreground">Before</div>
-            <div className="mt-0.5 text-prose">{delta.before}</div>
-          </div>
-          <div className="rounded-xl bg-brand-subtle/45 p-3">
-            <div className="font-mono text-[12.5px] font-semibold text-brand">After Stage {stepIndex + 1}</div>
-            <div className="mt-0.5 text-foreground font-medium">{delta.after}</div>
-          </div>
+        {/* Evolving Full-Width 2D SVG */}
+        <div className="mx-auto w-full rounded-2xl bg-background p-3 sm:p-5">
+          {renderProgressiveSvg(project, stepIndex)}
         </div>
 
-        {/* Evolving 2D SVG */}
-        <div className="rounded-xl bg-background p-2 sm:p-3">
-          {renderProgressiveSvg(project, stepIndex)}
+        {/* Before / After Architectural Delta Strip */}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 text-sm">
+          <div className="rounded-xl bg-background/85 p-3.5">
+            <div className="font-mono text-[12.5px] font-semibold text-muted-foreground">Before</div>
+            <div className="mt-1 text-prose">{delta.before}</div>
+          </div>
+          <div className="rounded-xl bg-brand-subtle/45 p-3.5">
+            <div className="font-mono text-[12.5px] font-semibold text-brand">After Stage {stepIndex + 1}</div>
+            <div className="mt-1 text-foreground font-medium">{delta.after}</div>
+          </div>
         </div>
 
         {project.id === 'lab-04' && (

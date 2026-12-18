@@ -11,7 +11,7 @@ async function stubExternalNetwork(page: Page) {
 }
 
 test.describe('DockerLearn Full Platform E2E Verification Suite', () => {
-  test('1. Home page renders hero architecture, WelcomePopup dismissal, 9-chapter curriculum & zero errors', async ({ page }) => {
+  test('1. Home page renders hero autoplay architecture, 10-step Guided Tour, 9-chapter curriculum & zero errors', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (err) => errors.push(err.message));
     page.on('console', (msg) => {
@@ -29,20 +29,33 @@ test.describe('DockerLearn Full Platform E2E Verification Suite', () => {
     await expect(page.locator('section#start-here')).toHaveCount(0);
     await expect(page.getByText(/New to Docker\? Follow these 10 steps in order/i)).toHaveCount(0);
 
-    // First-visit welcome popup renders once and persists dismissal
-    const welcomeDialog = page.getByRole('dialog', { name: 'Welcome to DockerLearn' });
-    await expect(welcomeDialog).toBeVisible();
-    await welcomeDialog.getByRole('button', { name: 'Explore First' }).click();
-    await expect(welcomeDialog).toHaveCount(0);
+    // First-visit 10-step Guided Tour works cleanly (Next, Previous, Skip, Persist, Replay)
+    const tourDialog = page.getByRole('dialog', { name: 'Welcome to DockerLearn' });
+    await expect(tourDialog).toBeVisible();
+    await expect(tourDialog.getByText('Step 1 of 10')).toBeVisible();
+    await tourDialog.getByRole('button', { name: 'Next' }).click();
+    await expect(page.getByText('Step 2 of 10')).toBeVisible();
+    await page.getByRole('button', { name: 'Previous' }).click();
+    await expect(page.getByText('Step 1 of 10')).toBeVisible();
+    await page.getByRole('button', { name: 'Skip tour' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
     await page.reload({ waitUntil: 'domcontentloaded' });
-    await expect(page.getByRole('dialog', { name: 'Welcome to DockerLearn' })).toHaveCount(0);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    // Replay tour button reopens tour cleanly
+    await page.getByRole('button', { name: /Replay website tour/i }).first().click();
+    await expect(page.getByText('Step 1 of 10')).toBeVisible();
+    await page.getByRole('button', { name: 'Skip tour' }).click();
 
     await expect(page.locator('main#main-content')).toBeVisible();
     await expect(page.locator('a[href="#main-content"]')).toBeAttached();
 
-    // Architectural SVG rendered cleanly without 3D canvas
+    // Hero architecture autoplays and renders 2D SVG cleanly without 3D canvas
     await expect(page.locator('canvas')).toHaveCount(0);
     await expect(page.locator('svg[role="img"]').first()).toBeVisible();
+    const heroStep2Tab = page.getByRole('tab', { name: /Step 2:/i }).first();
+    await expect(heroStep2Tab).toHaveAttribute('aria-selected', 'true', { timeout: 6000 });
 
     const bodyText = await page.locator('body').innerText();
     expect(bodyText.includes('\u2014')).toBe(false);
@@ -140,22 +153,64 @@ test.describe('DockerLearn Full Platform E2E Verification Suite', () => {
     await expect(page.getByText(/Listening on :3000 inside app-net/i)).toBeVisible();
   });
 
-  test('6. Projects 2-Panel Desktop Workspace advances step-by-step, resets cleanly & persists progress', async ({ page }) => {
+  test('6. Projects continuous below-diagram layout enforces strict sequential 1->2->3 progression & independent reset', async ({ page }) => {
     await stubExternalNetwork(page);
     await page.setViewportSize({ width: 1366, height: 860 });
+
+    // Seed corrupted jumped progress (currentStep: 9 with empty completedSteps) + dismissed tour
+    await page.addInitScript(() => {
+      localStorage.setItem('dockerlearn-welcome-dismissed', '1');
+      if (!localStorage.getItem('dockerlearn-progress')) {
+        localStorage.setItem(
+          'dockerlearn-progress',
+          JSON.stringify({
+            state: {
+              projectStepProgress: {
+                'lab-01': { currentStep: 9, completedSteps: [] },
+              },
+            },
+            version: 0,
+          }),
+        );
+      }
+    });
+
     await page.goto('/projects', { waitUntil: 'domcontentloaded' });
 
+    // Sanitizer blocks stale Step 10 jump and starts safely on Step 1
     await expect(page.getByText('Step 1 of 10').first()).toBeVisible();
     await expect(page.getByText('Progressive 2D Architecture', { exact: true })).toBeVisible();
-    // Horizontal Stage Navigation strip is visible above the 2-panel split
-    const stageNav = page.getByRole('navigation', { name: 'Steps in current project' });
-    await expect(stageNav).toBeVisible();
-    await expect(stageNav.locator('button')).toHaveCount(10);
 
+    // Continuous layout: Explanation renders BELOW the architecture diagram
+    const archSection = page.getByRole('region', { name: 'Live container architecture' });
+    const explainSection = page.getByRole('region', { name: 'Step explanation' });
+    const archBox = await archSection.boundingBox();
+    const explainBox = await explainSection.boundingBox();
+    expect(Boolean(archBox && explainBox && archBox.y + archBox.height <= explainBox.y + 4)).toBe(true);
+
+    // Locked future step 10 button cannot be clicked prematurely
+    const stageNav = page.getByRole('navigation', { name: 'Steps in current project' });
+    const step10Btn = stageNav.getByRole('button', { name: /Step 10:/i });
+    await expect(step10Btn).toBeDisabled();
+
+    // Checkpoint completes Step 1 cleanly without jumping; Next advances strictly Step 1 -> Step 2
     await page.getByRole('button', { name: /The background Docker Engine daemon is stopped/i }).click();
-    await expect(page.getByText('1/10 (10%)').first()).toBeVisible();
+    await expect(page.getByText('Step 1 of 10').first()).toBeVisible();
+    await expect(page.getByText('1/10 steps completed (10%)')).toBeVisible();
 
     await page.getByRole('button', { name: /Mark Complete & Next Step/i }).click();
+    await expect(page.getByText('Step 2 of 10').first()).toBeVisible();
+
+    // Advance Step 2 -> Step 3, then test Previous -> Step 2
+    await page.getByRole('button', { name: /Mark Complete & Next Step/i }).click();
+    await expect(page.getByText('Step 3 of 10').first()).toBeVisible();
+    await page.getByRole('button', { name: /Previous Step/i }).click();
+    await expect(page.getByText('Step 2 of 10').first()).toBeVisible();
+
+    // Switch to Project 04 (independent at Step 1), switch back to Project 01 (restores Step 2)
+    await page.getByRole('button', { name: /Project 04/i }).click();
+    await expect(page.getByText('Step 1 of 10').first()).toBeVisible();
+    await page.getByRole('button', { name: /Project 01/i }).click();
     await expect(page.getByText('Step 2 of 10').first()).toBeVisible();
 
     await page.reload({ waitUntil: 'domcontentloaded' });
@@ -163,7 +218,7 @@ test.describe('DockerLearn Full Platform E2E Verification Suite', () => {
 
     await page.getByRole('button', { name: /Reset Project/i }).click();
     await expect(page.getByText('Step 1 of 10').first()).toBeVisible();
-    await expect(page.getByText('0/10 (0%)').first()).toBeVisible();
+    await expect(page.getByText('0/10 steps completed (0%)')).toBeVisible();
 
     // Verify all 8 labs render bespoke Progressive 2D SVGs without empty text boxes
     for (const projId of ['lab-01', 'lab-02', 'lab-03', 'lab-04', 'lab-05', 'lab-06', 'lab-07', 'lab-08']) {
@@ -223,10 +278,11 @@ test.describe('DockerLearn Full Platform E2E Verification Suite', () => {
     expect(Boolean(lessonsBox && exploreBox && lessonsBox.y < exploreBox.y)).toBe(true);
   });
 
-  test('8. Multi-chapter sidebar accordion, /cheat-sheet redirect & PDF/Markdown cheat sheet downloads', async ({ page }) => {
+  test('8. Single-open sidebar accordion, /cheat-sheet redirect & PDF/Markdown cheat sheet downloads', async ({ page }) => {
     await stubExternalNetwork(page);
 
     await page.addInitScript(() => {
+      localStorage.setItem('dockerlearn-welcome-dismissed', '1');
       localStorage.setItem(
         'dockerlearn-progress',
         JSON.stringify({
@@ -248,14 +304,17 @@ test.describe('DockerLearn Full Platform E2E Verification Suite', () => {
       const parsed = JSON.parse(localStorage.getItem('dockerlearn-progress') || '{}');
       return parsed?.state?.expandedChapterIds ?? [];
     });
-    expect(storedAfterRoute).toEqual(['chapter-01', 'chapter-02', 'chapter-03']);
+    expect(storedAfterRoute).toEqual(['chapter-03']);
 
     const sidebar = page.locator('aside[aria-label="Curriculum chapters"]');
-    await sidebar.getByRole('button', { name: /Why Docker Exists/i }).click();
-    await expect(sidebar.getByRole('button', { name: /Why Docker Exists/i })).toHaveAttribute('aria-expanded', 'false');
+    await expect(sidebar.getByRole('button', { name: /Docker Images/i })).toHaveAttribute('aria-expanded', 'true');
+    // Opening Chapter 01 closes Chapter 03 cleanly (single-open accordion)
     await sidebar.getByRole('button', { name: /Why Docker Exists/i }).click();
     await expect(sidebar.getByRole('button', { name: /Why Docker Exists/i })).toHaveAttribute('aria-expanded', 'true');
-    await expect(sidebar.getByRole('button', { name: /Docker Images/i })).toHaveAttribute('aria-expanded', 'true');
+    await expect(sidebar.getByRole('button', { name: /Docker Images/i })).toHaveAttribute('aria-expanded', 'false');
+    // Clicking already-open Chapter 01 closes it
+    await sidebar.getByRole('button', { name: /Why Docker Exists/i }).click();
+    await expect(sidebar.getByRole('button', { name: /Why Docker Exists/i })).toHaveAttribute('aria-expanded', 'false');
 
     await page.goto('/cheat-sheet', { waitUntil: 'domcontentloaded' });
     await expect(page).toHaveURL(/\/cheatsheet$/);

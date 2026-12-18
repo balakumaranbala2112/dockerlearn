@@ -1,5 +1,5 @@
-import { useEffect, useState, type FocusEvent } from 'react';
-import { useReducedMotion } from 'framer-motion';
+import { useEffect, useRef, useState, type FocusEvent } from 'react';
+import { useInView, useReducedMotion } from 'framer-motion';
 import { DiagramDefs, RegionBox, TechConnector, TechNode } from '../diagramKit';
 import { StepControls } from '../StepControls';
 import { FloatingNodeCallout, type HotspotDetails } from '../FloatingNodeCallout';
@@ -126,10 +126,20 @@ export function DockerArchitectureSvg({
 }: DockerArchitectureSvgProps = {}) {
   const isCompact = useIsCompactDiagram();
   const prefersReducedMotion = useReducedMotion();
+  const containerRef = useRef<HTMLDivElement>(null);
+  const inView = useInView(containerRef, { once: true, amount: 0.15 });
   const [step, setStep] = useState(0);
   const [playing, setPlaying] = useState(() => Boolean(autoPlay && !prefersReducedMotion));
+  const [hasAutoStarted, setHasAutoStarted] = useState(false);
   const [isPausedByInteraction, setIsPausedByInteraction] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (autoPlay && inView && !hasAutoStarted && !prefersReducedMotion) {
+      setHasAutoStarted(true);
+      setPlaying(true);
+    }
+  }, [autoPlay, inView, hasAutoStarted, prefersReducedMotion]);
 
   useEffect(() => {
     if (prefersReducedMotion) {
@@ -159,7 +169,7 @@ export function DockerArchitectureSvg({
   };
 
   return (
-    <div className="w-full">
+    <div ref={containerRef} className="w-full">
       <div
         onMouseEnter={() => setIsPausedByInteraction(true)}
         onMouseLeave={() => setIsPausedByInteraction(false)}

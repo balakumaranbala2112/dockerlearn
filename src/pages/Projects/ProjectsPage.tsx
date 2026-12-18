@@ -1,14 +1,16 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
   BookOpen,
+  Check,
   CheckCircle2,
   Clock,
   FolderGit2,
   Layers,
+  Lock,
   RotateCcw,
   Terminal,
 } from 'lucide-react';
@@ -22,7 +24,11 @@ import {
   executeSimulatedDockerCommand,
   type SimState,
 } from '@/lib/dockerSim/engine';
-import { useLearningStore } from '@/stores/useLearningStore';
+import {
+  getHighestUnlockedStepIndex,
+  sanitizeProjectProgress,
+  useLearningStore,
+} from '@/stores/useLearningStore';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { buildPageResourceJsonLd } from '@/lib/seoSchemas';
 import { cn } from '@/lib/utils';
@@ -55,16 +61,16 @@ export function ProjectsPage() {
       }),
     },
   );
+
   const [searchParams, setSearchParams] = useSearchParams();
   const paramProj = searchParams.get('project');
   const [selectedProjectId, setSelectedProjectId] = useState<string>(
     paramProj && GUIDED_PROJECTS.some((p) => p.id === paramProj)
       ? paramProj
-      : GUIDED_PROJECTS[0].id
+      : GUIDED_PROJECTS[0].id,
   );
   const [checkpointPick, setCheckpointPick] = useState<Record<string, number>>({});
   const [showSandbox, setShowSandbox] = useState(false);
-  const [mobilePanel, setMobilePanel] = useState<'instructions' | 'architecture'>('instructions');
   const [projectSimStates, setProjectSimStates] = useState<Record<string, SimState>>({});
 
   useEffect(() => {
@@ -84,17 +90,30 @@ export function ProjectsPage() {
   const project: GuidedProject =
     GUIDED_PROJECTS.find((p) => p.id === selectedProjectId) ?? GUIDED_PROJECTS[0];
 
-  const savedProgress = projectStepProgress[project.id] ?? { currentStep: 0, completedSteps: [] };
-  const safeStepIdx = Math.min(savedProgress.currentStep, project.steps.length - 1);
-  const step = project.steps[safeStepIdx];
   const totalSteps = project.steps.length;
+  const savedProgress = sanitizeProjectProgress(projectStepProgress[project.id], totalSteps);
+  const highestUnlockedIdx = getHighestUnlockedStepIndex(savedProgress.completedSteps, totalSteps);
+  const safeStepIdx = Math.min(Math.max(0, savedProgress.currentStep), highestUnlockedIdx, totalSteps - 1);
+  const step = project.steps[safeStepIdx];
   const completedCount = savedProgress.completedSteps.length;
   const pct = Math.round((completedCount / totalSteps) * 100);
-  const isProjectDone =
-    completedLabIds.includes(project.id) || completedCount >= totalSteps;
+  const isProjectDone = completedLabIds.includes(project.id) || completedCount >= totalSteps;
 
-  const pickedAnswer = checkpointPick[step.id];
+  const checkpointKey = `${project.id}:${step.id}`;
+  const pickedAnswer = checkpointPick[checkpointKey];
   const isStepDone = savedProgress.completedSteps.includes(safeStepIdx);
+
+  // Sync URL & sanitize stale localStorage progress on mount/project switch without overwriting valid progress
+  useEffect(() => {
+    const raw = projectStepProgress[project.id];
+    if (
+      raw &&
+      (raw.currentStep !== savedProgress.currentStep ||
+        raw.completedSteps.length !== savedProgress.completedSteps.length)
+    ) {
+      setProjectCurrentStep(project.id, savedProgress.currentStep, totalSteps);
+    }
+  }, [project.id, projectStepProgress, savedProgress.currentStep, savedProgress.completedSteps.length, setProjectCurrentStep, totalSteps]);
 
   useEffect(() => {
     setShowSandbox(false);
@@ -105,38 +124,49 @@ export function ProjectsPage() {
     setSearchParams({ project: projId }, { replace: true });
   };
 
+  const handleSelectStep = (idx: number) => {
+    if (idx < 0 || idx > highestUnlockedIdx) return;
+    setProjectCurrentStep(project.id, idx, totalSteps);
+  };
+
+  const handlePreviousStep = () => {
+    if (safeStepIdx <= 0) return;
+    setProjectCurrentStep(project.id, safeStepIdx - 1, totalSteps);
+  };
+
   const handleCheckpointSelect = (optIdx: number) => {
-    setCheckpointPick((prev) => ({ ...prev, [step.id]: optIdx }));
+    setCheckpointPick((prev) => ({ ...prev, [checkpointKey]: optIdx }));
     if (optIdx === step.checkpoint.correctIndex && !isStepDone) {
-      const current = useLearningStore.getState().projectStepProgress[project.id] ?? {
-        currentStep: safeStepIdx,
-        completedSteps: [],
-      };
-      const nextCompleted = current.completedSteps.includes(safeStepIdx)
-        ? current.completedSteps
-        : [...current.completedSteps, safeStepIdx].sort((a, b) => a - b);
-      useLearningStore.setState((state) => ({
-        projectStepProgress: {
-          ...state.projectStepProgress,
-          [project.id]: {
-            currentStep: safeStepIdx,
-            completedSteps: nextCompleted,
-          },
-        },
-      }));
-      if (nextCompleted.length >= totalSteps) {
-        useLearningStore.getState().markLabComplete(project.id);
-      }
+      // Unlocks next step cleanly without forcing a jump before the learner clicks Next
+      markProjectStepComplete(project.id, safeStepIdx, totalSteps, { advance: false });
     }
   };
 
   const handleAdvanceStep = () => {
-    markProjectStepComplete(project.id, safeStepIdx, totalSteps);
+    markProjectStepComplete(project.id, safeStepIdx, totalSteps, { advance: true });
+  };
+
+  const handleResetCurrentProject = () => {
+    resetProjectProgress(project.id);
+    setCheckpointPick((prev) => {
+      const next = { ...prev };
+      for (const key of Object.keys(next)) {
+        if (key.startsWith(`${project.id}:`)) {
+          delete next[key];
+        }
+      }
+      return next;
+    });
+    setProjectSimStates((prev) => {
+      const next = { ...prev };
+      delete next[project.id];
+      return next;
+    });
   };
 
   return (
     <PageContainer className="py-10 sm:py-14">
-      <div className="space-y-10">
+      <div className="mx-auto max-w-6xl space-y-10">
         {/* Top Editorial Header */}
         <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="max-w-3xl space-y-3">
@@ -147,8 +177,8 @@ export function ProjectsPage() {
               8 projects, watching the architecture evolve step by step
             </h1>
             <p className="text-base leading-relaxed text-muted-foreground">
-              Select a stage along the top bar, study the wide 2D architecture diagram on the left,
-              and execute commands, troubleshoot mistakes, and verify checkpoints on the right.
+              Follow each stage sequentially. Every Docker command updates the full-width architecture
+              diagram first, then breaks down how and why the containers changed underneath.
             </p>
           </div>
 
@@ -158,11 +188,11 @@ export function ProjectsPage() {
           </div>
         </header>
 
-        {/* Project Selector */}
+        {/* Project Selector Grid */}
         <section aria-label="Choose a guided project" className="space-y-3">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {GUIDED_PROJECTS.map((proj) => {
-              const pState = projectStepProgress[proj.id] ?? { currentStep: 0, completedSteps: [] };
+              const pState = sanitizeProjectProgress(projectStepProgress[proj.id], proj.steps.length);
               const doneSteps = pState.completedSteps.length;
               const finished =
                 completedLabIds.includes(proj.id) || doneSteps >= proj.steps.length;
@@ -177,14 +207,14 @@ export function ProjectsPage() {
                     'flex min-h-[82px] flex-col justify-between rounded-2xl p-4 text-left transition-all cursor-pointer',
                     selected
                       ? 'bg-brand text-brand-foreground shadow-sm'
-                      : 'bg-surface/75 text-foreground hover:bg-surface'
+                      : 'bg-surface/75 text-foreground hover:bg-surface',
                   )}
                 >
                   <div className="flex w-full items-center justify-between gap-2">
                     <span
                       className={cn(
                         'inline-flex items-center gap-1.5 font-mono text-[13px] font-semibold',
-                        selected ? 'text-brand-foreground/90' : 'text-brand'
+                        selected ? 'text-brand-foreground/90' : 'text-brand',
                       )}
                     >
                       <FolderGit2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -198,7 +228,7 @@ export function ProjectsPage() {
                           ? 'bg-brand-foreground/20 text-brand-foreground'
                           : finished
                             ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                            : 'bg-background text-muted-foreground'
+                            : 'bg-background text-muted-foreground',
                       )}
                     >
                       {finished && <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />}
@@ -213,158 +243,154 @@ export function ProjectsPage() {
           </div>
         </section>
 
-        {/* Horizontal Project Metadata + Stage Navigation Bar */}
-        <section
-          aria-label="Project overview and stage navigation"
-          className="space-y-5 rounded-3xl bg-surface/75 p-5 sm:p-6"
-        >
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-            <div className="space-y-1.5 min-w-0">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <span className="rounded-full bg-background px-3 py-1 font-mono text-[12.5px] font-semibold text-brand">
-                  {project.level}
-                </span>
-                <span className="inline-flex items-center gap-1 text-[13px] text-muted-foreground">
-                  <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                  ~{project.estimatedMinutes} min
-                </span>
-                <span className="font-mono text-[13px] font-semibold text-brand">
-                  {completedCount}/{totalSteps} ({pct}%)
-                </span>
-              </div>
-              <h2 className="font-display text-xl font-bold text-foreground sm:text-2xl">
-                {project.number}. {project.title}
-              </h2>
-              <p className="max-w-3xl text-sm leading-relaxed text-muted-foreground">
-                {project.summary}
-              </p>
-              {project.prerequisites && project.prerequisites.length > 0 && (
-                <p className="text-[13px] leading-relaxed text-muted-foreground">
-                  <span className="font-semibold text-foreground">Helpful first: </span>
-                  {project.prerequisites.join(', ')}
-                </p>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-              <Link
-                to={project.relatedDoc}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-background px-3.5 py-2 text-[13px] font-semibold text-foreground hover:text-brand transition-colors"
-              >
-                <BookOpen className="h-3.5 w-3.5 text-brand" aria-hidden="true" />
-                <span>Related Lesson</span>
-              </Link>
-              <button
-                type="button"
-                onClick={() => {
-                  resetProjectProgress(project.id);
-                  setCheckpointPick({});
-                  setProjectSimStates((prev) => {
-                    const next = { ...prev };
-                    delete next[project.id];
-                    return next;
-                  });
-                }}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-background px-3.5 py-2 text-[13px] font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-              >
-                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Reset Project</span>
-              </button>
-            </div>
-          </div>
-
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-background">
-            <div
-              className="h-full rounded-full bg-brand transition-all duration-300"
-              style={{ width: `${pct}%` }}
-            />
-          </div>
-
-          {/* Horizontal Stage Pills */}
-          <nav
-            aria-label="Steps in current project"
-            className="grid grid-cols-2 gap-2 sm:grid-cols-5 xl:grid-cols-10"
-          >
-            {project.steps.map((st, idx) => {
-              const done = savedProgress.completedSteps.includes(idx);
-              const current = idx === safeStepIdx;
-              return (
-                <button
-                  key={st.id}
-                  type="button"
-                  onClick={() => {
-                    setProjectCurrentStep(project.id, idx);
-                  }}
-                  title={st.title}
-                  aria-current={current ? 'step' : undefined}
-                  className={cn(
-                    'flex min-h-[44px] items-center gap-2 rounded-xl px-2.5 py-2 text-left text-[13px] transition-colors cursor-pointer',
-                    current
-                      ? 'bg-brand text-brand-foreground font-semibold'
-                      : done
-                        ? 'bg-background text-foreground hover:bg-background/80'
-                        : 'bg-background/55 text-muted-foreground hover:bg-background hover:text-foreground'
-                  )}
-                >
-                  <span
-                    className={cn(
-                      'inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full font-mono text-[12.5px] font-bold',
-                      current
-                        ? 'bg-brand-foreground/20 text-brand-foreground'
-                        : done
-                          ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
-                          : 'bg-surface text-muted-foreground'
-                    )}
-                  >
-                    {done && !current ? '✓' : idx + 1}
-                  </span>
-                  <span className="truncate">{st.title}</span>
-                </button>
-              );
-            })}
-          </nav>
-        </section>
-
-        {/* Mobile/Tablet View Switcher (< lg) */}
-        <div
-          className="flex flex-wrap gap-2 lg:hidden"
-          role="tablist"
-          aria-label="Project workspace panels"
-        >
-          {(
-            [
-              { id: 'instructions', label: `Instructions (${safeStepIdx + 1}/${totalSteps})` },
-              { id: 'architecture', label: 'Live 2D Architecture' },
-            ] as const
-          ).map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={mobilePanel === tab.id}
-              onClick={() => setMobilePanel(tab.id)}
-              className={cn(
-                'min-h-[42px] rounded-full px-4 py-1.5 text-[13px] font-semibold transition-colors cursor-pointer',
-                mobilePanel === tab.id
-                  ? 'bg-foreground text-background'
-                  : 'bg-surface text-muted-foreground hover:text-foreground'
-              )}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-
-        {/* 2-Panel Desktop Workspace (~67% Architecture | ~33% Instructions) */}
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
-          {/* LEFT MAIN PANEL (~67% width): Wide Progressive 2D Architecture */}
+        {/* Continuous Single-Column Project Experience */}
+        <article className="space-y-8">
+          {/* 1 & 2. Project Title, Description, Progress & Sequential Step Strip */}
           <section
-            aria-label="Live container architecture"
-            className={cn(
-              'min-w-0 space-y-4 lg:col-span-8 lg:sticky lg:top-20',
-              mobilePanel === 'architecture' ? 'block' : 'hidden lg:block'
-            )}
+            aria-label="Project overview and step progression"
+            className="space-y-5 rounded-3xl bg-surface/75 p-5 sm:p-7"
           >
+            <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+              <div className="min-w-0 space-y-2">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span className="rounded-full bg-background px-3 py-1 font-mono text-[12.5px] font-semibold text-brand">
+                    {project.level}
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-[13px] text-muted-foreground">
+                    <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                    ~{project.estimatedMinutes} min
+                  </span>
+                  <span className="font-mono text-[13px] font-semibold text-brand">
+                    {completedCount}/{totalSteps} steps completed ({pct}%)
+                  </span>
+                </div>
+                <h2 className="font-display text-2xl font-bold text-foreground sm:text-3xl">
+                  {project.number}. {project.title}
+                </h2>
+                <p className="max-w-3xl text-base leading-relaxed text-prose">
+                  {project.summary}
+                </p>
+                {project.prerequisites && project.prerequisites.length > 0 && (
+                  <p className="text-[13px] leading-relaxed text-muted-foreground">
+                    <span className="font-semibold text-foreground">Helpful first: </span>
+                    {project.prerequisites.join(', ')}
+                  </p>
+                )}
+              </div>
+
+              <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+                <Link
+                  to={project.relatedDoc}
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-background px-3.5 py-2 text-[13px] font-semibold text-foreground hover:text-brand transition-colors"
+                >
+                  <BookOpen className="h-3.5 w-3.5 text-brand" aria-hidden="true" />
+                  <span>Related Lesson</span>
+                </Link>
+                <button
+                  type="button"
+                  onClick={handleResetCurrentProject}
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-background px-3.5 py-2 text-[13px] font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Reset Project</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="h-2 w-full overflow-hidden rounded-full bg-background">
+              <div
+                className="h-full rounded-full bg-brand transition-all duration-300"
+                style={{ width: `${pct}%` }}
+              />
+            </div>
+
+            {/* Sequential Step Progression: 01 -> 02 -> 03 ... with Locked Future Steps */}
+            <nav
+              aria-label="Steps in current project"
+              className="flex items-center gap-1.5 overflow-x-auto pb-1 docs-scrollbar"
+            >
+              {project.steps.map((st, idx) => {
+                const done = savedProgress.completedSteps.includes(idx);
+                const current = idx === safeStepIdx;
+                const unlocked = idx <= highestUnlockedIdx;
+                const labelNum = String(idx + 1).padStart(2, '0');
+
+                return (
+                  <Fragment key={st.id}>
+                    <button
+                      type="button"
+                      disabled={!unlocked}
+                      onClick={() => handleSelectStep(idx)}
+                      title={
+                        unlocked
+                          ? `Step ${labelNum}: ${st.title}`
+                          : `Complete Step ${String(highestUnlockedIdx + 1).padStart(2, '0')} first to unlock Step ${labelNum}`
+                      }
+                      aria-current={current ? 'step' : undefined}
+                      aria-label={`Step ${labelNum}: ${st.title}${!unlocked ? ' (locked)' : done ? ' (completed)' : ''}`}
+                      className={cn(
+                        'inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 font-mono text-[13px] transition-colors',
+                        current
+                          ? 'bg-brand text-brand-foreground font-bold cursor-pointer'
+                          : done
+                            ? 'bg-background text-foreground font-semibold hover:bg-background/80 cursor-pointer'
+                            : unlocked
+                              ? 'bg-background text-foreground font-semibold ring-1 ring-brand/35 cursor-pointer'
+                              : 'bg-background/45 text-muted-foreground/65 cursor-not-allowed opacity-70',
+                      )}
+                    >
+                      {done && !current ? (
+                        <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                      ) : !unlocked ? (
+                        <Lock className="h-3 w-3 opacity-70" aria-hidden="true" />
+                      ) : null}
+                      <span>{labelNum}</span>
+                    </button>
+                    {idx < project.steps.length - 1 && (
+                      <ArrowRight
+                        className={cn(
+                          'h-3.5 w-3.5 shrink-0',
+                          idx < highestUnlockedIdx ? 'text-brand/70' : 'text-muted-foreground/40',
+                        )}
+                        aria-hidden="true"
+                      />
+                    )}
+                  </Fragment>
+                );
+              })}
+            </nav>
+          </section>
+
+          {/* 3. Current Step Heading & Objective */}
+          <section aria-label="Current project step" className="space-y-4">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="rounded-full bg-brand-subtle px-3.5 py-1 font-mono text-[13px] font-semibold text-brand">
+                Step {safeStepIdx + 1} of {totalSteps}
+              </span>
+              {isStepDone && (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3 py-1 text-[13px] font-semibold text-emerald-700 dark:text-emerald-300">
+                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  Completed
+                </span>
+              )}
+            </div>
+
+            <h3 className="font-display text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+              {step.title}
+            </h3>
+
+            <div className="rounded-2xl bg-surface/65 p-4 sm:p-5">
+              <p className="font-mono text-[12.5px] font-semibold uppercase tracking-wider text-brand">
+                Step Objective
+              </p>
+              <p className="mt-1.5 text-base leading-relaxed text-foreground">
+                {step.goal}
+              </p>
+            </div>
+          </section>
+
+          {/* 4 & 8. Full-Width Architecture Diagram (Directly Above Explanations) */}
+          <section aria-label="Live container architecture" className="w-full">
             <ProgressiveProjectArchitecture
               project={project}
               step={step}
@@ -372,233 +398,193 @@ export function ProjectsPage() {
             />
           </section>
 
-          {/* RIGHT PANEL (~33% width): Instructions, Commands, Output, Errors & Checkpoint */}
-          <section
-            aria-label="Step instructions and checkpoint"
-            className={cn(
-              'min-w-0 space-y-6 lg:col-span-4',
-              mobilePanel === 'instructions' ? 'block' : 'hidden lg:block'
-            )}
-          >
-            <article className="space-y-5 rounded-3xl bg-surface/55 p-5 sm:p-6">
-              <div className="space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="rounded-full bg-brand-subtle px-3 py-1 font-mono text-[13px] font-semibold text-brand">
-                    Step {safeStepIdx + 1} of {totalSteps}
-                  </span>
+          {/* 5. Current Step Explanation (Below Architecture Diagram) */}
+          <section aria-label="Step explanation" className="mx-auto max-w-4xl space-y-6">
+            <div className="rounded-2xl bg-surface/60 p-5 sm:p-6 space-y-2">
+              <h4 className="font-mono text-[13px] font-semibold uppercase tracking-wider text-brand">
+                What happens behind the scenes
+              </h4>
+              <p className="text-base leading-relaxed text-foreground">
+                {step.whatThisDoes}
+              </p>
+            </div>
 
-                  <span className="lg:hidden font-mono text-[12.5px] font-semibold text-muted-foreground">
-                    {completedCount}/{totalSteps} ({pct}%)
-                  </span>
-
-                  {isStepDone && (
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3 py-1 text-[13px] font-semibold text-emerald-700 dark:text-emerald-300">
-                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      Completed
-                    </span>
-                  )}
-                </div>
-
-                <h2 className="font-display text-xl font-bold tracking-tight text-foreground sm:text-2xl">
-                  {step.title}
-                </h2>
-
-                <div className="rounded-2xl bg-background/90 p-3.5">
-                  <p className="font-mono text-[12.5px] font-semibold uppercase tracking-wider text-brand">
-                    Objective
-                  </p>
-                  <p className="mt-1 text-sm font-medium leading-relaxed text-foreground">
-                    {step.goal}
-                  </p>
-                </div>
-              </div>
-
-              {/* Command or Code */}
-              <div className="space-y-2">
-                <p className="font-mono text-[12.5px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  {step.language === 'bash' ? 'Command' : 'Configuration'}
-                </p>
-                {step.language === 'bash' ? (
-                  <TerminalBlock
-                    command={step.commandOrCode}
-                    output={step.expectedOutput}
-                    title={`Step ${safeStepIdx + 1} Terminal`}
-                  />
-                ) : (
-                  <CodeBlock
-                    code={step.commandOrCode}
-                    language={step.language}
-                    filename={step.filename ?? `Step ${safeStepIdx + 1}`}
-                  />
-                )}
-              </div>
-
-              {/* Explanation */}
-              <div className="space-y-1.5 rounded-2xl bg-background/85 p-4">
-                <h3 className="font-mono text-[12.5px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  What this does
-                </h3>
-                <p className="text-sm leading-relaxed text-foreground">{step.whatThisDoes}</p>
-              </div>
-
-              {step.language !== 'bash' && (
-                <div className="space-y-1.5">
-                  <h3 className="font-mono text-[12.5px] font-semibold uppercase tracking-wider text-muted-foreground">
-                    Expected Result
-                  </h3>
-                  <pre className="overflow-x-auto rounded-2xl bg-zinc-950 p-3.5 font-mono text-[12.5px] leading-relaxed text-zinc-200 dark:bg-zinc-900">
-                    {step.expectedOutput}
-                  </pre>
-                </div>
-              )}
-
-              {/* Common Error */}
-              <div className="space-y-1.5 rounded-2xl bg-amber-500/12 p-4">
-                <div className="flex items-center gap-2 font-mono text-[12.5px] font-semibold uppercase tracking-wider text-amber-800 dark:text-amber-300">
-                  <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>Common error &amp; fix</span>
-                </div>
-                <p className="text-sm font-semibold text-foreground">
-                  Symptom: <span className="font-mono font-normal">{step.commonError.symptom}</span>
-                </p>
-                <p className="text-sm leading-relaxed text-foreground">
-                  Fix: {step.commonError.fix}
-                </p>
-              </div>
-
-              {/* Checkpoint */}
-              <div className="space-y-3 rounded-2xl bg-background p-4">
-                <p className="font-mono text-[12.5px] font-semibold uppercase tracking-wider text-brand">
-                  Step {safeStepIdx + 1} Checkpoint
-                </p>
-                <p className="text-sm font-semibold text-foreground">{step.checkpoint.question}</p>
-
-                <div className="space-y-2 pt-1">
-                  {step.checkpoint.options.map((opt, optIdx) => {
-                    const isSelected = pickedAnswer === optIdx;
-                    const isRight = optIdx === step.checkpoint.correctIndex;
-                    let pillStyle = 'bg-surface/80 text-foreground hover:bg-surface';
-                    if (pickedAnswer !== undefined) {
-                      if (isSelected && isRight) {
-                        pillStyle = 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-200 font-semibold';
-                      } else if (isSelected && !isRight) {
-                        pillStyle = 'bg-rose-500/20 text-rose-800 dark:text-rose-200';
-                      } else if (isRight) {
-                        pillStyle = 'bg-emerald-500/12 text-foreground';
-                      }
-                    }
-                    return (
-                      <button
-                        key={opt}
-                        type="button"
-                        onClick={() => handleCheckpointSelect(optIdx)}
-                        className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-3.5 py-2 text-left text-sm transition-colors cursor-pointer ${pillStyle}`}
-                      >
-                        <span className="font-mono text-[12.5px] font-bold opacity-75">
-                          {String.fromCharCode(65 + optIdx)}.
-                        </span>
-                        <span>{opt}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {pickedAnswer !== undefined && (
-                  <p
-                    className={`rounded-xl p-3 text-sm leading-relaxed ${
-                      pickedAnswer === step.checkpoint.correctIndex
-                        ? 'bg-emerald-500/12 text-foreground'
-                        : 'bg-rose-500/12 text-foreground'
-                    }`}
-                  >
-                    <strong>
-                      {pickedAnswer === step.checkpoint.correctIndex ? 'Correct: ' : 'Not quite: '}
-                    </strong>
-                    {step.checkpoint.explanation}
-                  </p>
-                )}
-              </div>
-
-              {/* Mobile quick jump to Live Architecture + Browser Sandbox */}
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setMobilePanel('architecture')}
-                  className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-background px-3.5 py-2 text-[13px] font-semibold text-foreground hover:text-brand transition-colors cursor-pointer lg:hidden"
-                >
-                  <Layers className="h-4 w-4 text-brand" aria-hidden="true" />
-                  <span>Inspect architecture diagram</span>
-                </button>
-
+            {/* 6. Docker Command or Configuration */}
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="font-mono text-[13px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  {step.language === 'bash' ? 'Run this command' : 'Configuration file'}
+                </h4>
                 <button
                   type="button"
                   onClick={() => setShowSandbox((s) => !s)}
-                  className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-background px-3.5 py-2 text-[13px] font-semibold text-foreground hover:text-brand transition-colors cursor-pointer"
+                  className="inline-flex min-h-[38px] items-center gap-2 rounded-xl bg-surface px-3.5 py-1.5 text-[13px] font-semibold text-foreground hover:text-brand transition-colors cursor-pointer"
                 >
                   <Terminal className="h-4 w-4 text-brand" aria-hidden="true" />
                   <span>{showSandbox ? 'Hide simulated sandbox' : 'Try in simulated sandbox'}</span>
                 </button>
               </div>
 
-              {showSandbox && (
-                <SimulatedDockerTerminal
-                  key={project.id}
-                  state={projectSimStates[project.id] ?? buildSeededStateUpToStep(project.steps, safeStepIdx)}
-                  onStateChange={(next) =>
-                    setProjectSimStates((prev) => ({ ...prev, [project.id]: next }))
-                  }
-                  quickCommands={step.language === 'bash' ? [step.commandOrCode] : ['docker ps', 'docker images']}
-                  showTopology={false}
-                  initialBanner={`Simulated Sandbox (no live Docker engine). Seeded up to Step ${safeStepIdx + 1}.`}
+              {step.language === 'bash' ? (
+                <TerminalBlock
+                  command={step.commandOrCode}
+                  output={step.expectedOutput}
+                  title={`Step ${safeStepIdx + 1} Terminal`}
+                />
+              ) : (
+                <CodeBlock
+                  code={step.commandOrCode}
+                  language={step.language}
+                  filename={step.filename ?? `Step ${safeStepIdx + 1}`}
                 />
               )}
 
-              {isProjectDone && safeStepIdx === totalSteps - 1 && (
-                <div className="flex flex-col gap-3 rounded-2xl bg-emerald-500/15 p-4">
-                  <p className="inline-flex items-center gap-2 text-sm font-bold text-emerald-800 dark:text-emerald-200">
-                    <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                    Project {project.number} completed!
-                  </p>
-                  {Number(project.number) < GUIDED_PROJECTS.length && (
-                    <button
-                      type="button"
-                      onClick={() => handleSelectProject(`lab-0${Number(project.number) + 1}`)}
-                      className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-brand-foreground hover:opacity-90 cursor-pointer"
-                    >
-                      <span>Start Project 0{Number(project.number) + 1}</span>
-                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                  )}
+              {showSandbox && (
+                <div className="pt-2">
+                  <SimulatedDockerTerminal
+                    key={`${project.id}-${safeStepIdx}`}
+                    state={projectSimStates[project.id] ?? buildSeededStateUpToStep(project.steps, safeStepIdx)}
+                    onStateChange={(next) =>
+                      setProjectSimStates((prev) => ({ ...prev, [project.id]: next }))
+                    }
+                    quickCommands={step.language === 'bash' ? [step.commandOrCode] : ['docker ps', 'docker images']}
+                    showTopology={false}
+                    initialBanner={`Simulated Sandbox (no live Docker engine). Seeded up to Step ${safeStepIdx + 1}.`}
+                  />
                 </div>
               )}
+            </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                <button
-                  type="button"
-                  disabled={safeStepIdx === 0}
-                  onClick={() => setProjectCurrentStep(project.id, safeStepIdx - 1)}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-background px-4 py-2.5 text-sm font-medium text-foreground disabled:opacity-40 hover:bg-muted transition-colors cursor-pointer"
-                >
-                  <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                  <span>Previous</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleAdvanceStep}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-brand px-5 py-2.5 text-sm font-semibold text-brand-foreground hover:opacity-90 transition-opacity cursor-pointer"
-                >
-                  <span>
-                    {safeStepIdx + 1 < totalSteps
-                      ? 'Mark Complete & Next Step'
-                      : 'Complete Project'}
-                  </span>
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </button>
+            {/* 7. Expected Terminal Output (when command block above was YAML/Dockerfile/text) */}
+            {step.language !== 'bash' && (
+              <div className="space-y-2">
+                <h4 className="font-mono text-[13px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  Expected Result
+                </h4>
+                <pre className="overflow-x-auto rounded-2xl bg-zinc-950 p-4 font-mono text-[13px] leading-relaxed text-zinc-200 dark:bg-zinc-900">
+                  {step.expectedOutput}
+                </pre>
               </div>
-            </article>
+            )}
+
+            {/* 9. Common Mistake & Troubleshooting */}
+            <div className="space-y-2 rounded-2xl bg-amber-500/12 p-5">
+              <div className="flex items-center gap-2 font-mono text-[13px] font-semibold uppercase tracking-wider text-amber-800 dark:text-amber-300">
+                <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Common mistake &amp; fix</span>
+              </div>
+              <p className="text-sm font-semibold text-foreground">
+                Symptom: <span className="font-mono font-normal">{step.commonError.symptom}</span>
+              </p>
+              <p className="text-sm leading-relaxed text-foreground">
+                Fix: {step.commonError.fix}
+              </p>
+            </div>
+
+            {/* 10. Step Checkpoint */}
+            <div className="space-y-3 rounded-2xl bg-surface/70 p-5 sm:p-6">
+              <p className="font-mono text-[13px] font-semibold uppercase tracking-wider text-brand">
+                Step {safeStepIdx + 1} Checkpoint
+              </p>
+              <p className="text-base font-semibold text-foreground">{step.checkpoint.question}</p>
+
+              <div className="space-y-2 pt-1">
+                {step.checkpoint.options.map((opt, optIdx) => {
+                  const isSelected = pickedAnswer === optIdx;
+                  const isRight = optIdx === step.checkpoint.correctIndex;
+                  let pillStyle = 'bg-background text-foreground hover:bg-background/80';
+                  if (pickedAnswer !== undefined) {
+                    if (isSelected && isRight) {
+                      pillStyle = 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-200 font-semibold';
+                    } else if (isSelected && !isRight) {
+                      pillStyle = 'bg-rose-500/20 text-rose-800 dark:text-rose-200';
+                    } else if (isRight) {
+                      pillStyle = 'bg-emerald-500/12 text-foreground';
+                    }
+                  }
+                  return (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => handleCheckpointSelect(optIdx)}
+                      className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-4 py-2.5 text-left text-sm transition-colors cursor-pointer ${pillStyle}`}
+                    >
+                      <span className="font-mono text-[13px] font-bold opacity-75">
+                        {String.fromCharCode(65 + optIdx)}.
+                      </span>
+                      <span>{opt}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {pickedAnswer !== undefined && (
+                <p
+                  className={`rounded-xl p-3.5 text-sm leading-relaxed ${
+                    pickedAnswer === step.checkpoint.correctIndex
+                      ? 'bg-emerald-500/12 text-foreground'
+                      : 'bg-rose-500/12 text-foreground'
+                  }`}
+                >
+                  <strong>
+                    {pickedAnswer === step.checkpoint.correctIndex ? 'Correct: ' : 'Not quite: '}
+                  </strong>
+                  {step.checkpoint.explanation}
+                </p>
+              )}
+            </div>
+
+            {isProjectDone && safeStepIdx === totalSteps - 1 && (
+              <div className="flex flex-col gap-3 rounded-2xl bg-emerald-500/15 p-5 sm:flex-row sm:items-center sm:justify-between">
+                <p className="inline-flex items-center gap-2 text-base font-bold text-emerald-800 dark:text-emerald-200">
+                  <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
+                  Project {project.number} completed!
+                </p>
+                {Number(project.number) < GUIDED_PROJECTS.length && (
+                  <button
+                    type="button"
+                    onClick={() => handleSelectProject(`lab-0${Number(project.number) + 1}`)}
+                    className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-brand px-5 py-2.5 text-sm font-semibold text-brand-foreground hover:opacity-90 cursor-pointer"
+                  >
+                    <span>Start Project 0{Number(project.number) + 1}</span>
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+            )}
+
+            {/* 11. Previous & Next Navigation Buttons */}
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+              <button
+                type="button"
+                disabled={safeStepIdx === 0}
+                onClick={handlePreviousStep}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-surface px-5 py-2.5 text-sm font-medium text-foreground disabled:opacity-40 hover:bg-muted transition-colors cursor-pointer"
+              >
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                <span>Previous Step</span>
+              </button>
+
+              <span className="inline-flex items-center gap-1.5 font-mono text-[13px] text-muted-foreground">
+                <Layers className="h-4 w-4 text-brand" aria-hidden="true" />
+                Step {safeStepIdx + 1} / {totalSteps}
+              </span>
+
+              <button
+                type="button"
+                onClick={handleAdvanceStep}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-brand px-6 py-2.5 text-sm font-semibold text-brand-foreground hover:opacity-90 transition-opacity cursor-pointer"
+              >
+                <span>
+                  {safeStepIdx + 1 < totalSteps
+                    ? 'Mark Complete & Next Step'
+                    : 'Complete Project'}
+                </span>
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
           </section>
-        </div>
+        </article>
       </div>
     </PageContainer>
   );

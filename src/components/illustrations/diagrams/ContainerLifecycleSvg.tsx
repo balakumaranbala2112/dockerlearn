@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { DiagramDefs, RegionBox, TechConnector, TechNode } from '../diagramKit';
+import { DiagramDefs, TechConnector } from '../diagramKit';
 import { StepControls } from '../StepControls';
 import { FloatingNodeCallout, type HotspotDetails } from '../FloatingNodeCallout';
 import { useIsCompactDiagram } from '../useIllustrationLayout';
@@ -9,75 +9,154 @@ const DETAILS: Record<string, HotspotDetails> = {
     title: 'Created State',
     subtitle: 'docker create (or Step 1 of docker run)',
     description:
-      'Docker writes the container config, allocates the writable OverlayFS upperdir, and prepares veth interfaces, without starting PID 1 yet.',
+      'Docker writes the container metadata config, allocates the thin writable OverlayFS upperdir, and prepares virtual interfaces, without starting PID 1 yet.',
     cliCommand: 'docker create --name web -p 8080:80 nginx:alpine',
   },
   running: {
     title: 'Running State',
-    subtitle: 'docker start / docker run (PID 1 active)',
+    subtitle: 'docker start / docker run (PID 1 live)',
     description:
-      'PID 1 executes inside isolated namespaces and cgroups. The container remains Running until PID 1 exits, crashes, pauses, or receives SIGTERM/SIGKILL.',
+      'PID 1 executes inside isolated Linux namespaces and cgroups. The container stays Running until PID 1 exits, crashes, pauses, or receives SIGTERM/SIGKILL.',
     cliCommand: 'docker run -d --name web -p 8080:80 nginx:alpine',
   },
   paused: {
     title: 'Paused State',
     subtitle: 'docker pause / docker unpause',
     description:
-      'Linux cgroups v2 freezer suspends all container threads in memory. RAM and network sockets remain allocated; docker unpause resumes immediately.',
+      'cgroups freezer suspends every process thread in RAM without releasing memory or closing sockets; docker unpause resumes immediately.',
     cliCommand: 'docker pause web && docker unpause web',
   },
   restarting: {
     title: 'Restarting State',
-    subtitle: '--restart policy (always | unless-stopped | on-failure)',
+    subtitle: '--restart policy (unless-stopped | always | on-failure)',
     description:
-      'After an unexpected crash or OOMKilled exit, dockerd enters exponential backoff before invoking containerd + runc to restart PID 1.',
+      'Automatic daemon backoff after an unexpected crash or OOM exit. Differs from manual `docker restart web`, which stops and starts even whenHealthy.',
     cliCommand: 'docker run -d --restart unless-stopped api:1.0',
   },
   exited: {
     title: 'Exited State',
     subtitle: 'Exit 0 (clean) · Exit 1 (app error) · Exit 137 (SIGKILL / OOM)',
     description:
-      'PID 1 has terminated. Container stdout/stderr logs and any files written in the writable top layer remain readable until docker rm.',
+      'PID 1 terminated, so CPU/RAM use is 0. However, the container still exists on disk with its logs and writable upperdir intact and can be started again.',
     cliCommand: 'docker stop -t 10 web',
   },
   dead: {
     title: 'Dead State',
-    subtitle: 'Unrecoverable Daemon / Storage / Hook Failure',
+    subtitle: 'Unrecoverable Daemon / Storage Teardown Error',
     description:
-      'A partially broken container where deletion or runtime teardown failed cleanly. Needs manual inspection or forced removal.',
+      'A broken container whose runtime cleanup or device unmount failed cleanly. Requires manual host cleanup or `docker rm -f`.',
     cliCommand: 'docker rm -f <container>',
   },
   removed: {
     title: 'Removed',
-    subtitle: 'docker rm (or --rm auto-cleanup)',
+    subtitle: 'docker rm (or --rm auto-delete on exit)',
     description:
-      'Deletes the container metadata and its ephemeral writable layer from disk. Base OCI image layers and named volumes remain untouched.',
+      'Deletes container config metadata and destroys its ephemeral writable layer. Read-only OCI image layers and named volumes remain intact.',
     cliCommand: 'docker rm web',
   },
 };
 
 const STEPS = [
   {
-    title: '1. Create & Start (Created -> Running)',
+    title: '1. Create & Start (or `docker run` shortcut)',
     description:
-      'docker create prepares container metadata and filesystem; docker start launches PID 1. docker run performs both transitions in one command.',
+      '`docker create` prepares namespaces and the writable layer (Created); `docker start` boots PID 1 (Running). `docker run` executes both in one command.',
   },
   {
-    title: '2. Pause & Unpause (cgroups freezer)',
+    title: '2. Pause, Unpause & Manual Restart',
     description:
-      'docker pause freezes all processes in RAM without closing sockets; docker unpause resumes execution immediately.',
+      '`docker pause` freezes threads via cgroups (`unpause` resumes). `docker restart` sends SIGTERM then restarts PID 1 cleanly.',
   },
   {
-    title: '3. Stop Gracefully or Crash-Restart (SIGTERM / --restart)',
+    title: '3. Stop / Crash -> Exited vs Restarting Loop',
     description:
-      'docker stop sends SIGTERM (10s grace before SIGKILL -> Exited 137). Non-zero exits trigger Restarting if a --restart policy matches.',
+      '`docker stop` sends SIGTERM (10s grace, then SIGKILL -> Exit 137). An exited container still exists on disk; a `--restart` policy triggers Restarting backoff.',
   },
   {
-    title: '4. Recover, Die, or Remove cleanly',
+    title: '4. Recover (`docker start`), Remove (`docker rm`), or Fail (`Dead`)',
     description:
-      'Exited containers can restart via docker start or be deleted via docker rm (--rm automates this). Unrecoverable cleanup errors land in Dead.',
+      'Stopped containers can resume with `docker start` or be permanently deleted via `docker rm` (`--rm` runs this automatically). Unrecoverable teardown errors land in Dead.',
   },
 ];
+
+interface StatePillProps {
+  cx: number;
+  cy: number;
+  w: number;
+  h: number;
+  title: string;
+  subtitle: string;
+  accent: string;
+  fill?: string;
+  dashed?: boolean;
+  active?: boolean;
+  onClick: () => void;
+}
+
+function StatePill({
+  cx,
+  cy,
+  w,
+  h,
+  title,
+  subtitle,
+  accent,
+  fill = 'var(--surface-elevated)',
+  dashed = false,
+  active = false,
+  onClick,
+}: StatePillProps) {
+  const x = cx - w / 2;
+  const y = cy - h / 2;
+  return (
+    <g
+      role="button"
+      tabIndex={0}
+      onClick={onClick}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onClick();
+        }
+      }}
+      style={{ cursor: 'pointer' }}
+      className="focus:outline-none"
+    >
+      <rect
+        x={x}
+        y={y}
+        width={w}
+        height={h}
+        rx={h / 2}
+        fill={fill}
+        stroke={active ? 'var(--brand)' : accent}
+        strokeWidth={active ? 2.6 : 1.8}
+        strokeDasharray={dashed ? '6 4' : undefined}
+      />
+      <circle cx={x + 22} cy={cy - 7} r={5} fill={accent} />
+      <text
+        x={x + 34}
+        y={cy - 2}
+        fill="var(--foreground)"
+        fontSize="15.5"
+        fontWeight="700"
+        fontFamily="var(--font-diagram)"
+      >
+        {title}
+      </text>
+      <text
+        x={cx}
+        y={cy + 16}
+        textAnchor="middle"
+        fill="var(--muted-foreground)"
+        fontSize="12.5"
+        fontFamily="var(--font-mono)"
+      >
+        {subtitle}
+      </text>
+    </g>
+  );
+}
 
 export function ContainerLifecycleSvg() {
   const isCompact = useIsCompactDiagram();
@@ -103,279 +182,290 @@ export function ContainerLifecycleSvg() {
     <div>
       {isCompact ? (
         <svg
-          viewBox="0 0 380 610"
+          viewBox="0 0 380 620"
           className="h-auto w-full select-none"
           role="img"
-          aria-label="Container lifecycle states and transitions"
+          aria-label="Container lifecycle state machine across all 7 states"
         >
           <DiagramDefs idPrefix="life-m" />
-          <RegionBox
-            x={10}
-            y={8}
-            width={360}
-            height={594}
-            title="Container State Machine"
-            subtitle="7 OCI / Engine states"
-            stroke="var(--ch-02)"
-          />
-          <TechNode x={28} y={44} width={210} height={54} title="Created" subtitle="docker create" glyph="build" accent="var(--ch-01)" active={step === 0} onClick={() => setSelected('created')} />
-          <TechConnector d="M 133 98 L 133 130" label="start" labelX={164} labelY={114} active={step === 0} animatePacket={playing} idPrefix="life-m" />
+          <StatePill cx={190} cy={46} w={236} h={58} title="Created" subtitle="docker create" accent="var(--ch-01)" active={step === 0} onClick={() => setSelected('created')} />
+          <TechConnector d="M 190 75 L 190 116" label="docker start" labelX={242} labelY={98} active={step === 0} animatePacket={playing && step === 0} idPrefix="life-m" />
 
-          <TechNode x={28} y={132} width={210} height={58} title="Running" subtitle="PID 1 executing" glyph="container" dashed accent="var(--brand)" fill="var(--brand-subtle)" active={step <= 1} onClick={() => setSelected('running')} />
-          <TechNode x={256} y={136} width={102} height={50} title="Paused" subtitle="freezer" glyph="lock" accent="var(--warning)" active={step === 1} onClick={() => setSelected('paused')} />
-          <TechConnector d="M 238 161 L 256 161" variant="bidirectional" active={step === 1} color="var(--warning)" idPrefix="life-m" />
+          <StatePill cx={190} cy={150} w={260} h={64} title="Running" subtitle="PID 1 active (run = create + start)" accent="var(--brand)" fill="var(--brand-subtle)" active={step <= 1} onClick={() => setSelected('running')} />
+          <TechConnector d="M 190 182 L 190 222" label="pause / unpause" labelX={250} labelY={204} variant="bidirectional" color="var(--warning)" active={step === 1} idPrefix="life-m" />
 
-          <TechConnector d="M 133 190 L 133 236" label="SIGTERM / exit" labelX={188} labelY={212} active={step === 2} color="var(--warning)" idPrefix="life-m" />
-          <TechConnector d="M 210 190 L 290 236" variant="dashed" label="crash + policy" labelX={292} labelY={212} active={step === 2} idPrefix="life-m" />
+          <StatePill cx={190} cy={254} w={224} h={56} title="Paused" subtitle="cgroups freezer" accent="var(--warning)" active={step === 1} onClick={() => setSelected('paused')} />
 
-          <TechNode x={28} y={238} width={196} height={58} title="Exited" subtitle="Exit 0 / 137" glyph="daemon" accent="var(--muted-foreground)" active={step >= 2} onClick={() => setSelected('exited')} />
-          <TechNode x={244} y={238} width={114} height={58} title="Restarting" subtitle="backoff" glyph="runtime" accent="var(--ch-05)" active={step === 2} onClick={() => setSelected('restarting')} />
+          <TechConnector d="M 120 182 C 44 220, 44 316, 110 348" label="SIGTERM / exit" labelX={72} labelY={312} color="var(--warning)" active={step === 2} idPrefix="life-m" />
+          <TechConnector d="M 272 182 C 344 220, 344 316, 286 348" variant="dashed" label="crash + --restart" labelX={298} labelY={312} color="var(--ch-05)" active={step === 2} idPrefix="life-m" />
 
-          <TechConnector d="M 133 296 L 133 346" label="docker rm / --rm" labelX={192} labelY={322} active={step === 3} color="var(--danger)" idPrefix="life-m" />
-          <TechConnector d="M 294 296 L 294 346" variant="dotted" label="fatal error" labelX={294} labelY={322} active={step === 3} color="var(--danger)" idPrefix="life-m" />
+          <StatePill cx={106} cy={380} w={172} h={58} title="Exited" subtitle="Logs & disk kept" accent="var(--muted-foreground)" active={step >= 2} onClick={() => setSelected('exited')} />
+          <StatePill cx={280} cy={380} w={164} h={58} title="Restarting" subtitle="Backoff retry" accent="var(--ch-05)" active={step === 2} onClick={() => setSelected('restarting')} />
 
-          <TechNode x={28} y={348} width={196} height={54} title="Removed" subtitle="Writable layer deleted" glyph="storage" dashed accent="var(--danger)" active={step === 3} onClick={() => setSelected('removed')} />
-          <TechNode x={244} y={348} width={114} height={54} title="Dead" subtitle="rm -f" glyph="lock" accent="var(--danger)" active={step === 3} onClick={() => setSelected('dead')} />
+          <TechConnector d="M 106 409 L 106 462" label="docker rm / --rm" labelX={168} labelY={438} color="var(--danger)" active={step === 3} idPrefix="life-m" />
+          <TechConnector d="M 280 409 L 280 462" variant="dotted" label="fatal error" labelX={318} labelY={438} color="var(--danger)" active={step === 3} idPrefix="life-m" />
 
-          <TechNode
-            x={28}
-            y={426}
-            width={330}
-            height={156}
-            title="Key Lifecycle Rules"
-            subtitle="run = create + start · logs persist in Exited"
-            glyph="kernel"
-            accent="var(--ch-04)"
-          />
+          <StatePill cx={106} cy={494} w={172} h={58} title="Removed" subtitle="Layer deleted" accent="var(--danger)" dashed active={step === 3} onClick={() => setSelected('removed')} />
+          <StatePill cx={280} cy={494} w={164} h={58} title="Dead" subtitle="rm -f needed" accent="var(--danger)" active={step === 3} onClick={() => setSelected('dead')} />
+
+          <text x="190" y="566" textAnchor="middle" fill="var(--foreground)" fontSize="13.5" fontWeight="700" fontFamily="var(--font-diagram)">
+            Solid = CLI command · Dashed = Daemon policy / --rm
+          </text>
+          <text x="190" y="588" textAnchor="middle" fill="var(--muted-foreground)" fontSize="12.5" fontFamily="var(--font-mono)">
+            Exited still exists on disk · Removed deletes upperdir
+          </text>
         </svg>
       ) : (
         <svg
-          viewBox="0 0 980 430"
+          viewBox="0 0 980 460"
           className="h-auto w-full select-none"
           role="img"
-          aria-label="Complete Docker container lifecycle diagram across Created, Running, Paused, Restarting, Exited, Dead, and Removed states"
+          aria-label="Docker container lifecycle state machine across Created, Running, Paused, Restarting, Exited, Dead, and Removed states"
         >
           <DiagramDefs idPrefix="life-d" />
 
-          <RegionBox
-            x={14}
-            y={12}
-            width={952}
-            height={406}
-            title="Container State Machine (Click Any State)"
-            subtitle="docker create -> run -> pause -> restart -> stop -> rm"
-            stroke="var(--ch-02)"
-            titleColor="var(--ch-02)"
+          {/* Soft state-machine canvas */}
+          <rect
+            x={10}
+            y={10}
+            width={960}
+            height={440}
+            rx={22}
+            fill="var(--surface)"
+            fillOpacity={0.35}
+            stroke="var(--border)"
+            strokeWidth={1.4}
+          />
+          <text x="32" y="38" fill="var(--ch-02)" fontSize="15.5" fontWeight="700" fontFamily="var(--font-diagram)">
+            Container Lifecycle State Machine (Click Any State)
+          </text>
+          <text x="948" y="38" textAnchor="end" fill="var(--muted-foreground)" fontSize="13" fontFamily="var(--font-mono)">
+            7 states · commands vs daemon transitions
+          </text>
+
+          {/* Initial entry marker */}
+          <circle cx={42} cy={220} r={9} fill="var(--ch-01)" />
+          <text x="42" y="250" textAnchor="middle" fill="var(--muted-foreground)" fontSize="12.5" fontFamily="var(--font-mono)">
+            Image
+          </text>
+          <TechConnector
+            d="M 52 220 L 104 220"
+            label="create"
+            labelX={78}
+            labelY={204}
+            active={step === 0}
+            idPrefix="life-d"
           />
 
-          <TechNode
-            x={292}
-            y={48}
-            width={186}
-            height={60}
-            title="Paused"
-            subtitle="cgroups freezer (RAM held)"
-            glyph="lock"
-            accent="var(--warning)"
-            active={step === 1}
-            onClick={() => setSelected('paused')}
-          />
-
-          <TechNode
-            x={34}
-            y={174}
-            width={168}
-            height={74}
+          {/* 1. Created */}
+          <StatePill
+            cx={188}
+            cy={220}
+            w={164}
+            h={68}
             title="Created"
-            subtitle="Metadata + rootfs ready"
-            glyph="build"
+            subtitle="rootfs allocated"
             accent="var(--ch-01)"
             active={step === 0}
             onClick={() => setSelected('created')}
           />
 
+          {/* Direct docker run shortcut */}
           <TechConnector
-            d="M 202 211 L 288 211"
-            label="docker start"
-            labelX={245}
-            labelY={194}
-            active={step === 0}
-            animatePacket={playing && step === 0}
-            stepNumber={1}
-            stepX={245}
-            stepY={232}
-            idPrefix="life-d"
-          />
-
-          <TechConnector
-            d="M 118 174 C 118 118, 250 118, 304 168"
+            d="M 42 208 C 68 78, 340 78, 412 182"
             variant="dashed"
-            label="docker run (create + start)"
-            labelX={184}
-            labelY={108}
+            label="docker run (create + start in one step)"
+            labelX={226}
+            labelY={90}
             color="var(--ch-01)"
             active={step === 0}
+            animatePacket={playing && step === 0}
             idPrefix="life-d"
           />
 
-          <TechNode
-            x={292}
-            y={168}
-            width={186}
-            height={86}
+          {/* Created -> Running */}
+          <TechConnector
+            d="M 270 220 L 352 220"
+            label="docker start"
+            labelX={311}
+            labelY={204}
+            active={step === 0}
+            animatePacket={playing && step === 0}
+            idPrefix="life-d"
+          />
+
+          {/* 2. Running (Central active state) */}
+          <StatePill
+            cx={446}
+            cy={220}
+            w={186}
+            h={76}
             title="Running"
             subtitle="PID 1 executing live"
-            badge={step <= 1 ? 'ACTIVE' : undefined}
-            glyph="container"
-            dashed
             accent="var(--brand)"
             fill="var(--brand-subtle)"
             active={step <= 1}
             onClick={() => setSelected('running')}
           />
 
+          {/* 3. Paused (Upper bidirectional freezer) */}
+          <StatePill
+            cx={446}
+            cy={78}
+            w={186}
+            h={58}
+            title="Paused"
+            subtitle="cgroups freezer"
+            accent="var(--warning)"
+            active={step === 1}
+            onClick={() => setSelected('paused')}
+          />
           <TechConnector
-            d="M 385 168 L 385 110"
+            d="M 446 182 L 446 109"
             variant="bidirectional"
             label="pause / unpause"
-            labelX={444}
-            labelY={138}
+            labelX={382}
+            labelY={146}
             color="var(--warning)"
             active={step === 1}
             animatePacket={playing && step === 1}
             idPrefix="life-d"
           />
 
+          {/* Running -> Exited */}
           <TechConnector
-            d="M 478 211 L 568 211"
-            label="SIGTERM (10s) -> SIGKILL"
-            labelX={523}
-            labelY={190}
+            d="M 539 220 L 642 220"
+            label="stop / kill / exit"
+            labelX={590}
+            labelY={204}
             color="var(--warning)"
             active={step === 2}
             animatePacket={playing && step === 2}
-            stepNumber={3}
-            stepX={523}
-            stepY={232}
             idPrefix="life-d"
           />
 
-          <TechNode
-            x={572}
-            y={174}
-            width={176}
-            height={74}
+          {/* 4. Exited */}
+          <StatePill
+            cx={736}
+            cy={220}
+            w={186}
+            h={68}
             title="Exited"
-            subtitle="Exit 0 / 1 / 137 · logs kept"
-            glyph="daemon"
+            subtitle="Logs & upperdir kept"
             accent="var(--muted-foreground)"
             active={step >= 2}
             onClick={() => setSelected('exited')}
           />
 
+          {/* Exited -> Running recovery loop */}
           <TechConnector
-            d="M 748 211 L 804 211"
-            label="rm / --rm"
-            labelX={776}
-            labelY={192}
+            d="M 736 186 C 736 112, 578 112, 514 182"
+            variant="dashed"
+            label="docker start / docker restart (reuses container)"
+            labelX={690}
+            labelY={118}
+            color="var(--ch-06)"
+            active={step === 3}
+            animatePacket={playing && step === 3}
+            idPrefix="life-d"
+          />
+
+          {/* Exited -> Removed */}
+          <TechConnector
+            d="M 780 254 L 842 326"
+            label="docker rm / --rm"
+            labelX={854}
+            labelY={288}
             color="var(--danger)"
             active={step === 3}
             animatePacket={playing && step === 3}
             idPrefix="life-d"
           />
 
-          <TechNode
-            x={808}
-            y={174}
-            width={140}
-            height={74}
-            title="Removed"
-            subtitle="Upperdir deleted"
-            glyph="storage"
-            dashed
-            accent="var(--danger)"
-            active={step === 3}
-            onClick={() => setSelected('removed')}
-          />
-
-          <TechNode
-            x={306}
-            y={324}
-            width={190}
-            height={72}
+          {/* 5. Restarting (Lower loop) */}
+          <StatePill
+            cx={446}
+            cy={364}
+            w={196}
+            h={66}
             title="Restarting"
-            subtitle="Backoff retry (--restart)"
-            glyph="runtime"
+            subtitle="--restart crash backoff"
             accent="var(--ch-05)"
             active={step === 2}
             onClick={() => setSelected('restarting')}
           />
+          <TechConnector
+            d="M 484 258 L 484 329"
+            variant="dashed"
+            label="crash + policy"
+            labelX={538}
+            labelY={296}
+            color="var(--ch-05)"
+            active={step === 2}
+            animatePacket={playing && step === 2}
+            idPrefix="life-d"
+          />
+          <TechConnector
+            d="M 408 329 L 408 260"
+            label="restart ok"
+            labelX={358}
+            labelY={296}
+            color="var(--ch-05)"
+            active={step === 2}
+            idPrefix="life-d"
+          />
 
-          <TechNode
-            x={572}
-            y={324}
-            width={176}
-            height={72}
+          {/* 6. Dead (Fatal engine state) */}
+          <StatePill
+            cx={676}
+            cy={364}
+            w={146}
+            h={64}
             title="Dead"
-            subtitle="Unrecoverable error (rm -f)"
-            glyph="lock"
+            subtitle="Teardown error"
             accent="var(--danger)"
             active={step === 3}
             onClick={() => setSelected('dead')}
           />
-
           <TechConnector
-            d="M 432 254 L 432 322"
-            variant="dashed"
-            label="crash + policy"
-            labelX={486}
-            labelY={290}
-            color="var(--ch-05)"
-            active={step === 2}
-            idPrefix="life-d"
-          />
-          <TechConnector
-            d="M 356 322 L 356 256"
-            label="restarted"
-            labelX={304}
-            labelY={290}
-            color="var(--ch-05)"
-            active={step === 2}
-            idPrefix="life-d"
-          />
-
-          <TechConnector
-            d="M 624 172 C 624 114, 496 114, 466 168"
-            variant="dashed"
-            label="docker start / restart"
-            labelX={564}
-            labelY={108}
-            color="var(--ch-06)"
-            active={step === 3}
-            idPrefix="life-d"
-          />
-
-          <TechConnector
-            d="M 496 360 L 570 360"
+            d="M 544 364 L 601 364"
             variant="dotted"
-            label="fatal failure"
-            labelX={533}
-            labelY={344}
+            label="fatal"
+            labelX={573}
+            labelY={348}
+            color="var(--danger)"
+            active={step === 3}
+            idPrefix="life-d"
+          />
+          <TechConnector
+            d="M 749 364 L 786 364"
+            variant="dashed"
+            label="rm -f"
+            labelX={767}
+            labelY={348}
             color="var(--danger)"
             active={step === 3}
             idPrefix="life-d"
           />
 
-          <TechConnector
-            d="M 748 360 C 878 360, 878 310, 878 250"
-            variant="dashed"
-            label="docker rm -f"
-            labelX={868}
-            labelY={314}
-            color="var(--danger)"
+          {/* 7. Removed (Terminal dashed state) */}
+          <StatePill
+            cx={872}
+            cy={364}
+            w={166}
+            h={64}
+            title="Removed"
+            subtitle="Upperdir purged"
+            accent="var(--danger)"
+            dashed
             active={step === 3}
-            idPrefix="life-d"
+            onClick={() => setSelected('removed')}
           />
+
+          {/* Bottom legend */}
+          <text x="32" y="428" fill="var(--muted-foreground)" fontSize="13" fontFamily="var(--font-diagram)">
+            Legend: Solid line = Explicit CLI command · Dashed = Policy / Recovery / --rm · Dotted = Engine teardown failure
+          </text>
         </svg>
       )}
 

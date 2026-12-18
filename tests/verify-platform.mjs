@@ -775,6 +775,7 @@ test('final release gates: no left accent stripes, 7-state lifecycle SVG, welcom
     'src/components/onboarding/WelcomePopup.tsx',
     'src/lib/seoSchemas.ts',
     'public/robots.txt',
+    'public/favicon.svg',
     'scripts/postbuild-seo.mjs',
     '.github/ISSUE_TEMPLATE/bug_report.yml',
     '.github/ISSUE_TEMPLATE/feature_request.yml',
@@ -783,5 +784,37 @@ test('final release gates: no left accent stripes, 7-state lifecycle SVG, welcom
     'SECURITY.md',
   ]) {
     assert.ok(fs.existsSync(path.join(ROOT, rel)), `Missing required release artifact: ${rel}`);
+  }
+
+  const indexHtml = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  assert.ok(indexHtml.includes('favicon.svg'), 'index.html must reference favicon.svg');
+});
+
+test('sequential project step sanitizer blocks Step 10 jumps and enforces single-open sidebar logic', async () => {
+  const { createServer } = await import('vite');
+  const server = await createServer({
+    root: ROOT,
+    logLevel: 'silent',
+    server: { middlewareMode: true },
+    appType: 'custom',
+  });
+  try {
+    const storeMod = await server.ssrLoadModule('/src/stores/useLearningStore.ts');
+    const jumped = storeMod.sanitizeProjectProgress({ currentStep: 9, completedSteps: [] }, 10);
+    assert.deepEqual(jumped, { currentStep: 0, completedSteps: [] });
+
+    const partial = storeMod.sanitizeProjectProgress({ currentStep: 8, completedSteps: [0, 1, 9] }, 10);
+    assert.deepEqual(partial, { currentStep: 2, completedSteps: [0, 1] });
+    assert.equal(storeMod.getHighestUnlockedStepIndex(partial.completedSteps, 10), 2);
+
+    const store = storeMod.useLearningStore;
+    store.getState().expandChapter('chapter-02');
+    assert.deepEqual(store.getState().expandedChapterIds, ['chapter-02']);
+    store.getState().toggleChapterExpanded('chapter-04');
+    assert.deepEqual(store.getState().expandedChapterIds, ['chapter-04']);
+    store.getState().toggleChapterExpanded('chapter-04');
+    assert.deepEqual(store.getState().expandedChapterIds, []);
+  } finally {
+    await server.close();
   }
 });

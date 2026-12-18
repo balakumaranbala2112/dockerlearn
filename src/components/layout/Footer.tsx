@@ -1,6 +1,8 @@
 import { Link } from 'react-router-dom';
-import { ArrowUp, ExternalLink, Star } from 'lucide-react';
+import { ArrowUp, Compass, ExternalLink, Star } from 'lucide-react';
 import { CHAPTERS, TOTAL_LESSONS } from '@/data/curriculum/chapters';
+import { ScrollReveal } from '@/components/motion/MotionPrimitives';
+import { triggerWebsiteTour } from '@/components/onboarding/WelcomePopup';
 import {
   SITE_CONFIG,
   getGitHubIssueUrl,
@@ -29,7 +31,7 @@ export function Footer() {
 
   return (
     <footer className="mt-24 bg-surface/45 lg:mt-32 print:hidden">
-      <div className="mx-auto max-w-[1440px] px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
+      <ScrollReveal className="mx-auto max-w-[1440px] px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
         <div className="grid grid-cols-1 gap-10 md:grid-cols-12">
           {/* 1. Brand Section */}
           <div className="space-y-4 md:col-span-5">
@@ -157,14 +159,29 @@ export function Footer() {
                 </a>
               </li>
               <li>
-                <Link to="/glossary" className="hover:text-foreground transition-colors">
-                  Glossary &amp; Cheat Sheet
+                <Link to="/cheatsheet" data-tour-id="tour-cheatsheet" className="hover:text-foreground transition-colors">
+                  Cheat Sheets
                 </Link>
               </li>
               <li>
-                <Link to="/profile" className="hover:text-foreground transition-colors">
+                <Link to="/glossary" className="hover:text-foreground transition-colors">
+                  Glossary
+                </Link>
+              </li>
+              <li>
+                <Link to="/profile" data-tour-id="tour-profile" className="hover:text-foreground transition-colors">
                   Profile &amp; Sync
                 </Link>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={triggerWebsiteTour}
+                  className="inline-flex items-center gap-1.5 text-brand hover:underline cursor-pointer"
+                >
+                  <Compass className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Replay website tour</span>
+                </button>
               </li>
             </ul>
           </div>
@@ -191,7 +208,7 @@ export function Footer() {
             <span>Back to top</span>
           </button>
         </div>
-      </div>
+      </ScrollReveal>
     </footer>
   );
 }

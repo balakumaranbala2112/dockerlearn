@@ -13,6 +13,57 @@ export interface ProjectStepProgressState {
   completedSteps: number[];
 }
 
+export function getHighestUnlockedStepIndex(
+  completedSteps: readonly number[],
+  totalSteps: number
+): number {
+  const maxIdx = Math.max(0, totalSteps - 1);
+  const doneSet = new Set(
+    completedSteps.filter((n) => Number.isInteger(n) && n >= 0 && n <= maxIdx)
+  );
+  let highest = 0;
+  while (highest < maxIdx && doneSet.has(highest)) {
+    highest += 1;
+  }
+  return highest;
+}
+
+export function sanitizeProjectProgress(
+  raw: Partial<ProjectStepProgressState> | undefined,
+  totalSteps: number
+): ProjectStepProgressState {
+  const safeTotal = Math.max(1, totalSteps);
+  const maxIdx = safeTotal - 1;
+  const rawCompleted = Array.isArray(raw?.completedSteps) ? raw.completedSteps : [];
+  const cleanCompleted = Array.from(
+    new Set(
+      rawCompleted.filter((n): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= maxIdx)
+    )
+  ).sort((a, b) => a - b);
+
+  // Enforce sequential completion prefix so corrupted/jumped steps cannot persist
+  const sequentialCompleted: number[] = [];
+  for (let i = 0; i < safeTotal; i += 1) {
+    if (cleanCompleted.includes(i)) {
+      sequentialCompleted.push(i);
+    } else {
+      break;
+    }
+  }
+
+  const highestUnlocked = getHighestUnlockedStepIndex(sequentialCompleted, safeTotal);
+  const rawStep =
+    typeof raw?.currentStep === 'number' && Number.isInteger(raw.currentStep)
+      ? raw.currentStep
+      : 0;
+  const safeCurrentStep = Math.min(Math.max(0, rawStep), highestUnlocked);
+
+  return {
+    currentStep: safeCurrentStep,
+    completedSteps: sequentialCompleted,
+  };
+}
+
 export interface QuizAttemptState {
   answers: Record<number, unknown>;
   correctCount: number;
@@ -64,8 +115,13 @@ interface LearningState {
   markLabComplete: (labId: string) => void;
   markChallengeComplete: (challengeId: string) => void;
   toggleGuideComplete: (guideId: string) => void;
-  setProjectCurrentStep: (projectId: string, stepIndex: number) => void;
-  markProjectStepComplete: (projectId: string, stepIndex: number, totalSteps: number) => void;
+  setProjectCurrentStep: (projectId: string, stepIndex: number, totalSteps?: number) => void;
+  markProjectStepComplete: (
+    projectId: string,
+    stepIndex: number,
+    totalSteps: number,
+    options?: { advance?: boolean }
+  ) => void;
   resetProjectProgress: (projectId: string) => void;
   markLessonComplete: (lessonId: string) => void;
   toggleBookmark: (lessonId: string) => void;
@@ -147,25 +203,34 @@ export const useLearningStore = create<LearningState>()(
         }
       },
 
-      setProjectCurrentStep: (projectId, stepIndex) => {
-        const current = get().projectStepProgress[projectId] ?? { currentStep: 0, completedSteps: [] };
+      setProjectCurrentStep: (projectId, stepIndex, totalSteps = 10) => {
+        const current = sanitizeProjectProgress(get().projectStepProgress[projectId], totalSteps);
+        const highestUnlocked = getHighestUnlockedStepIndex(current.completedSteps, totalSteps);
+        const clampedStep = Math.min(Math.max(0, Math.trunc(stepIndex)), highestUnlocked);
         set({
           projectStepProgress: {
             ...get().projectStepProgress,
             [projectId]: {
               ...current,
-              currentStep: Math.max(0, stepIndex),
+              currentStep: clampedStep,
             },
           },
         });
       },
 
-      markProjectStepComplete: (projectId, stepIndex, totalSteps) => {
-        const current = get().projectStepProgress[projectId] ?? { currentStep: 0, completedSteps: [] };
-        const nextCompleted = current.completedSteps.includes(stepIndex)
+      markProjectStepComplete: (projectId, stepIndex, totalSteps, options) => {
+        const current = sanitizeProjectProgress(get().projectStepProgress[projectId], totalSteps);
+        const highestUnlocked = getHighestUnlockedStepIndex(current.completedSteps, totalSteps);
+        const safeStep = Math.min(Math.max(0, Math.trunc(stepIndex)), highestUnlocked);
+        const nextCompleted = current.completedSteps.includes(safeStep)
           ? current.completedSteps
-          : [...current.completedSteps, stepIndex].sort((a, b) => a - b);
-        const nextStep = stepIndex + 1 < totalSteps ? stepIndex + 1 : stepIndex;
+          : [...current.completedSteps, safeStep].sort((a, b) => a - b);
+
+        const nextUnlocked = getHighestUnlockedStepIndex(nextCompleted, totalSteps);
+        const shouldAdvance = options?.advance !== false;
+        const nextStep = shouldAdvance
+          ? Math.min(nextUnlocked, safeStep + 1, Math.max(0, totalSteps - 1))
+          : safeStep;
 
         set({
           projectStepProgress: {
@@ -254,19 +319,17 @@ export const useLearningStore = create<LearningState>()(
 
       toggleChapterExpanded: (chapterId) => {
         const current = Array.isArray(get().expandedChapterIds) ? get().expandedChapterIds : [];
-        const exists = current.includes(chapterId);
+        const isAlreadyOnlyOpen = current.length === 1 && current[0] === chapterId;
         set({
-          expandedChapterIds: exists
-            ? current.filter((id) => id !== chapterId)
-            : [...current, chapterId],
+          expandedChapterIds: isAlreadyOnlyOpen ? [] : [chapterId],
         });
       },
 
       expandChapter: (chapterId) => {
         const current = Array.isArray(get().expandedChapterIds) ? get().expandedChapterIds : [];
-        if (current.includes(chapterId)) return;
+        if (current.length === 1 && current[0] === chapterId) return;
         set({
-          expandedChapterIds: [...current, chapterId],
+          expandedChapterIds: [chapterId],
         });
       },
 
@@ -447,7 +510,7 @@ export const useLearningStore = create<LearningState>()(
           set({
             completedLessonIds: strArray(parsed.completedLessonIds, get().completedLessonIds),
             bookmarkedLessonIds: strArray(parsed.bookmarkedLessonIds, get().bookmarkedLessonIds),
-            expandedChapterIds: rawExpanded.length > 0 ? rawExpanded : ['chapter-01'],
+            expandedChapterIds: rawExpanded.length > 0 ? [rawExpanded[0]] : ['chapter-01'],
             completedLabIds: strArray(parsed.completedLabIds, get().completedLabIds),
             completedChallengeIds: strArray(parsed.completedChallengeIds, get().completedChallengeIds),
             completedGuideIds: strArray(parsed.completedGuideIds, get().completedGuideIds),
@@ -500,8 +563,18 @@ export const useLearningStore = create<LearningState>()(
     {
       name: 'dockerlearn-progress',
       onRehydrateStorage: () => (state) => {
-        if (state && !Array.isArray(state.expandedChapterIds)) {
+        if (!state) return;
+        if (!Array.isArray(state.expandedChapterIds)) {
           state.expandChapter('chapter-01');
+        } else if (state.expandedChapterIds.length > 1) {
+          state.expandChapter(state.expandedChapterIds[state.expandedChapterIds.length - 1]);
+        }
+        if (state.projectStepProgress && typeof state.projectStepProgress === 'object') {
+          const sanitized: Record<string, ProjectStepProgressState> = {};
+          for (const [projId, prog] of Object.entries(state.projectStepProgress)) {
+            sanitized[projId] = sanitizeProjectProgress(prog, 10);
+          }
+          state.projectStepProgress = sanitized;
         }
       },
     }

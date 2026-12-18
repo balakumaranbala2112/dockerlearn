@@ -518,7 +518,7 @@ export function renderLab01To04Svg(projectId: string, stepIndex: number) {
     );
   }
 
-  // lab-04: Node.js + MongoDB (mern-net, mongo-data, DNS 127.0.0.11, NAT + DNAT)
+  // lab-04: Node.js + MongoDB (eth0 -> veth -> Linux bridge, 127.0.0.11 DNS, outbound NAT, inbound DNAT, volume persistence)
   const hasNetwork = s >= 2;
   const hasVolume = s >= 3;
   const hasMongo = s >= 4 && s <= 9;
@@ -527,61 +527,77 @@ export function renderLab01To04Svg(projectId: string, stepIndex: number) {
   const removedMongo = s === 10;
 
   return (
-    <svg viewBox="0 0 640 360" className="h-auto w-full select-none" role="img" aria-label={`Progressive architecture stage ${s} for Node.js + MongoDB`}>
+    <svg viewBox="0 0 820 390" className="h-auto w-full select-none" role="img" aria-label={`Progressive architecture stage ${s} for Node.js + MongoDB networking and volumes`}>
       <DiagramDefs idPrefix="proj-net" />
 
       <TechNode
-        x={14}
-        y={20}
-        width={154}
-        height={54}
-        title="Host Client / Browser"
-        subtitle="localhost:3000"
+        x={18}
+        y={16}
+        width={196}
+        height={56}
+        title="Host Browser / Client"
+        subtitle="http://localhost:3000"
         glyph="user"
         accent="var(--ch-01)"
         active={showDnsAndNat}
       />
       <TechNode
-        x={472}
-        y={20}
-        width={154}
-        height={54}
-        title="External Internet"
-        subtitle="Upstream Registries / APIs"
+        x={606}
+        y={16}
+        width={196}
+        height={56}
+        title="External Network"
+        subtitle="npm / APIs / Upstream"
         glyph="network"
         accent="var(--ch-09)"
         active={showDnsAndNat}
       />
 
       <RegionBox
-        x={14}
-        y={94}
-        width={612}
-        height={252}
-        title="Native Linux Docker Host"
-        subtitle="iptables DNAT & MASQUERADE"
+        x={18}
+        y={92}
+        width={784}
+        height={284}
+        title="Linux Docker Host (Kernel Network Stack)"
+        subtitle="Inbound DNAT (:3000) vs Outbound NAT/MASQUERADE"
         stroke="var(--ch-02)"
         titleColor="var(--ch-02)"
       />
 
+      {/* Inbound DNAT */}
       <TechNode
-        x={32}
+        x={38}
         y={124}
-        width={196}
-        height={46}
-        title={showDnsAndNat ? 'Inbound DNAT :3000' : 'Host Port Mapping'}
-        subtitle={showDnsAndNat ? 'Host -> 172.19.0.3:3000' : 'Ready when published'}
+        width={230}
+        height={50}
+        title={showDnsAndNat ? 'Host Port :3000 -> DNAT' : 'Host Port Mapping'}
+        subtitle={showDnsAndNat ? 'Forwards to 172.19.0.3:3000' : 'Unpublished until Step 8'}
         glyph="api"
         accent="var(--brand)"
-        active={showDnsAndNat}
+        active={hasApi && s >= 8}
       />
+
+      {/* Embedded Docker DNS */}
       <TechNode
-        x={412}
+        x={296}
         y={124}
-        width={196}
-        height={46}
-        title={showDnsAndNat ? 'Host eth0 + MASQUERADE' : 'Host Network Interface'}
-        subtitle={showDnsAndNat ? 'Outbound source NAT' : 'Bridge routing'}
+        width={228}
+        height={50}
+        title="Docker DNS (127.0.0.11)"
+        subtitle={hasNetwork ? 'mongo -> 172.19.0.2 on mern-net' : 'No DNS on default bridge'}
+        glyph="network"
+        accent="var(--ch-05)"
+        active={hasNetwork && (s === 2 || s === 6 || showDnsAndNat)}
+      />
+
+      {/* Outbound NAT / MASQUERADE */}
+      <TechNode
+        x={552}
+        y={124}
+        width={230}
+        height={50}
+        title="Host eth0 + MASQUERADE"
+        subtitle={showDnsAndNat ? 'Rewrites source IP -> Host IP' : 'Outbound internet NAT'}
         glyph="network"
         accent="var(--ch-09)"
         active={showDnsAndNat}
@@ -589,102 +605,141 @@ export function renderLab01To04Svg(projectId: string, stepIndex: number) {
 
       {showDnsAndNat && (
         <>
-          <TechConnector d="M 88 74 L 88 122" label="DNAT" labelX={116} labelY={102} active idPrefix="proj-net" />
-          <TechConnector d="M 550 122 L 550 74" variant="dashed" label="NAT" labelX={524} labelY={102} active color="var(--ch-09)" idPrefix="proj-net" />
+          <TechConnector d="M 116 72 L 116 122" label="DNAT :3000" labelX={158} labelY={102} active animatePacket idPrefix="proj-net" />
+          <TechConnector d="M 704 122 L 704 72" variant="dashed" label="NAT egress" labelX={662} labelY={102} active animatePacket color="var(--ch-09)" idPrefix="proj-net" />
         </>
       )}
 
       {hasNetwork ? (
         <RegionBox
-          x={32}
-          y={184}
-          width={576}
-          height={148}
-          title="User-Defined Bridge (mern-net)"
-          subtitle="172.19.0.0/16 · DNS 127.0.0.11"
+          x={38}
+          y={190}
+          width={744}
+          height={172}
+          title="User-Defined Bridge Network (mern-net)"
+          subtitle="Subnet 172.19.0.0/16 · Bridge br-mern-net · Isolated"
           borderStyle="dashed"
           stroke="var(--ch-05)"
           titleColor="var(--ch-05)"
         />
       ) : (
         <RegionBox
-          x={32}
-          y={184}
-          width={576}
-          height={148}
-          title="Default Host Network State (Before mern-net)"
+          x={38}
+          y={190}
+          width={744}
+          height={172}
+          title="Default Network (No mern-net Yet)"
+          subtitle="localhost stays isolated inside each container"
           borderStyle="dotted"
           stroke="var(--border)"
+        />
+      )}
+
+      {/* Linux Bridge Bar inside mern-net */}
+      {hasNetwork && (
+        <TechNode
+          x={290}
+          y={222}
+          width={240}
+          height={44}
+          title="Linux Bridge (br-mern-net)"
+          subtitle="L2 switch connecting veth pairs"
+          glyph="network"
+          accent="var(--ch-05)"
+          active={s === 2 || hasApi || showDnsAndNat}
         />
       )}
 
       {hasApi && (
         <>
           <TechNode
-            x={50}
-            y={222}
-            width={212}
-            height={74}
+            x={56}
+            y={224}
+            width={196}
+            height={78}
             title="api container"
-            subtitle="eth0: 172.19.0.3 (veth)"
-            badge={s === 8 ? 'NEW' : undefined}
+            subtitle="eth0: 172.19.0.3 · :3000"
+            badge={s === 8 ? 'JOINED' : undefined}
             glyph="container"
             dashed
             accent="var(--brand)"
             fill="var(--brand-subtle)"
             active={s >= 8}
           />
-          {showDnsAndNat && (
-            <TechConnector d="M 130 170 L 130 220" active label="veth" labelX={152} labelY={198} idPrefix="proj-net" />
-          )}
+          <TechConnector
+            d="M 252 248 L 288 248"
+            variant="bidirectional"
+            label="veth"
+            labelX={270}
+            labelY={236}
+            active={showDnsAndNat || s === 8}
+            animatePacket={showDnsAndNat}
+            idPrefix="proj-net"
+          />
+          <TechConnector d="M 154 174 L 154 222" active={s >= 8} animatePacket={showDnsAndNat} label="port 3000" labelX={192} labelY={198} idPrefix="proj-net" />
         </>
       )}
 
-      {hasApi && hasMongo && (
-        <TechConnector
-          d="M 262 259 L 368 259"
-          variant="bidirectional"
-          label="DNS 127.0.0.11 -> mongo:27017"
-          labelX={315}
-          labelY={240}
-          active
-          color="var(--ch-05)"
-          idPrefix="proj-net"
-        />
-      )}
-
       {hasMongo ? (
-        <TechNode
-          x={370}
-          y={222}
-          width={220}
-          height={74}
-          title="mongo container"
-          subtitle="eth0: 172.19.0.2 (veth)"
-          badge={s === 4 ? 'NEW' : undefined}
-          glyph="container"
-          dashed
-          accent="var(--ch-04)"
-          active={s >= 4 && s <= 7}
-        />
+        <>
+          <TechNode
+            x={568}
+            y={224}
+            width={196}
+            height={78}
+            title="mongo container"
+            subtitle="eth0: 172.19.0.2 · :27017"
+            badge={s === 4 ? 'JOINED' : undefined}
+            glyph="container"
+            dashed
+            accent="var(--ch-04)"
+            active={s >= 4}
+          />
+          <TechConnector
+            d="M 530 248 L 566 248"
+            variant="bidirectional"
+            label="veth"
+            labelX={548}
+            labelY={236}
+            active={s >= 4}
+            animatePacket={showDnsAndNat}
+            color="var(--ch-05)"
+            idPrefix="proj-net"
+          />
+        </>
       ) : removedMongo ? (
         <RegionBox
-          x={370}
-          y={222}
-          width={220}
-          height={68}
-          title="Old mongo deleted (new container safe)"
+          x={568}
+          y={224}
+          width={196}
+          height={74}
+          title="Old mongo deleted"
+          subtitle="mongo-data survives"
           borderStyle="dotted"
           stroke="var(--ch-06)"
         />
       ) : null}
 
+      {hasNetwork && showDnsAndNat && (
+        <TechConnector
+          d="M 600 222 L 600 176"
+          variant="dashed"
+          label="host route"
+          labelX={640}
+          labelY={198}
+          active
+          animatePacket
+          color="var(--ch-09)"
+          idPrefix="proj-net"
+        />
+      )}
+
       {hasVolume && (
         <TechNode
-          x={370}
-          y={302}
-          width={220}
-          height={24}
+          x={490}
+          y={312}
+          width={274}
+          height={38}
           title="Volume: mongo-data -> /data/db"
           glyph="storage"
           accent="var(--ch-06)"

@@ -16,7 +16,7 @@ import { useLearningStore } from '@/stores/useLearningStore';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { buildOrganizationAndWebsiteJsonLd } from '@/lib/seoSchemas';
 import { formatStarCount, useGitHubStars } from '@/hooks/useGitHubStars';
-import { ScrollReveal } from '@/components/motion/MotionPrimitives';
+import { ScrollReveal, StaggerContainer, StaggerItem } from '@/components/motion/MotionPrimitives';
 import { DockerArchitectureSvg } from '@/components/illustrations/diagrams/DockerArchitectureSvg';
 import { cn } from '@/lib/utils';
 
@@ -146,7 +146,7 @@ export function HomePage() {
       <section className="bg-background pt-10 pb-16 lg:pt-14 lg:pb-24">
         <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
-            <div className="min-w-0 space-y-6 lg:col-span-5">
+            <ScrollReveal y={10} className="min-w-0 space-y-6 lg:col-span-5">
               <p className="font-mono text-[13px] font-semibold uppercase tracking-widest text-brand">
                 {SITE_CONFIG.name} · Interactive Engineering Curriculum
               </p>
@@ -207,9 +207,9 @@ export function HomePage() {
                   </Link>
                 </div>
               )}
-            </div>
+            </ScrollReveal>
 
-            <div className="min-w-0 rounded-3xl bg-surface/60 p-4 sm:p-6 lg:col-span-7">
+            <ScrollReveal y={12} delay={0.06} className="min-w-0 rounded-3xl bg-surface/60 p-4 sm:p-6 lg:col-span-7">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2 px-1">
                 <span className="font-mono text-[13px] font-medium text-muted-foreground">
                   Docker Engine Architecture (Click any component)
@@ -221,8 +221,8 @@ export function HomePage() {
                   Open Architecture Lab
                 </Link>
               </div>
-              <DockerArchitectureSvg />
-            </div>
+              <DockerArchitectureSvg autoPlay loop stepIntervalMs={2600} />
+            </ScrollReveal>
           </div>
         </div>
       </section>
@@ -316,7 +316,7 @@ export function HomePage() {
 
       {/* 4. CURRICULUM OVERVIEW */}
       <section className="bg-surface/45 py-20 lg:py-24">
-        <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-8">
+        <ScrollReveal className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
             <div className="max-w-2xl space-y-3">
               <p className="font-mono text-[13px] font-semibold uppercase tracking-widest text-brand">
@@ -339,56 +339,60 @@ export function HomePage() {
             </Link>
           </div>
 
-          <ol className="mt-14 grid grid-cols-1 gap-x-10 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">
-            {CHAPTERS.map((chapter) => {
-              const chapterAccent = `var(--ch-${chapter.number})`;
-              const target = getLessonUrl(chapter.slug, chapter.lessons[0].slug);
+          <StaggerContainer className="mt-14">
+            <ol className="grid grid-cols-1 gap-x-10 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">
+              {CHAPTERS.map((chapter) => {
+                const chapterAccent = `var(--ch-${chapter.number})`;
+                const target = getLessonUrl(chapter.slug, chapter.lessons[0].slug);
 
-              return (
-                <li key={chapter.id} className="flex flex-col justify-between">
-                  <div>
-                    <div className="flex items-center gap-3">
-                      <Folder
-                        className="h-5 w-5 shrink-0"
-                        style={{ color: chapterAccent }}
-                        aria-hidden="true"
-                      />
-                      <span
-                        className="font-display text-3xl font-bold tracking-tight"
-                        style={{ color: chapterAccent }}
-                      >
-                        {chapter.number}
-                      </span>
-                    </div>
+                return (
+                  <li key={chapter.id} className="flex flex-col justify-between">
+                    <StaggerItem className="flex h-full flex-col justify-between">
+                      <div>
+                        <div className="flex items-center gap-3">
+                          <Folder
+                            className="h-5 w-5 shrink-0"
+                            style={{ color: chapterAccent }}
+                            aria-hidden="true"
+                          />
+                          <span
+                            className="font-display text-3xl font-bold tracking-tight"
+                            style={{ color: chapterAccent }}
+                          >
+                            {chapter.number}
+                          </span>
+                        </div>
 
-                    <h3 className="mt-3 text-[20px] font-semibold leading-snug text-foreground">
-                      <Link to={target} className="transition-colors hover:text-brand">
-                        {chapter.shortTitle}
-                      </Link>
-                    </h3>
+                        <h3 className="mt-3 text-[20px] font-semibold leading-snug text-foreground">
+                          <Link to={target} className="transition-colors hover:text-brand">
+                            {chapter.shortTitle}
+                          </Link>
+                        </h3>
 
-                    <p className="mt-2 line-clamp-2 text-[16px] leading-[1.6] text-prose">
-                      {chapter.description}
-                    </p>
-                  </div>
+                        <p className="mt-2 line-clamp-2 text-[16px] leading-[1.6] text-prose">
+                          {chapter.description}
+                        </p>
+                      </div>
 
-                  <div className="mt-4 flex items-center justify-between gap-4">
-                    <span className="text-sm text-muted-foreground">
-                      {chapter.lessons.length} lessons · {chapter.level}
-                    </span>
-                    <Link
-                      to={target}
-                      className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-brand hover:underline"
-                    >
-                      <span>Open chapter</span>
-                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                    </Link>
-                  </div>
-                </li>
-              );
-            })}
-          </ol>
-        </div>
+                      <div className="mt-4 flex items-center justify-between gap-4">
+                        <span className="text-sm text-muted-foreground">
+                          {chapter.lessons.length} lessons · {chapter.level}
+                        </span>
+                        <Link
+                          to={target}
+                          className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-brand hover:underline"
+                        >
+                          <span>Open chapter</span>
+                          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                        </Link>
+                      </div>
+                    </StaggerItem>
+                  </li>
+                );
+              })}
+            </ol>
+          </StaggerContainer>
+        </ScrollReveal>
       </section>
 
       {/* 5. VISUAL LEARNING EXPERIENCE */}
@@ -511,9 +515,9 @@ export function HomePage() {
             </Link>
           </div>
 
-          <div className="mt-12 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+          <StaggerContainer className="mt-12 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
             {GUIDED_PROJECTS.slice(0, 4).map((project) => (
-              <div
+              <StaggerItem
                 key={project.id}
                 className="flex flex-col justify-between rounded-2xl bg-background p-6"
               >
@@ -540,9 +544,9 @@ export function HomePage() {
                     Start lab
                   </Link>
                 </div>
-              </div>
+              </StaggerItem>
             ))}
-          </div>
+          </StaggerContainer>
         </ScrollReveal>
       </section>
 
@@ -567,9 +571,9 @@ export function HomePage() {
             </Link>
           </div>
 
-          <div className="mt-12 grid grid-cols-1 gap-x-10 gap-y-10 md:grid-cols-2 lg:grid-cols-3">
+          <StaggerContainer className="mt-12 grid grid-cols-1 gap-x-10 gap-y-10 md:grid-cols-2 lg:grid-cols-3">
             {DEVELOPER_TOOLS.map((tool) => (
-              <div key={tool.title} className="flex flex-col justify-between">
+              <StaggerItem key={tool.title} className="flex flex-col justify-between">
                 <div className="space-y-2.5">
                   <span className="font-mono text-[13px] font-semibold uppercase tracking-wider text-brand">
                     {tool.tag}
@@ -591,15 +595,15 @@ export function HomePage() {
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </Link>
                 </div>
-              </div>
+              </StaggerItem>
             ))}
-          </div>
+          </StaggerContainer>
         </ScrollReveal>
       </section>
 
       {/* 8. GITHUB REPOSITORY / STAR & CONTRIBUTION SECTION */}
       <section className="bg-surface/45 py-20 lg:py-24">
-        <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-8">
+        <ScrollReveal className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-center">
             <div className="space-y-5 lg:col-span-7">
               <p className="font-mono text-[13px] font-semibold uppercase tracking-widest text-brand">
@@ -660,12 +664,12 @@ export function HomePage() {
               </ol>
             </div>
           </div>
-        </div>
+        </ScrollReveal>
       </section>
 
       {/* 9. FINAL CTA */}
       <section className="bg-background py-20 lg:py-24">
-        <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-8">
+        <ScrollReveal className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-8">
           <div className="max-w-2xl space-y-5">
             <h2 className="type-h1 text-foreground">
               Ready to see how containers really work?
@@ -691,7 +695,7 @@ export function HomePage() {
               </Link>
             </div>
           </div>
-        </div>
+        </ScrollReveal>
       </section>
     </div>
   );

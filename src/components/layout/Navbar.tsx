@@ -7,6 +7,7 @@ import { useAuthStore } from '@/stores/useAuthStore';
 import { ThemeToggle } from './ThemeToggle';
 import { ChapterSidebar } from '@/components/navigation/ChapterSidebar';
 import { SearchDialog } from '@/components/navigation/SearchDialog';
+import { triggerWebsiteTour } from '@/components/onboarding/WelcomePopup';
 import { useKeyboardShortcut } from '@/hooks/useKeyboardShortcut';
 import { formatStarCount, useGitHubStars } from '@/hooks/useGitHubStars';
 import { SITE_CONFIG, getGitHubRepoUrl, isGitHubConfigured } from '@/config/site';
@@ -114,6 +115,7 @@ export function Navbar() {
             <div ref={chaptersRef} className="relative hidden lg:block">
               <button
                 type="button"
+                data-tour-id="tour-docs"
                 aria-expanded={chaptersOpen}
                 aria-haspopup="true"
                 onClick={() => setChaptersOpen((prev) => !prev)}
@@ -202,6 +204,7 @@ export function Navbar() {
             <nav aria-label="Secondary" className="hidden items-center gap-0.5 lg:flex">
               <Link
                 to="/tools"
+                data-tour-id="tour-playground"
                 className={cn(
                   'rounded-lg px-2 xl:px-2.5 py-1.5 text-[13px] xl:text-sm font-medium transition-colors',
                   location.pathname.startsWith('/tools')
@@ -213,6 +216,7 @@ export function Navbar() {
               </Link>
               <Link
                 to="/commands"
+                data-tour-id="tour-commands"
                 className={cn(
                   'rounded-lg px-2 xl:px-2.5 py-1.5 text-[13px] xl:text-sm font-medium transition-colors',
                   location.pathname.startsWith('/commands')
@@ -224,6 +228,7 @@ export function Navbar() {
               </Link>
               <Link
                 to="/projects"
+                data-tour-id="tour-projects"
                 className={cn(
                   'rounded-lg px-2 xl:px-2.5 py-1.5 text-[13px] xl:text-sm font-medium transition-colors',
                   location.pathname.startsWith('/projects')
@@ -235,6 +240,7 @@ export function Navbar() {
               </Link>
               <Link
                 to="/challenges"
+                data-tour-id="tour-challenges"
                 className={cn(
                   'rounded-lg px-2 xl:px-2.5 py-1.5 text-[13px] xl:text-sm font-medium transition-colors',
                   location.pathname.startsWith('/challenges')
@@ -246,6 +252,7 @@ export function Navbar() {
               </Link>
               <Link
                 to="/guides"
+                data-tour-id="tour-guides"
                 className={cn(
                   'rounded-lg px-2 xl:px-2.5 py-1.5 text-[13px] xl:text-sm font-medium transition-colors',
                   location.pathname.startsWith('/guides')
@@ -282,6 +289,7 @@ export function Navbar() {
             <div ref={progressRef} className="relative hidden sm:block">
               <button
                 type="button"
+                data-tour-id="tour-progress"
                 aria-expanded={progressOpen}
                 aria-haspopup="true"
                 onClick={() => setProgressOpen((prev) => !prev)}
@@ -334,15 +342,32 @@ export function Navbar() {
                         >
                           Profile &amp; Badges
                         </Link>
-                        {!authUser && (
+                        {!authUser ? (
                           <Link
                             to="/login"
                             className="flex h-8 items-center justify-center rounded-lg bg-surface text-xs font-semibold text-brand hover:bg-accent"
                           >
                             Sign in
                           </Link>
+                        ) : (
+                          <Link
+                            to="/progress"
+                            className="flex h-8 items-center justify-center rounded-lg bg-surface text-xs font-semibold text-foreground hover:bg-accent"
+                          >
+                            All Chapters
+                          </Link>
                         )}
                       </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setProgressOpen(false);
+                          triggerWebsiteTour();
+                        }}
+                        className="flex h-8 w-full items-center justify-center rounded-lg text-[12.5px] font-medium text-muted-foreground hover:bg-surface hover:text-foreground transition-colors cursor-pointer"
+                      >
+                        Replay website tour
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -443,6 +468,16 @@ export function Navbar() {
               >
                 Profile &amp; Badges
               </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  triggerWebsiteTour();
+                }}
+                className="flex min-h-[44px] items-center rounded-md px-3 text-left text-sm font-medium text-foreground hover:text-brand cursor-pointer"
+              >
+                Replay website tour
+              </button>
               {!authUser && (
                 <Link
                   to="/login"
