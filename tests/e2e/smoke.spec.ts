@@ -1,4 +1,11 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
+
+function getProjectStepCountFromData(fileName: string): number {
+  const src = fs.readFileSync(path.join(process.cwd(), 'src/data/projects', fileName), 'utf8');
+  return (src.match(/id:\s*'p\d+-s\d+'/g) ?? []).length;
+}
 
 async function stubExternalNetwork(page: Page) {
   await page.route('https://fonts.googleapis.com/**', (route) =>
@@ -198,74 +205,88 @@ test.describe('DockerLearn Full Platform E2E Verification Suite', () => {
     await expect(page.getByRole('heading', { name: /Learn real Docker workflows one step at a time/i })).toBeVisible();
     await expect(page.getByText('Step 1 Diagram')).toHaveCount(0);
 
+    const p1Steps = getProjectStepCountFromData('project01.ts');
+    const p4Steps = getProjectStepCountFromData('project04.ts');
+    const pct1 = `${Math.round((1 / p1Steps) * 100)}%`;
+    const pct3 = `${Math.round((3 / p1Steps) * 100)}%`;
+
     // Click Project 01 card -> opens dedicated route /projects/nginx
-    await page.getByRole('link', { name: /Project 01/i }).click();
+    await page.locator('a[href="/projects/nginx"]').first().click();
     await expect(page).toHaveURL(/\/projects\/nginx$/);
 
-    // Sanitizer blocks stale jumped progress and starts safely on Step 1 of 5
-    await expect(page.getByText('Step 1 of 5', { exact: true })).toBeVisible();
+    // Sanitizer blocks stale jumped progress and starts safely on Step 1 of p1Steps
+    await expect(page.getByText(`Step 1 of ${p1Steps}`, { exact: true })).toBeVisible();
     await expect(page.getByText('Step 1 Diagram')).toBeVisible();
-    await expect(page.getByText('What every part means')).toBeVisible();
+    await expect(page.getByText(/Before You Start/i)).toBeVisible();
+    await expect(page.getByText('What every part means').first()).toBeVisible();
     await expect(page.getByText('Understanding the output')).toBeVisible();
     await expect(page.getByText('What happens internally in Docker')).toBeVisible();
     await expect(page.getByText('Key Takeaways')).toBeVisible();
     // 2-column persistent project contents sidebar on desktop
     const projectSidebar = page.locator('aside[aria-label="Project contents"]');
     await expect(projectSidebar).toBeVisible();
-    await expect(projectSidebar.getByText('0/5')).toBeVisible();
+    await expect(projectSidebar.getByText(`0/${p1Steps}`)).toBeVisible();
     // Final architecture must NOT appear before completing all steps
     await expect(page.getByText('Complete Project Architecture')).toHaveCount(0);
 
-    // Locked future step 5 button cannot be clicked prematurely
+    // Locked final step button cannot be clicked prematurely
     const stageNav = projectSidebar.getByRole('navigation', { name: 'Steps in current project' });
-    const step5Btn = stageNav.getByRole('button', { name: /Step 05:/i });
-    await expect(step5Btn).toBeDisabled();
+    const lastStepBtn = stageNav.getByRole('button', {
+      name: new RegExp(`Step ${String(p1Steps).padStart(2, '0')}:`, 'i'),
+    });
+    await expect(lastStepBtn).toBeDisabled();
 
-    // Advance sequentially Step 1 -> Step 2 -> Step 3 -> Previous Step 2
-    await page.getByRole('button', { name: /Next Step/i }).click();
-    await expect(page.getByText('Step 2 of 5', { exact: true })).toBeVisible();
-    await expect(projectSidebar.getByText('20%')).toBeVisible();
+    // Advance sequentially Step 1 -> Step 2 -> Step 3 (checkpoint) -> Previous Step 2
+    await page.getByRole('button', { name: /^Next Step$/i }).click();
+    await expect(page.getByText(`Step 2 of ${p1Steps}`, { exact: true })).toBeVisible();
+    await expect(projectSidebar.getByText(pct1)).toBeVisible();
 
+    await page.getByRole('button', { name: /^Next Step$/i }).click(); // -> Step 3
+    await expect(page.getByText(`Step 3 of ${p1Steps}`, { exact: true })).toBeVisible();
     await page.getByRole('button', { name: /Port 8080 on the host -> Port 80 inside the container/i }).click();
-    await expect(projectSidebar.getByText('40%')).toBeVisible();
-    await page.getByRole('button', { name: /Next Step/i }).click();
-    await expect(page.getByText('Step 3 of 5', { exact: true })).toBeVisible();
-    await page.getByRole('button', { name: /Previous Step/i }).click();
-    await expect(page.getByText('Step 2 of 5', { exact: true })).toBeVisible();
+    await expect(projectSidebar.getByText(pct3)).toBeVisible();
+    await page.getByRole('button', { name: /^Previous Step$/i }).click(); // -> back to Step 2
+    await expect(page.getByText(`Step 2 of ${p1Steps}`, { exact: true })).toBeVisible();
+
+    // Reload and verify Previous Step persistence (?step=2)
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page.getByText(`Step 2 of ${p1Steps}`, { exact: true })).toBeVisible();
 
     // Browser Back returns to /projects landing, Forward returns to /projects/nginx?step=2 preserving Step 2
     await page.goBack();
     await expect(page).toHaveURL(/\/projects$/);
     await page.goForward();
     await expect(page).toHaveURL(/\/projects\/nginx(\?step=2)?$/);
-    await expect(page.getByText('Step 2 of 5', { exact: true })).toBeVisible();
+    await expect(page.getByText(`Step 2 of ${p1Steps}`, { exact: true })).toBeVisible();
 
-    // Direct URL access to Project 04 (6-step networking lab) maintains independent progress
+    // Direct URL access to Project 04 (derived steps) maintains independent progress
     await page.goto('/projects/node-mongodb', { waitUntil: 'domcontentloaded' });
-    await expect(page.getByText('Step 1 of 6', { exact: true })).toBeVisible();
-    await expect(page.getByRole('heading', { name: /Verify your work/i })).toBeVisible();
+    await expect(page.getByText(`Step 1 of ${p4Steps}`, { exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Files to Create/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Done When/i })).toBeVisible();
     await page.goto('/projects/nginx', { waitUntil: 'domcontentloaded' });
-    await expect(page.getByText('Step 2 of 5', { exact: true })).toBeVisible();
+    await expect(page.getByText(`Step 2 of ${p1Steps}`, { exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Verify your work/i })).toBeVisible();
 
+    // Finish steps 2..p1Steps sequentially to unlock Final Complete Project Architecture
+    for (let s = 2; s < p1Steps; s += 1) {
+      await page.getByRole('button', { name: /^Next Step$/i }).click();
+      await expect(page.getByText(`Step ${s + 1} of ${p1Steps}`, { exact: true })).toBeVisible();
+    }
+    await page.getByRole('button', { name: /^Complete Project$/i }).click();
+    await expect(page.getByText('Complete Project Architecture')).toBeVisible();
     await page.reload({ waitUntil: 'domcontentloaded' });
-    await expect(page.getByText('Step 2 of 5', { exact: true })).toBeVisible();
-
-    // Finish steps 2 -> 3 -> 4 -> 5 to unlock Final Complete Project Architecture
-    await page.getByRole('button', { name: /Next Step/i }).click(); // -> Step 3
-    await page.getByRole('button', { name: /Next Step/i }).click(); // -> Step 4
-    await page.getByRole('button', { name: /Next Step/i }).click(); // -> Step 5
-    await page.getByRole('button', { name: /Complete Project/i }).click();
     await expect(page.getByText('Complete Project Architecture')).toBeVisible();
 
     // Reset clears ONLY current project back to Step 1
     await page.getByRole('button', { name: /^Restart Project$/i }).click();
-    await expect(page.getByText('Step 1 of 5', { exact: true })).toBeVisible();
+    await expect(page.getByText(`Step 1 of ${p1Steps}`, { exact: true })).toBeVisible();
     await expect(projectSidebar.getByText('0%')).toBeVisible();
     await expect(page.getByText('Complete Project Architecture')).toHaveCount(0);
 
     // Mobile collapsible Project Contents drawer check (375px)
     await page.setViewportSize({ width: 375, height: 812 });
-    const mobileToggle = page.getByRole('button', { name: /Project Contents · Step 1 of 5/i });
+    const mobileToggle = page.getByRole('button', { name: new RegExp(`Project Contents · Step 1 of ${p1Steps}`, 'i') });
     await expect(mobileToggle).toBeVisible();
     await mobileToggle.click();
     await expect(page.getByRole('navigation', { name: 'Steps in current project' }).first()).toBeVisible();

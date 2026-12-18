@@ -129,6 +129,20 @@ export function ProjectsPage() {
                     <p className="line-clamp-2 text-sm leading-relaxed text-prose">
                       {project.summary}
                     </p>
+
+                    {project.prerequisites && project.prerequisites.length > 0 && (
+                      <p className="text-[12.5px] leading-relaxed text-muted-foreground">
+                        <strong className="font-semibold text-foreground">Requires: </strong>
+                        {project.prerequisites.join(', ')}
+                      </p>
+                    )}
+
+                    {project.outcomeSummary && (
+                      <p className="text-[12.5px] leading-relaxed text-muted-foreground">
+                        <strong className="font-semibold text-foreground">You build: </strong>
+                        {project.outcomeSummary}
+                      </p>
+                    )}
                   </div>
 
                   <div className="mt-5 space-y-3">

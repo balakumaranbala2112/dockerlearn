@@ -277,8 +277,8 @@ function executeSingleCommand(
   if (tokens[0] !== 'docker') {
     return {
       nextState: { ...state, commandHistory: nextHistory },
-      output: `bash: ${tokens[0]}: command not recognized in simulator. Type "help" for supported Docker commands.`,
-      isError: true,
+      output: `${tokens[0]}: Not simulated in the browser, run this in your real terminal.`,
+      isError: false,
     };
   }
 

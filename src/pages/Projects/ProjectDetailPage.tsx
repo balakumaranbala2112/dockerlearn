@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
-  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   BookOpen,
@@ -22,6 +21,15 @@ import {
   FinalProjectArchitectureDiagram,
   ProgressiveProjectArchitecture,
 } from '@/components/projects/ProgressiveProjectArchitecture';
+import {
+  BeforeYouStartList,
+  CommandBreakdownList,
+  DoneWhenChecklist,
+  ProjectCommandsList,
+  ProjectFilesSection,
+  StepCleanupNote,
+  StepTroubleshootingAccordion,
+} from '@/components/projects/ProjectStepCommands';
 import { SimulatedDockerTerminal } from '@/components/tools/SimulatedDockerTerminal';
 import {
   GUIDED_PROJECTS,
@@ -48,10 +56,19 @@ function buildSeededStateUpToStep(steps: GuidedProject['steps'], currentIdx: num
   let state = createInitialSimState();
   for (let i = 0; i < currentIdx; i += 1) {
     const s = steps[i];
-    if (s.language === 'bash' && s.commandOrCode.trim().startsWith('docker')) {
-      const normalized = s.commandOrCode.replace(/\$\(pwd\)/g, '/workspace');
-      const res = executeSimulatedDockerCommand(state, normalized);
-      state = res.nextState;
+    const candidates =
+      s.commands && s.commands.length > 0
+        ? s.commands.map((c) => c.command)
+        : s.language === 'bash'
+          ? [s.commandOrCode]
+          : [];
+    for (const rawCmd of candidates) {
+      const trimmed = rawCmd.trim();
+      if (/^docker\b/i.test(trimmed)) {
+        const normalized = trimmed.replace(/\$\(pwd\)/g, '/workspace');
+        const res = executeSimulatedDockerCommand(state, normalized);
+        state = res.nextState;
+      }
     }
   }
   return state;
@@ -540,11 +557,21 @@ export function ProjectDetailPage() {
               </div>
             </section>
 
-            {/* 5 & 7. Command / Configuration + Expected Output */}
+            {/* 3b. Before You Start Checklist */}
+            <BeforeYouStartList items={step.beforeYouStart} />
+
+            {/* 4. Files to Create (Full Contents + Collapsible Explanation) */}
+            <ProjectFilesSection files={step.files} />
+
+            {/* 5 & 7. Commands / Configuration + Expected Output */}
             <section aria-label="Step command and expected output" className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-display text-lg font-bold text-foreground">
-                  {step.language === 'bash' ? 'Command to execute' : 'Configuration file'}
+                  {step.commands && step.commands.length > 0
+                    ? 'Commands to run'
+                    : step.language === 'bash'
+                      ? 'Command to execute'
+                      : 'Configuration file'}
                 </h2>
                 <button
                   type="button"
@@ -556,7 +583,9 @@ export function ProjectDetailPage() {
                 </button>
               </div>
 
-              {step.language === 'bash' ? (
+              {step.commands && step.commands.length > 0 ? (
+                <ProjectCommandsList commands={step.commands} stepIndex={safeStepIdx} />
+              ) : step.language === 'bash' ? (
                 <TerminalBlock
                   command={step.commandOrCode}
                   output={step.expectedOutput}
@@ -592,7 +621,11 @@ export function ProjectDetailPage() {
                       setProjectSimStates((prev) => ({ ...prev, [project.id]: next }))
                     }
                     quickCommands={
-                      step.language === 'bash' ? [step.commandOrCode] : ['docker ps', 'docker images']
+                      step.commands && step.commands.length > 0
+                        ? step.commands.map((c) => c.command)
+                        : step.language === 'bash'
+                          ? [step.commandOrCode]
+                          : ['docker ps', 'docker images']
                     }
                     showTopology={false}
                     initialBanner={`Browser Simulator (not live local Docker execution). Seeded up to Step ${safeStepIdx + 1}.`}
@@ -600,23 +633,9 @@ export function ProjectDetailPage() {
                 </div>
               )}
 
-              {/* 6. Command Breakdown */}
-              {step.commandBreakdown.length > 0 && (
-                <div className="space-y-2 rounded-2xl bg-surface/45 p-4 sm:p-5">
-                  <h3 className="font-mono text-[12.5px] font-semibold uppercase tracking-wider text-brand">
-                    What every part means
-                  </h3>
-                  <dl className="space-y-2 text-sm">
-                    {step.commandBreakdown.map((item) => (
-                      <div key={item.token} className="grid grid-cols-1 gap-1 sm:grid-cols-[200px_1fr] sm:gap-3">
-                        <dt className="font-mono text-[13px] font-semibold text-foreground break-words">
-                          {item.token}
-                        </dt>
-                        <dd className="leading-relaxed text-prose">{item.meaning}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                </div>
+              {/* 6. Command Breakdown (for steps without per-command breakdowns or summary breakdown) */}
+              {(!step.commands || step.commands.length === 0) && (
+                <CommandBreakdownList items={step.commandBreakdown} />
               )}
 
               {/* 8. Output Explanation */}
@@ -629,6 +648,9 @@ export function ProjectDetailPage() {
                 </p>
               </div>
             </section>
+
+            {/* 8b. Done When Interactive Checklist */}
+            <DoneWhenChecklist items={step.doneWhen} stepId={step.id} />
 
             {/* 9. Small Relevant Step-Specific Diagram */}
             <section aria-label="Step diagram">
@@ -672,20 +694,13 @@ export function ProjectDetailPage() {
               </section>
             )}
 
-            {/* 12. Common Errors + Key Takeaways + Quick Check */}
-            {step.commonError && (
-              <section
-                aria-label="Troubleshooting common errors"
-                className="space-y-1.5 rounded-2xl bg-amber-500/12 p-4 sm:p-5"
-              >
-                <div className="flex items-center gap-2 font-mono text-[12.5px] font-semibold uppercase tracking-wider text-amber-800 dark:text-amber-300">
-                  <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>Common error &amp; solution</span>
-                </div>
-                <p className="text-sm font-semibold text-foreground">{step.commonError.symptom}</p>
-                <p className="text-sm leading-relaxed text-prose">{step.commonError.fix}</p>
-              </section>
-            )}
+            {/* 12. Troubleshooting + Optional Cleanup + Key Takeaways + Quick Check */}
+            <StepTroubleshootingAccordion
+              items={step.troubleshooting}
+              fallback={step.commonError}
+            />
+
+            <StepCleanupNote cleanup={step.cleanup} />
 
             {step.keyTakeaways.length > 0 && (
               <section

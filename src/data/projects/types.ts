@@ -27,6 +27,30 @@ export interface CommandArgumentExplanation {
   meaning: string;
 }
 
+export interface ProjectCommand {
+  label: string;
+  command: string;
+  windowsCommand?: string;
+  explanation: string;
+  breakdown?: CommandArgumentExplanation[];
+  expectedOutput: string;
+  outputAnnotations?: { match: string; note: string }[];
+  variesNote?: string;
+}
+
+export interface ProjectFile {
+  path: string;
+  language: ProjectStep['language'];
+  content: string;
+  explanation?: { lines: string; note: string }[];
+}
+
+export interface ProjectTroubleshootingItem {
+  symptom: string;
+  cause: string;
+  fix: string;
+}
+
 export interface ProjectStep {
   id: string;
   title: string;
@@ -35,7 +59,7 @@ export interface ProjectStep {
   whyItMatters: string;
   prerequisites?: string;
   whereToRun: string;
-  language: 'bash' | 'dockerfile' | 'yaml' | 'nginx' | 'json' | 'text';
+  language: 'bash' | 'dockerfile' | 'yaml' | 'nginx' | 'json' | 'javascript' | 'ini' | 'text';
   filename?: string;
   commandOrCode: string;
   commandBreakdown: CommandArgumentExplanation[];
@@ -45,6 +69,12 @@ export interface ProjectStep {
   verifyCommand?: string;
   verifyOutput?: string;
   verifyExplanation?: string;
+  beforeYouStart?: string[];
+  files?: ProjectFile[];
+  commands?: ProjectCommand[];
+  doneWhen?: string[];
+  troubleshooting?: ProjectTroubleshootingItem[];
+  cleanup?: string;
   whatsHappeningInside: ProjectStepVisual;
   commonError?: {
     symptom: string;
@@ -62,6 +92,7 @@ export interface GuidedProject {
   title: string;
   level: 'Beginner' | 'Intermediate' | 'Advanced';
   summary: string;
+  outcomeSummary?: string;
   estimatedMinutes: number;
   learningObjectives: string[];
   finalConcepts?: string[];

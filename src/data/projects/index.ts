@@ -1,8 +1,12 @@
 export type {
+  CommandArgumentExplanation,
   GuidedProject,
+  ProjectCommand,
+  ProjectFile,
   ProjectStep,
   ProjectStepCheckpoint,
   ProjectStepVisual,
+  ProjectTroubleshootingItem,
   ProjectVisualKind,
 } from './types';
 
