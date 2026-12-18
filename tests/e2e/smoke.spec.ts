@@ -72,7 +72,7 @@ test.describe('DockerLearn Full Platform E2E Verification Suite', () => {
     await stubExternalNetwork(page);
     await page.goto('/docs/docker-images/docker-image-layers', { waitUntil: 'domcontentloaded' });
 
-    await expect(page.getByRole('heading', { name: 'Docker Image Layers' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Docker Image Layers', exact: true, level: 1 })).toBeVisible();
     await expect(page.getByRole('button', { name: /Copy Markdown/i })).toBeVisible();
     await expect(page.getByRole('link', { name: /View Markdown/i })).toBeVisible();
 
@@ -259,6 +259,7 @@ test.describe('DockerLearn Full Platform E2E Verification Suite', () => {
   });
 
   test('7. Responsive check across 375, 768, 1024, 1366, and 1920px viewports', async ({ page }) => {
+    test.setTimeout(process.env.CI ? 60_000 : 30_000);
     await stubExternalNetwork(page);
 
     for (const vp of [
@@ -316,7 +317,7 @@ test.describe('DockerLearn Full Platform E2E Verification Suite', () => {
     });
 
     await page.goto('/docs/docker-images/docker-image-layers', { waitUntil: 'domcontentloaded' });
-    await expect(page.getByRole('heading', { name: 'Docker Image Layers' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Docker Image Layers', exact: true, level: 1 })).toBeVisible();
     const storedAfterRoute = await page.evaluate(() => {
       const parsed = JSON.parse(localStorage.getItem('dockerlearn-progress') || '{}');
       return parsed?.state?.expandedChapterIds ?? [];

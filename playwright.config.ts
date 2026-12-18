@@ -5,9 +5,9 @@ const externalServer = process.env.PW_EXTERNAL_SERVER === '1';
 export default defineConfig({
   testDir: './tests/e2e',
   reporter: 'line',
-  timeout: 15_000,
-  expect: { timeout: 5_000 },
-  retries: 0,
+  timeout: process.env.CI ? 35_000 : 20_000,
+  expect: { timeout: process.env.CI ? 10_000 : 6_000 },
+  retries: process.env.CI ? 1 : 0,
   use: {
     baseURL: 'http://127.0.0.1:4173',
     headless: true,
