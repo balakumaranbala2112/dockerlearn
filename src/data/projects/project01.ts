@@ -6,303 +6,136 @@ export const PROJECT_01: GuidedProject = {
   title: 'Running your first Nginx container',
   level: 'Beginner',
   summary:
-    'Check your Docker setup, download an official web server image, map a host port cleanly, inspect live logs, and replace its HTML welcome page.',
-  estimatedMinutes: 15,
-  relatedDoc: '/docs/docker-fundamentals/docker-container-lifecycle',
+    'Pull an official web server image, run it in the background with a published host port, inspect live logs, and see Copy-on-Write filesystem isolation firsthand.',
+  estimatedMinutes: 12,
+  learningObjectives: [
+    'Pull read-only OCI image layers from Docker Hub into your local daemon cache.',
+    'Publish a container port safely with -p 8080:80 so your browser can reach Nginx.',
+    'Inspect live stdout logs and modify files inside the ephemeral container writable layer.',
+  ],
+  relatedDoc: '/docs/docker-containers/container-creation-flow',
   steps: [
     {
       id: 'p1-s1',
-      title: 'Check that Docker Engine is ready',
-      goal: 'Verify that both your Docker CLI client and background Engine are installed and responding.',
+      title: 'Pull the nginx:alpine image',
+      goal: 'Verify Docker Engine responds and download the lightweight nginx:alpine image layers.',
       language: 'bash',
-      commandOrCode: 'docker version',
+      commandOrCode: 'docker version && docker pull nginx:alpine',
       whatThisDoes:
-        'Asks the Docker command line tool to talk to the local Docker Engine (via socket or Docker Desktop) and print both version numbers.',
-      expectedOutput: 'Client: Docker Engine - Community 27.3.1\nServer: Docker Engine - Community 27.3.1',
+        'Connects the Docker CLI to your running daemon, then downloads each compressed read-only layer of `nginx:alpine` (~43 MB) from Docker Hub into local image storage.',
+      expectedOutput: `alpine: Pulling from library/nginx
+Digest: sha256:6d9b8f3c...
+Status: Downloaded newer image for nginx:alpine`,
       whatsHappeningInside: {
         kind: 'file-tree',
-        caption: 'Docker CLI sends an HTTP request to the local Docker daemon socket.',
-        treeLines: ['docker CLI  --->  /var/run/docker.sock  --->  dockerd Engine'],
+        caption: 'Docker pulls immutable read-only layers into local cache; no container is running yet.',
+        treeLines: [
+          'Local Image Cache:',
+          '  └── nginx:alpine (~43 MB · read-only OCI layers)',
+        ],
       },
       commonError: {
-        symptom: 'Cannot connect to the Docker daemon. Is the docker daemon running?',
-        fix: 'Open Docker Desktop on macOS/Windows or run sudo systemctl start docker on Linux.',
-      },
-      checkpoint: {
-        question: 'If docker version prints Client info cleanly but errors on Server, what is wrong?',
-        options: [
-          'The background Docker Engine daemon is stopped or not running.',
-          'You forgot to pull nginx:alpine first.',
-          'Port 80 is already blocked by a browser tab.',
-        ],
-        correctIndex: 0,
-        explanation: 'The CLI binary is installed, so it prints Client info, but it cannot reach the background dockerd server.',
+        symptom: 'Cannot connect to the Docker daemon at unix:///var/run/docker.sock',
+        fix: 'Start Docker Desktop (macOS/Windows) or run `sudo systemctl start docker` on Linux.',
       },
     },
     {
       id: 'p1-s2',
-      title: 'Download the nginx:alpine image',
-      goal: 'Pull the compact official Nginx web server image from Docker Hub onto your machine.',
+      title: 'Run Nginx detached with port mapping',
+      goal: 'Start a background container named web and expose port 80 on host port 8080.',
       language: 'bash',
-      commandOrCode: 'docker pull nginx:alpine',
+      commandOrCode: 'docker run -d --name web -p 8080:80 nginx:alpine',
       whatThisDoes:
-        'Downloads read-only filesystem layers for Nginx built on tiny Alpine Linux so you have a reusable template ready locally.',
-      expectedOutput:
-        'alpine: Pulling from library/nginx\nDigest: sha256:9f84b2c1...\nStatus: Downloaded newer image for nginx:alpine',
+        'Creates a fresh container from `nginx:alpine`, allocates an empty writable top layer, connects its network interface, and forwards host port `8080` to Nginx port `80` inside the container.',
+      expectedOutput: '9b4e18f7c3b2019c8e12a34f567890abcdef1234567890abcdef1234567890ab',
       whatsHappeningInside: {
-        kind: 'layer-cache',
-        caption: 'Docker fetches only missing compressed layers and verifies their SHA-256 digests.',
-        highlightLabel: 'nginx:alpine (43.2 MB)',
+        kind: 'port-map',
+        caption: 'Host port 8080 forwards via DNAT into the isolated `web` container port 80.',
+        highlightLabel: '-p 8080:80',
       },
       commonError: {
-        symptom: 'Error response from daemon: pull access denied or network timeout',
-        fix: 'Double-check spelling (`nginx:alpine`, not `ngnix`) and confirm you have internet connectivity.',
+        symptom: 'Bind for 0.0.0.0:8080 failed: port is already allocated',
+        fix: 'Pick a free host port such as `-p 8085:80` while leaving container port `:80` unchanged.',
       },
       checkpoint: {
-        question: 'Why choose nginx:alpine instead of the default nginx tag for learning?',
+        question: 'In `-p 8080:80`, which port is opened on your host laptop or server?',
         options: [
-          'It includes Python and Node.js preinstalled.',
-          'It uses tiny Alpine Linux (~43 MB vs ~187 MB), pulling much faster with fewer unneeded tools.',
-          'Alpine automatically runs a public HTTPS website.',
+          'Port 80 on the host -> Port 8080 inside Nginx.',
+          'Port 8080 on the host -> Port 80 inside the container.',
+          'Both ports 8080 and 80 open publicly inside the container.',
         ],
         correctIndex: 1,
-        explanation: 'Alpine variants strip extra packages so downloads finish fast and attack surface stays smaller.',
+        explanation: 'The `-p` flag always follows `HOST_PORT:CONTAINER_PORT`.',
       },
     },
     {
       id: 'p1-s3',
-      title: 'Confirm the downloaded image in your local cache',
-      goal: 'List all Docker images stored on your computer right now.',
+      title: 'Request the live server & inspect logs',
+      goal: 'Confirm Nginx returns HTTP 200 OK and stream the access log entry via docker logs.',
       language: 'bash',
-      commandOrCode: 'docker images nginx',
+      commandOrCode: 'curl -I http://localhost:8080 && docker logs --tail 5 web',
       whatThisDoes:
-        'Checks your local image store to confirm nginx:alpine arrived cleanly and shows its exact tag, short ID, and size.',
-      expectedOutput: 'REPOSITORY   TAG      IMAGE ID       CREATED       SIZE\nnginx        alpine   a1b2c3d4e501   3 days ago    43.2MB',
+        'Sends an HTTP request to host port 8080, which Nginx serves from `/usr/share/nginx/html`. Docker captures Nginx stdout/stderr access logs cleanly without needing SSH.',
+      expectedOutput: `HTTP/1.1 200 OK
+Server: nginx
+172.17.0.1 - - "HEAD / HTTP/1.1" 200 0`,
       whatsHappeningInside: {
-        kind: 'file-tree',
-        caption: 'Local read-only image store now holds the base OS + Nginx layers.',
-        treeLines: ['Local Image Cache/', '  └── nginx:alpine (read-only layers, 43.2 MB)'],
-      },
-      commonError: {
-        symptom: 'Empty table printed with headers only.',
-        fix: 'Check capitalization (image names are lowercase) or run `docker images` without any filter.',
-      },
-      checkpoint: {
-        question: 'Is a downloaded image a running Nginx web server yet?',
-        options: [
-          'Yes, pulling immediately opens port 80 on your laptop.',
-          'No. An image is a frozen blueprint on disk until you start a container from it.',
-          'Yes, if you ran docker pull with sudo.',
-        ],
-        correctIndex: 1,
-        explanation: 'An image is just a static template; no Nginx process runs until docker run launches a container.',
+        kind: 'port-map',
+        caption: 'curl traffic hits Host :8080 -> NAT -> `web` :80 -> access log streamed to `docker logs`.',
+        highlightLabel: 'HTTP 200 + Logs',
       },
     },
     {
       id: 'p1-s4',
-      title: 'Start Nginx detached with port mapping',
-      goal: 'Launch a named background container forwarding host port 8080 into container port 80.',
+      title: 'Update index.html inside the writable layer',
+      goal: 'Edit the served webpage inside the running container and observe Copy-on-Write isolation.',
       language: 'bash',
-      commandOrCode: 'docker run -d --name my-nginx -p 8080:80 nginx:alpine',
+      commandOrCode:
+        'docker exec web sh -c "echo \'<h1>Hello from DockerLearn</h1>\' > /usr/share/nginx/html/index.html" && curl -s http://localhost:8080',
       whatThisDoes:
-        'Creates a private container from nginx:alpine, runs Nginx in the background (-d), names it my-nginx, and connects localhost:8080 to container port 80.',
-      expectedOutput: '4e9b2f81d1c0a3a89d60f4b7e5f2b31198c1a774b7f809f5e64d211b9087b1a0',
+        '`docker exec` opens a temporary command inside the running `web` container namespaces. Writing to `index.html` copies ONLY that file into the thin container writable layer; the underlying `nginx:alpine` image never changes.',
+      expectedOutput: '<h1>Hello from DockerLearn</h1>',
       whatsHappeningInside: {
-        kind: 'port-map',
-        caption: 'Traffic hitting host localhost:8080 crosses the Docker bridge into my-nginx port 80.',
-        highlightLabel: '8080 -> 80',
-      },
-      commonError: {
-        symptom: 'Bind for 0.0.0.0:8080 failed: port is already allocated.',
-        fix: 'Another program uses host port 8080. Change only the left number, e.g. `-p 8085:80`.',
+        kind: 'file-tree',
+        caption: 'Copy-on-Write puts the edited `index.html` in the container writable lid while lower image layers stay untouched.',
+        treeLines: [
+          'Container web merged view:',
+          '  ├── [writable upperdir] /usr/share/nginx/html/index.html (updated)',
+          '  └── [read-only nginx:alpine] /usr/sbin/nginx + OS files (locked)',
+        ],
       },
       checkpoint: {
-        question: 'In `-p 8080:80`, which number is the port on your own computer (host)?',
+        question: 'If you start a second container `web2` from `nginx:alpine`, will it show your edited heading?',
         options: [
-          'The right number (80)',
-          'Both numbers must always match',
-          'The left number (8080)',
+          'No. Writes happen only in `web` container writable layer, never inside the shared image.',
+          'Yes, editing files inside a container mutates `nginx:alpine` permanently.',
+          'Only if you pass `-d`.',
         ],
-        correctIndex: 2,
-        explanation: 'Port mapping syntax is always HOST_PORT:CONTAINER_PORT (`-p host:container`).',
+        correctIndex: 0,
+        explanation: 'Every container receives its own private writable layer; base image layers stay immutable.',
       },
     },
     {
       id: 'p1-s5',
-      title: 'Verify the running container',
-      goal: 'Confirm my-nginx shows status Up and active port bindings.',
+      title: 'Stop and remove the test container cleanly',
+      goal: 'Gracefully stop web and delete its writable layer while keeping nginx:alpine cached.',
       language: 'bash',
-      commandOrCode: 'docker ps',
+      commandOrCode: 'docker stop web && docker rm web',
       whatThisDoes:
-        'Lists every currently active container so you can verify status, uptime, and mapped ports.',
-      expectedOutput:
-        'CONTAINER ID   IMAGE          STATUS         PORTS                  NAMES\n4e9b2f81d1c0   nginx:alpine   Up 8 seconds   0.0.0.0:8080->80/tcp   my-nginx',
-      whatsHappeningInside: {
-        kind: 'port-map',
-        caption: 'Docker reports the container process alive and the host proxy forwarding port 8080.',
-        highlightLabel: 'Up 8 seconds',
-      },
-      commonError: {
-        symptom: 'my-nginx is missing from docker ps.',
-        fix: 'Run `docker ps -a` to inspect exited containers, then `docker logs my-nginx` to spot startup errors.',
-      },
-      checkpoint: {
-        question: 'If a container crashed 2 seconds after starting, how do you still find it?',
-        options: [
-          'Run `docker images`',
-          'Run `docker ps -a` to include stopped and exited containers',
-          'Run `docker pull` again',
-        ],
-        correctIndex: 1,
-        explanation: '`docker ps` hides stopped containers by default; adding `-a` shows every container and its exit code.',
-      },
-    },
-    {
-      id: 'p1-s6',
-      title: 'Request the live welcome page',
-      goal: 'Confirm Nginx answers HTTP requests on http://localhost:8080.',
-      language: 'bash',
-      commandOrCode: 'curl -I http://localhost:8080',
-      whatThisDoes:
-        'Fetches the HTTP response headers from localhost:8080 (or open http://localhost:8080 in any web browser).',
-      expectedOutput: 'HTTP/1.1 200 OK\nServer: nginx/1.27.3\nContent-Type: text/html',
-      whatsHappeningInside: {
-        kind: 'port-map',
-        caption: 'Your HTTP GET travels: Host :8080 -> veth interface -> nginx :80 -> 200 OK.',
-        highlightLabel: 'HTTP 200 OK',
-      },
-      commonError: {
-        symptom: 'curl: (7) Failed to connect to localhost port 8080.',
-        fix: 'Check `docker ps` to verify `-p 8080:80` is mapped cleanly and the container status is `Up`.',
-      },
-      checkpoint: {
-        question: 'Why does http://localhost:80 fail unless you added `-p 80:80`?',
-        options: [
-          'Containers have an isolated network namespace; host ports only open when published with `-p`.',
-          'Nginx refuses requests on port 80.',
-          'curl cannot send HTTP requests on port 80.',
-        ],
-        correctIndex: 0,
-        explanation: 'Every container owns its own private network stack; `-p` creates the host-to-container port bridge.',
-      },
-    },
-    {
-      id: 'p1-s7',
-      title: 'Watch live Nginx access logs',
-      goal: 'Read the stdout access log recorded by your previous request.',
-      language: 'bash',
-      commandOrCode: 'docker logs my-nginx',
-      whatThisDoes:
-        'Prints everything Nginx sent to standard output and error since container startup, including every HTTP request.',
-      expectedOutput:
-        '172.17.0.1 - - [16/Dec/2026:10:02:11 +0000] "HEAD / HTTP/1.1" 200 0 "-" "curl/8.7.1"',
+        'Sends SIGTERM to gracefully stop Nginx, then deletes the container metadata and its temporary writable layer. Re-running `docker run` later launches immediately from cached `nginx:alpine`.',
+      expectedOutput: `web
+web`,
       whatsHappeningInside: {
         kind: 'file-tree',
-        caption: 'Docker daemon captures container stdout/stderr JSON log lines on the host.',
-        treeLines: ['PID 1 (nginx) stdout  --->  Docker logging driver  --->  docker logs'],
+        caption: 'Container writable layer deleted cleanly; cached `nginx:alpine` image remains ready.',
+        treeLines: [
+          'Active Containers: 0',
+          'Cached Images: nginx:alpine (~43 MB preserved)',
+        ],
       },
       commonError: {
-        symptom: 'docker logs shows startup notices only with no HTTP lines.',
-        fix: 'Hit `http://localhost:8080` again (hard refresh browser), then run `docker logs --tail 20 my-nginx`.',
-      },
-      checkpoint: {
-        question: 'What happens if you run `docker logs -f my-nginx` and then press Ctrl+C?',
-        options: [
-          'It immediately kills the Nginx container.',
-          'It only closes your log stream watcher; my-nginx stays running safely.',
-          'It deletes all container logs.',
-        ],
-        correctIndex: 1,
-        explanation: '`docker logs -f` watches a read-only stream, so Ctrl+C detaches safely without stopping PID 1.',
-      },
-    },
-    {
-      id: 'p1-s8',
-      title: 'Inspect files inside the running container',
-      goal: 'Explore Nginx HTML and config directories inside my-nginx using a shell.',
-      language: 'bash',
-      commandOrCode: 'docker exec -it my-nginx sh -c "ls -la /usr/share/nginx/html"',
-      whatThisDoes:
-        'Runs an inline `ls` command inside the already-running container namespaces to reveal where Nginx reads `index.html`.',
-      expectedOutput:
-        'total 16\n-rw-r--r-- 1 root root 615 Nov 20 14:00 index.html\n-rw-r--r-- 1 root root 497 Nov 20 14:00 50x.html',
-      whatsHappeningInside: {
-        kind: 'file-tree',
-        caption: 'docker exec enters the live container mount namespace without booting a second server.',
-        treeLines: ['my-nginx:/usr/share/nginx/html/', '  ├── index.html', '  └── 50x.html'],
-      },
-      commonError: {
-        symptom: 'OCI runtime exec failed: exec: "bash": executable file not found',
-        fix: 'Alpine containers ship lightweight `sh`, not `bash`. Always use `sh` on Alpine images.',
-      },
-      checkpoint: {
-        question: 'Does `docker exec` launch a brand-new container?',
-        options: [
-          'Yes, it pulls the image again.',
-          'No, it runs a command inside the existing running container.',
-          'Only if you add the `--rm` flag.',
-        ],
-        correctIndex: 1,
-        explanation: '`docker exec` attaches a command right into the target container namespaces.',
-      },
-    },
-    {
-      id: 'p1-s9',
-      title: 'Update the served homepage',
-      goal: 'Overwrite index.html cleanly inside the running container writable layer.',
-      language: 'bash',
-      commandOrCode:
-        'docker exec my-nginx sh -c \'echo "<h1>Hello from DockerLearn Nginx</h1>" > /usr/share/nginx/html/index.html\' && curl -s http://localhost:8080',
-      whatThisDoes:
-        'Writes custom HTML into the container writable layer (leaving the underlying nginx:alpine image completely untouched) and verifies immediately.',
-      expectedOutput: '<h1>Hello from DockerLearn Nginx</h1>',
-      whatsHappeningInside: {
-        kind: 'layer-cache',
-        caption: 'Copy-on-Write copies index.html into the dashed upperdir while the base image stays read-only.',
-        highlightLabel: 'Writable upperdir',
-      },
-      commonError: {
-        symptom: 'Page still serves the old welcome screen after echoing.',
-        fix: 'Verify exact path `/usr/share/nginx/html/index.html` with no typo, then hard-refresh browser cache.',
-      },
-      checkpoint: {
-        question: 'If you run `docker rm -f my-nginx` and start a new Nginx container, will your custom <h1> still appear?',
-        options: [
-          'Yes, docker exec permanently alters the nginx:alpine image.',
-          'No. Writes inside a container writable layer vanish when the container is removed unless mounted via a volume/Dockerfile.',
-          'Yes, if you use the same port 8080.',
-        ],
-        correctIndex: 1,
-        explanation: 'Base images are strictly immutable. Edits live only in that container private writable layer.',
-      },
-    },
-    {
-      id: 'p1-s10',
-      title: 'Stop and remove your test container cleanly',
-      goal: 'Stop my-nginx gracefully and free host port 8080.',
-      language: 'bash',
-      commandOrCode: 'docker stop my-nginx && docker rm my-nginx',
-      whatThisDoes:
-        'Sends SIGTERM to stop Nginx cleanly and removes the stopped container and its writable layer from disk.',
-      expectedOutput: 'my-nginx\nmy-nginx',
-      whatsHappeningInside: {
-        kind: 'file-tree',
-        caption: 'Host port 8080 is released and container upperdir is cleaned up while nginx:alpine stays cached.',
-        treeLines: ['Host :8080 (free)', 'nginx:alpine image (still cached locally for instant reuse)'],
-      },
-      commonError: {
-        symptom: 'cannot remove running container: Stop the container before attempting removal or force remove',
-        fix: 'Either stop first (`docker stop my-nginx`) or combine both with `docker rm -f my-nginx`.',
-      },
-      checkpoint: {
-        question: 'After `docker rm my-nginx`, do you have to download `nginx:alpine` again next time?',
-        options: [
-          'Yes, docker rm deletes images too.',
-          'No. `docker rm` only deletes the container; `nginx:alpine` remains cached until `docker rmi`.',
-          'Yes, unless you saved a tarball.',
-        ],
-        correctIndex: 1,
-        explanation: 'Containers and images are separate lifecycle objects; removing containers leaves the cached image ready.',
+        symptom: 'Error response from daemon: You cannot remove a running container',
+        fix: 'Stop it first with `docker stop web`, or combine both via `docker rm -f web`.',
       },
     },
   ],

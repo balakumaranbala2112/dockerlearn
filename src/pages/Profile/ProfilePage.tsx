@@ -1,19 +1,17 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
-  Award,
-  CheckCircle2,
   Cloud,
   CloudOff,
   Lock,
   LogOut,
   RefreshCw,
-  ShieldCheck,
   UserCheck,
 } from 'lucide-react';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { Input } from '@/components/ui/input';
 import { ShareCardEditor } from '@/components/profile/ShareCardEditor';
+import { AchievementBadgeGrid } from '@/components/profile/AchievementBadgeGrid';
 import { ALL_LESSONS, CHAPTERS, TOTAL_LESSONS } from '@/data/curriculum/chapters';
 import { GUIDED_PROJECTS } from '@/data/projects';
 import { FIELD_GUIDES } from '@/data/guides/fieldGuides';
@@ -221,7 +219,15 @@ export function ProfilePage() {
     }
 
     const pub = publicData.profile;
-    const pubEarned = Object.keys(publicData.badgeIds);
+    const pubBadges = computeEarnedBadges({
+      completedLessonIds: [],
+      chapterTestProgress: {},
+      xp: 0,
+      streakDays: 0,
+      serverAwardMap: publicData.badgeIds,
+    });
+    const pubEarnedBadges = pubBadges.filter((b) => Boolean(publicData.badgeIds[b.id]));
+
     return (
       <PageContainer className="py-12 sm:py-16">
         <div className="mx-auto max-w-4xl space-y-10">
@@ -262,21 +268,15 @@ export function ProfilePage() {
 
           <section className="space-y-4">
             <h2 className="font-display text-xl font-bold text-foreground">
-              Account-Verified Badges ({pubEarned.length})
+              Verified Achievement Badges ({pubEarnedBadges.length})
             </h2>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {pubEarned.map((badgeId) => (
-                <div key={badgeId} className="flex items-center gap-3 rounded-2xl bg-surface p-4">
-                  <Award className="h-5 w-5 text-brand shrink-0" aria-hidden="true" />
-                  <div>
-                    <div className="font-display text-sm font-bold text-foreground">{badgeId}</div>
-                    <div className="font-mono text-[12.5px] text-muted-foreground">
-                      Verified on {new Date(publicData.badgeIds[badgeId]).toLocaleDateString()}
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
+            {pubEarnedBadges.length > 0 ? (
+              <AchievementBadgeGrid badges={pubEarnedBadges} requireVerification />
+            ) : (
+              <p className="rounded-2xl bg-surface p-5 text-sm text-muted-foreground">
+                No verified achievement badges unlocked on this public profile yet.
+              </p>
+            )}
           </section>
         </div>
       </PageContainer>
@@ -563,46 +563,7 @@ export function ProfilePage() {
             </span>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {badges.map((badge) => {
-              const unlocked = user ? Boolean(badge.accountVerified) : badge.tier !== 'locked';
-              return (
-                <div
-                  key={badge.id}
-                  className={cn(
-                    'flex flex-col justify-between gap-3 rounded-2xl p-5 transition-colors',
-                    unlocked ? 'bg-surface-elevated ring-1 ring-brand/30' : 'bg-surface/45 opacity-75'
-                  )}
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2">
-                        {unlocked ? (
-                          <CheckCircle2 className="h-4 w-4 text-success shrink-0" aria-hidden="true" />
-                        ) : (
-                          <Lock className="h-4 w-4 text-muted-foreground shrink-0" aria-hidden="true" />
-                        )}
-                        <h3 className="font-display text-base font-bold text-foreground">
-                          {badge.title}
-                        </h3>
-                      </div>
-                      <p className="text-sm leading-relaxed text-prose">{badge.description}</p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2 pt-1 font-mono text-[12.5px]">
-                    <span className="text-muted-foreground">{badge.hint}</span>
-                    {badge.accountVerified && (
-                      <span className="inline-flex items-center gap-1 text-success font-semibold">
-                        <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                        Verified
-                      </span>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+          <AchievementBadgeGrid badges={badges} requireVerification={Boolean(user)} />
         </section>
 
         {/* Shareable Card Customizer */}

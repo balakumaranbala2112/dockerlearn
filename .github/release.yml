@@ -1,0 +1,30 @@
+changelog:
+  exclude:
+    labels:
+      - ignore-for-release
+    authors:
+      - dependabot
+  categories:
+    - title: Curriculum, Diagrams & Architecture
+      labels:
+        - curriculum
+        - diagrams
+        - architecture
+    - title: Guided Projects & Interactive Tools
+      labels:
+        - projects
+        - playground
+        - feature
+    - title: Bug Fixes & UX Polish
+      labels:
+        - bug
+        - fix
+        - ux
+    - title: Deployment, CI & Documentation
+      labels:
+        - docs
+        - ci
+        - seo
+    - title: Other Changes
+      labels:
+        - "*"

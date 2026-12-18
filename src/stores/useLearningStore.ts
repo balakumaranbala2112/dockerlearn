@@ -151,6 +151,17 @@ interface LearningState {
   resetProgress: () => void;
 }
 
+export const PROJECT_STEP_COUNTS: Record<string, number> = {
+  'lab-01': 5,
+  'lab-02': 5,
+  'lab-03': 4,
+  'lab-04': 6,
+  'lab-05': 5,
+  'lab-06': 5,
+  'lab-07': 5,
+  'lab-08': 6,
+};
+
 export const useLearningStore = create<LearningState>()(
   persist(
     (set, get) => ({
@@ -203,9 +214,10 @@ export const useLearningStore = create<LearningState>()(
         }
       },
 
-      setProjectCurrentStep: (projectId, stepIndex, totalSteps = 10) => {
-        const current = sanitizeProjectProgress(get().projectStepProgress[projectId], totalSteps);
-        const highestUnlocked = getHighestUnlockedStepIndex(current.completedSteps, totalSteps);
+      setProjectCurrentStep: (projectId, stepIndex, totalSteps) => {
+        const count = totalSteps ?? PROJECT_STEP_COUNTS[projectId] ?? 5;
+        const current = sanitizeProjectProgress(get().projectStepProgress[projectId], count);
+        const highestUnlocked = getHighestUnlockedStepIndex(current.completedSteps, count);
         const clampedStep = Math.min(Math.max(0, Math.trunc(stepIndex)), highestUnlocked);
         set({
           projectStepProgress: {
@@ -572,7 +584,8 @@ export const useLearningStore = create<LearningState>()(
         if (state.projectStepProgress && typeof state.projectStepProgress === 'object') {
           const sanitized: Record<string, ProjectStepProgressState> = {};
           for (const [projId, prog] of Object.entries(state.projectStepProgress)) {
-            sanitized[projId] = sanitizeProjectProgress(prog, 10);
+            const count = PROJECT_STEP_COUNTS[projId] ?? 5;
+            sanitized[projId] = sanitizeProjectProgress(prog, count);
           }
           state.projectStepProgress = sanitized;
         }

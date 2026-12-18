@@ -32,11 +32,11 @@ export interface ProjectStep {
   whatThisDoes: string;
   expectedOutput: string;
   whatsHappeningInside: ProjectStepVisual;
-  commonError: {
+  commonError?: {
     symptom: string;
     fix: string;
   };
-  checkpoint: ProjectStepCheckpoint;
+  checkpoint?: ProjectStepCheckpoint;
 }
 
 export interface GuidedProject {
@@ -46,6 +46,7 @@ export interface GuidedProject {
   level: 'Beginner' | 'Intermediate' | 'Advanced';
   summary: string;
   estimatedMinutes: number;
+  learningObjectives: string[];
   prerequisites?: string[];
   relatedDoc: string;
   steps: ProjectStep[];

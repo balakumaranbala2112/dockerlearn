@@ -25,9 +25,10 @@ test.describe('DockerLearn Full Platform E2E Verification Suite', () => {
     await expect(page.getByRole('link', { name: /Start Learning/i }).first()).toBeVisible();
     await expect(page.getByRole('link', { name: /Explore Projects/i }).first()).toBeVisible();
 
-    // Old newcomer 10-step section must be completely removed
+    // Old sections must be completely removed
     await expect(page.locator('section#start-here')).toHaveCount(0);
     await expect(page.getByText(/New to Docker\? Follow these 10 steps in order/i)).toHaveCount(0);
+    await expect(page.getByText(/See why containers lose unsaved files/i)).toHaveCount(0);
 
     // First-visit 10-step Guided Tour works cleanly (Next, Previous, Skip, Persist, Replay)
     const tourDialog = page.getByRole('dialog', { name: 'Welcome to DockerLearn' });
@@ -52,10 +53,15 @@ test.describe('DockerLearn Full Platform E2E Verification Suite', () => {
     await expect(page.locator('a[href="#main-content"]')).toBeAttached();
 
     // Hero architecture autoplays and renders 2D SVG cleanly without 3D canvas
+    await page.evaluate(() => window.scrollTo(0, 0));
     await expect(page.locator('canvas')).toHaveCount(0);
     await expect(page.locator('svg[role="img"]').first()).toBeVisible();
     const heroStep2Tab = page.getByRole('tab', { name: /Step 2:/i }).first();
     await expect(heroStep2Tab).toHaveAttribute('aria-selected', 'true', { timeout: 6000 });
+
+    // Interactive Build -> Image -> Container flow tabs work on Home
+    await page.getByRole('tab', { name: 'Build Phase' }).click();
+    await expect(page.getByText(/docker build.*streams only allowed workspace files/i)).toBeVisible();
 
     const bodyText = await page.locator('body').innerText();
     expect(bodyText.includes('\u2014')).toBe(false);
@@ -99,6 +105,17 @@ test.describe('DockerLearn Full Platform E2E Verification Suite', () => {
     await flagBtn.scrollIntoViewIfNeeded();
     await flagBtn.hover();
     await expect(page.locator('[role="tooltip"]')).toBeVisible();
+
+    // Right sidebar TOC IntersectionObserver tracking + Previous/Next cards
+    const nextCard = page.getByRole('link', { name: /Next recommended/i }).first();
+    await nextCard.scrollIntoViewIfNeeded();
+    await expect(nextCard).toBeVisible();
+
+    // Onboarding portal mounts in document.body above documentation layout
+    await page.getByRole('button', { name: /Replay website tour/i }).first().click();
+    const tourPortal = page.locator('body > [data-tour-portal="true"]');
+    await expect(tourPortal).toBeVisible();
+    await tourPortal.getByRole('button', { name: 'Skip tour' }).click();
   });
 
   test('3. Architecture Lab renders geometric 2D SVGs with zero 3D and zero React Flow', async ({ page }) => {
@@ -177,8 +194,10 @@ test.describe('DockerLearn Full Platform E2E Verification Suite', () => {
 
     await page.goto('/projects', { waitUntil: 'domcontentloaded' });
 
-    // Sanitizer blocks stale Step 10 jump and starts safely on Step 1
-    await expect(page.getByText('Step 1 of 10').first()).toBeVisible();
+    // Sanitizer blocks stale jumped progress and starts safely on Step 1 of 5
+    await expect(page.getByText('Step 1 of 5').first()).toBeVisible();
+    await expect(page.getByText('What You Will Build')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Start Project/i })).toBeVisible();
     await expect(page.getByText('Progressive 2D Architecture', { exact: true })).toBeVisible();
 
     // Continuous layout: Explanation renders BELOW the architecture diagram
@@ -188,37 +207,35 @@ test.describe('DockerLearn Full Platform E2E Verification Suite', () => {
     const explainBox = await explainSection.boundingBox();
     expect(Boolean(archBox && explainBox && archBox.y + archBox.height <= explainBox.y + 4)).toBe(true);
 
-    // Locked future step 10 button cannot be clicked prematurely
+    // Locked future step 5 button cannot be clicked prematurely
     const stageNav = page.getByRole('navigation', { name: 'Steps in current project' });
-    const step10Btn = stageNav.getByRole('button', { name: /Step 10:/i });
-    await expect(step10Btn).toBeDisabled();
+    const step5Btn = stageNav.getByRole('button', { name: /Step 05:/i });
+    await expect(step5Btn).toBeDisabled();
 
-    // Checkpoint completes Step 1 cleanly without jumping; Next advances strictly Step 1 -> Step 2
-    await page.getByRole('button', { name: /The background Docker Engine daemon is stopped/i }).click();
-    await expect(page.getByText('Step 1 of 10').first()).toBeVisible();
-    await expect(page.getByText('1/10 steps completed (10%)')).toBeVisible();
-
+    // Advance sequentially Step 1 -> Step 2 (checkpoint on Step 2), then Step 2 -> Step 3 -> Previous Step 2
     await page.getByRole('button', { name: /Mark Complete & Next Step/i }).click();
-    await expect(page.getByText('Step 2 of 10').first()).toBeVisible();
+    await expect(page.getByText('Step 2 of 5').first()).toBeVisible();
+    await expect(page.getByText('1/5 steps completed (20%)')).toBeVisible();
 
-    // Advance Step 2 -> Step 3, then test Previous -> Step 2
+    await page.getByRole('button', { name: /Port 8080 on the host -> Port 80 inside the container/i }).click();
+    await expect(page.getByText('2/5 steps completed (40%)')).toBeVisible();
     await page.getByRole('button', { name: /Mark Complete & Next Step/i }).click();
-    await expect(page.getByText('Step 3 of 10').first()).toBeVisible();
+    await expect(page.getByText('Step 3 of 5').first()).toBeVisible();
     await page.getByRole('button', { name: /Previous Step/i }).click();
-    await expect(page.getByText('Step 2 of 10').first()).toBeVisible();
+    await expect(page.getByText('Step 2 of 5').first()).toBeVisible();
 
-    // Switch to Project 04 (independent at Step 1), switch back to Project 01 (restores Step 2)
+    // Switch to Project 04 (independent 6-step networking lab at Step 1), switch back to Project 01 (restores Step 2)
     await page.getByRole('button', { name: /Project 04/i }).click();
-    await expect(page.getByText('Step 1 of 10').first()).toBeVisible();
+    await expect(page.getByText('Step 1 of 6').first()).toBeVisible();
     await page.getByRole('button', { name: /Project 01/i }).click();
-    await expect(page.getByText('Step 2 of 10').first()).toBeVisible();
+    await expect(page.getByText('Step 2 of 5').first()).toBeVisible();
 
     await page.reload({ waitUntil: 'domcontentloaded' });
-    await expect(page.getByText('Step 2 of 10').first()).toBeVisible();
+    await expect(page.getByText('Step 2 of 5').first()).toBeVisible();
 
     await page.getByRole('button', { name: /Reset Project/i }).click();
-    await expect(page.getByText('Step 1 of 10').first()).toBeVisible();
-    await expect(page.getByText('0/10 steps completed (0%)')).toBeVisible();
+    await expect(page.getByText('Step 1 of 5').first()).toBeVisible();
+    await expect(page.getByText('0/5 steps completed (0%)')).toBeVisible();
 
     // Verify all 8 labs render bespoke Progressive 2D SVGs without empty text boxes
     for (const projId of ['lab-01', 'lab-02', 'lab-03', 'lab-04', 'lab-05', 'lab-06', 'lab-07', 'lab-08']) {

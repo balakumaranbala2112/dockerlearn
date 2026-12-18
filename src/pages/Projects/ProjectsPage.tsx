@@ -135,10 +135,18 @@ export function ProjectsPage() {
   };
 
   const handleCheckpointSelect = (optIdx: number) => {
+    if (!step.checkpoint) return;
     setCheckpointPick((prev) => ({ ...prev, [checkpointKey]: optIdx }));
     if (optIdx === step.checkpoint.correctIndex && !isStepDone) {
       // Unlocks next step cleanly without forcing a jump before the learner clicks Next
       markProjectStepComplete(project.id, safeStepIdx, totalSteps, { advance: false });
+    }
+  };
+
+  const handleStartOrContinue = () => {
+    const el = document.getElementById('project-step-workspace');
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   };
 
@@ -279,6 +287,20 @@ export function ProjectsPage() {
               </div>
 
               <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleStartOrContinue}
+                  className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-brand px-4 py-2 text-[13.5px] font-semibold text-brand-foreground hover:opacity-90 transition-opacity cursor-pointer"
+                >
+                  <span>
+                    {completedCount > 0 && !isProjectDone
+                      ? `Continue Step ${safeStepIdx + 1}`
+                      : isProjectDone
+                        ? 'Review Project'
+                        : 'Start Project'}
+                  </span>
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </button>
                 <Link
                   to={project.relatedDoc}
                   className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-background px-3.5 py-2 text-[13px] font-semibold text-foreground hover:text-brand transition-colors"
@@ -296,6 +318,25 @@ export function ProjectsPage() {
                 </button>
               </div>
             </div>
+
+            {project.learningObjectives.length > 0 && (
+              <div className="rounded-2xl bg-background/80 p-4 sm:p-5">
+                <p className="font-mono text-[12.5px] font-semibold uppercase tracking-wider text-brand">
+                  What You Will Build
+                </p>
+                <ul className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {project.learningObjectives.map((obj) => (
+                    <li
+                      key={obj}
+                      className="flex items-start gap-2 text-sm leading-relaxed text-foreground"
+                    >
+                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                      <span>{obj}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
             <div className="h-2 w-full overflow-hidden rounded-full bg-background">
               <div
@@ -362,7 +403,7 @@ export function ProjectsPage() {
           </section>
 
           {/* 3. Current Step Heading & Objective */}
-          <section aria-label="Current project step" className="space-y-4">
+          <section id="project-step-workspace" aria-label="Current project step" className="scroll-mt-24 space-y-4">
             <div className="flex flex-wrap items-center gap-2.5">
               <span className="rounded-full bg-brand-subtle px-3.5 py-1 font-mono text-[13px] font-semibold text-brand">
                 Step {safeStepIdx + 1} of {totalSteps}
@@ -468,71 +509,75 @@ export function ProjectsPage() {
             )}
 
             {/* 9. Common Mistake & Troubleshooting */}
-            <div className="space-y-2 rounded-2xl bg-amber-500/12 p-5">
-              <div className="flex items-center gap-2 font-mono text-[13px] font-semibold uppercase tracking-wider text-amber-800 dark:text-amber-300">
-                <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>Common mistake &amp; fix</span>
-              </div>
-              <p className="text-sm font-semibold text-foreground">
-                Symptom: <span className="font-mono font-normal">{step.commonError.symptom}</span>
-              </p>
-              <p className="text-sm leading-relaxed text-foreground">
-                Fix: {step.commonError.fix}
-              </p>
-            </div>
-
-            {/* 10. Step Checkpoint */}
-            <div className="space-y-3 rounded-2xl bg-surface/70 p-5 sm:p-6">
-              <p className="font-mono text-[13px] font-semibold uppercase tracking-wider text-brand">
-                Step {safeStepIdx + 1} Checkpoint
-              </p>
-              <p className="text-base font-semibold text-foreground">{step.checkpoint.question}</p>
-
-              <div className="space-y-2 pt-1">
-                {step.checkpoint.options.map((opt, optIdx) => {
-                  const isSelected = pickedAnswer === optIdx;
-                  const isRight = optIdx === step.checkpoint.correctIndex;
-                  let pillStyle = 'bg-background text-foreground hover:bg-background/80';
-                  if (pickedAnswer !== undefined) {
-                    if (isSelected && isRight) {
-                      pillStyle = 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-200 font-semibold';
-                    } else if (isSelected && !isRight) {
-                      pillStyle = 'bg-rose-500/20 text-rose-800 dark:text-rose-200';
-                    } else if (isRight) {
-                      pillStyle = 'bg-emerald-500/12 text-foreground';
-                    }
-                  }
-                  return (
-                    <button
-                      key={opt}
-                      type="button"
-                      onClick={() => handleCheckpointSelect(optIdx)}
-                      className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-4 py-2.5 text-left text-sm transition-colors cursor-pointer ${pillStyle}`}
-                    >
-                      <span className="font-mono text-[13px] font-bold opacity-75">
-                        {String.fromCharCode(65 + optIdx)}.
-                      </span>
-                      <span>{opt}</span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {pickedAnswer !== undefined && (
-                <p
-                  className={`rounded-xl p-3.5 text-sm leading-relaxed ${
-                    pickedAnswer === step.checkpoint.correctIndex
-                      ? 'bg-emerald-500/12 text-foreground'
-                      : 'bg-rose-500/12 text-foreground'
-                  }`}
-                >
-                  <strong>
-                    {pickedAnswer === step.checkpoint.correctIndex ? 'Correct: ' : 'Not quite: '}
-                  </strong>
-                  {step.checkpoint.explanation}
+            {step.commonError && (
+              <div className="space-y-2 rounded-2xl bg-amber-500/12 p-5">
+                <div className="flex items-center gap-2 font-mono text-[13px] font-semibold uppercase tracking-wider text-amber-800 dark:text-amber-300">
+                  <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Common mistake &amp; fix</span>
+                </div>
+                <p className="text-sm font-semibold text-foreground">
+                  Symptom: <span className="font-mono font-normal">{step.commonError.symptom}</span>
                 </p>
-              )}
-            </div>
+                <p className="text-sm leading-relaxed text-foreground">
+                  Fix: {step.commonError.fix}
+                </p>
+              </div>
+            )}
+
+            {/* 10. Optional Step Checkpoint */}
+            {step.checkpoint && (
+              <div className="space-y-3 rounded-2xl bg-surface/70 p-5 sm:p-6">
+                <p className="font-mono text-[13px] font-semibold uppercase tracking-wider text-brand">
+                  Step {safeStepIdx + 1} Checkpoint
+                </p>
+                <p className="text-base font-semibold text-foreground">{step.checkpoint.question}</p>
+
+                <div className="space-y-2 pt-1">
+                  {step.checkpoint.options.map((opt, optIdx) => {
+                    const isSelected = pickedAnswer === optIdx;
+                    const isRight = optIdx === step.checkpoint!.correctIndex;
+                    let pillStyle = 'bg-background text-foreground hover:bg-background/80';
+                    if (pickedAnswer !== undefined) {
+                      if (isSelected && isRight) {
+                        pillStyle = 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-200 font-semibold';
+                      } else if (isSelected && !isRight) {
+                        pillStyle = 'bg-rose-500/20 text-rose-800 dark:text-rose-200';
+                      } else if (isRight) {
+                        pillStyle = 'bg-emerald-500/12 text-foreground';
+                      }
+                    }
+                    return (
+                      <button
+                        key={opt}
+                        type="button"
+                        onClick={() => handleCheckpointSelect(optIdx)}
+                        className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-4 py-2.5 text-left text-sm transition-colors cursor-pointer ${pillStyle}`}
+                      >
+                        <span className="font-mono text-[13px] font-bold opacity-75">
+                          {String.fromCharCode(65 + optIdx)}.
+                        </span>
+                        <span>{opt}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {pickedAnswer !== undefined && (
+                  <p
+                    className={`rounded-xl p-3.5 text-sm leading-relaxed ${
+                      pickedAnswer === step.checkpoint.correctIndex
+                        ? 'bg-emerald-500/12 text-foreground'
+                        : 'bg-rose-500/12 text-foreground'
+                    }`}
+                  >
+                    <strong>
+                      {pickedAnswer === step.checkpoint.correctIndex ? 'Correct: ' : 'Not quite: '}
+                    </strong>
+                    {step.checkpoint.explanation}
+                  </p>
+                )}
+              </div>
+            )}
 
             {isProjectDone && safeStepIdx === totalSteps - 1 && (
               <div className="flex flex-col gap-3 rounded-2xl bg-emerald-500/15 p-5 sm:flex-row sm:items-center sm:justify-between">

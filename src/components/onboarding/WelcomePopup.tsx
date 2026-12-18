@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useLocation } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
 import { ArrowLeft, ArrowRight, Compass, X } from 'lucide-react';
@@ -50,7 +51,7 @@ const TOUR_STEPS: TourStep[] = [
     id: 'projects',
     title: 'Guided Hands-On Projects',
     description:
-      'Build 8 progressive Docker projects step by step and watch the 2D container, network, and volume architecture evolve after every single command.',
+      'Build 8 progressive Docker projects step by step and watch each command teach its own step-specific container, network, or volume architecture.',
     targetSelector: '[data-tour-id="tour-projects"]',
     linkLabel: 'Explore Projects',
     linkTo: '/projects',
@@ -104,7 +105,7 @@ const TOUR_STEPS: TourStep[] = [
     id: 'progress',
     title: 'My Progress & Badges',
     description:
-      'Track completed lessons, chapter tests, project milestones, and achievement badges, or export/import your browser progress anytime. You can replay this tour anytime from the footer or progress menu.',
+      'Track completed lessons, chapter tests, project milestones, and achievement badges, or export/import your browser progress anytime. Replay this tour anytime from the footer or progress menu.',
     targetSelector: '[data-tour-id="tour-progress"]',
     linkLabel: 'View My Progress',
     linkTo: '/progress',
@@ -127,10 +128,11 @@ export function WelcomePopup() {
   const [visible, setVisible] = useState(false);
   const [stepIdx, setStepIdx] = useState(0);
   const [targetRect, setTargetRect] = useState<TargetRect | null>(null);
+  const [viewport, setViewport] = useState({ width: 1440, height: 900 });
 
   const currentStep = TOUR_STEPS[stepIdx] ?? TOUR_STEPS[0];
 
-  // Auto-open on first visit when entering the homepage (never block direct tool/lesson/lab links)
+  // Auto-open on first visit when entering homepage (never interrupt deep-linked routes)
   useEffect(() => {
     if (typeof window === 'undefined') return;
     if (completedCount > 0 || recentCount > 0) return;
@@ -147,7 +149,7 @@ export function WelcomePopup() {
     }
   }, [completedCount, recentCount, location.pathname]);
 
-  // Listen for explicit "Replay tour" triggers anywhere on the site
+  // Listen for explicit "Replay tour" triggers anywhere across all routes
   useEffect(() => {
     const handleStart = () => {
       setStepIdx(0);
@@ -168,10 +170,14 @@ export function WelcomePopup() {
   }, []);
 
   const measureTarget = useCallback(() => {
+    if (typeof window === 'undefined') return;
+    setViewport({ width: window.innerWidth, height: window.innerHeight });
+
     if (!visible || !currentStep.targetSelector) {
       setTargetRect(null);
       return;
     }
+
     const candidates = Array.from(document.querySelectorAll(currentStep.targetSelector));
     const el = candidates.find((candidate) => {
       const rect = candidate.getBoundingClientRect();
@@ -189,10 +195,10 @@ export function WelcomePopup() {
     }
     const updated = el.getBoundingClientRect();
     setTargetRect({
-      top: updated.top,
-      left: updated.left,
-      width: updated.width,
-      height: updated.height,
+      top: Math.max(4, updated.top),
+      left: Math.max(4, updated.left),
+      width: Math.min(updated.width, window.innerWidth - 8),
+      height: Math.min(updated.height, window.innerHeight - 8),
     });
   }, [visible, currentStep.targetSelector, prefersReducedMotion]);
 
@@ -225,48 +231,56 @@ export function WelcomePopup() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [visible, stepIdx, dismiss]);
 
-  if (!visible) return null;
+  if (!visible || typeof document === 'undefined') return null;
 
   const pct = Math.round(((stepIdx + 1) / TOUR_STEPS.length) * 100);
   const isFirst = stepIdx === 0;
   const isLast = stepIdx === TOUR_STEPS.length - 1;
 
-  // Position tooltip safely near highlighted target or centered when target is not rendered (e.g. mobile menu)
-  const cardWidth = typeof window !== 'undefined' ? Math.min(380, window.innerWidth - 32) : 360;
+  const margin = 16;
+  const cardWidth = Math.min(390, Math.max(280, viewport.width - margin * 2));
+  const estCardHeight = 290;
+  const canFloatNearTarget = Boolean(targetRect && viewport.width >= 640);
+
   let tooltipStyle: React.CSSProperties = {};
-  if (targetRect && typeof window !== 'undefined' && window.innerWidth >= 640) {
-    const placeAbove = targetRect.top > window.innerHeight * 0.58;
+  if (canFloatNearTarget && targetRect) {
+    const spaceBelow = viewport.height - (targetRect.top + targetRect.height + 14);
+    const spaceAbove = targetRect.top - 14;
+    const placeAbove = spaceBelow < estCardHeight && spaceAbove >= spaceBelow;
     const rawLeft = targetRect.left + targetRect.width / 2 - cardWidth / 2;
-    const clampedLeft = Math.max(16, Math.min(rawLeft, window.innerWidth - cardWidth - 16));
-    tooltipStyle = placeAbove
-      ? {
-          position: 'fixed',
-          bottom: Math.max(16, window.innerHeight - targetRect.top + 14),
-          left: clampedLeft,
-          width: cardWidth,
-        }
-      : {
-          position: 'fixed',
-          top: Math.min(window.innerHeight - 280, targetRect.top + targetRect.height + 14),
-          left: clampedLeft,
-          width: cardWidth,
-        };
+    const clampedLeft = Math.max(margin, Math.min(rawLeft, viewport.width - cardWidth - margin));
+
+    if (placeAbove) {
+      const topPos = Math.max(margin, targetRect.top - estCardHeight - 14);
+      tooltipStyle = {
+        position: 'fixed',
+        top: topPos,
+        left: clampedLeft,
+        width: cardWidth,
+      };
+    } else {
+      const maxTop = Math.max(margin, viewport.height - estCardHeight - margin);
+      const topPos = Math.min(maxTop, targetRect.top + targetRect.height + 14);
+      tooltipStyle = {
+        position: 'fixed',
+        top: topPos,
+        left: clampedLeft,
+        width: cardWidth,
+      };
+    }
   }
 
-  const isFloatingNearTarget = Boolean(
-    targetRect && typeof window !== 'undefined' && window.innerWidth >= 640,
-  );
-
-  return (
-    <div className="fixed inset-0 z-50 pointer-events-auto print:hidden" aria-live="polite">
-      {/* Backdrop scrim or spotlight cutout */}
+  // Portaled directly to document.body so parent stacking contexts (transform/backdrop-blur/overflow)
+  // in Navbar, DocsLayout, or PageTransition never clip or overlap the tour dialog.
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[100] pointer-events-auto print:hidden"
+      aria-live="polite"
+      data-tour-portal="true"
+    >
       {targetRect ? (
         <>
-          <div
-            onClick={dismiss}
-            aria-hidden="true"
-            className="fixed inset-0 bg-transparent"
-          />
+          <div onClick={dismiss} aria-hidden="true" className="fixed inset-0 bg-transparent" />
           <div
             aria-hidden="true"
             style={{
@@ -288,12 +302,11 @@ export function WelcomePopup() {
         />
       )}
 
-      {/* Guided Tour Tooltip Card */}
       <div
         className={
-          isFloatingNearTarget
-            ? ''
-            : 'fixed inset-0 flex items-end justify-center p-4 sm:items-center pointer-events-none'
+          canFloatNearTarget
+            ? 'pointer-events-none fixed inset-0'
+            : 'pointer-events-none fixed inset-0 flex items-end justify-center p-4 sm:items-center'
         }
       >
         <motion.section
@@ -304,8 +317,8 @@ export function WelcomePopup() {
           initial={prefersReducedMotion ? false : { opacity: 0, y: 12, scale: 0.98 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-          style={isFloatingNearTarget ? tooltipStyle : undefined}
-          className="pointer-events-auto w-full max-w-sm rounded-2xl bg-popover p-5 shadow-2xl ring-1 ring-foreground/12"
+          style={canFloatNearTarget ? tooltipStyle : undefined}
+          className="pointer-events-auto max-h-[calc(100vh-2rem)] w-full max-w-sm overflow-y-auto rounded-2xl bg-popover p-5 shadow-2xl ring-1 ring-foreground/15"
         >
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">
@@ -325,7 +338,6 @@ export function WelcomePopup() {
             </button>
           </div>
 
-          {/* Step progress bar */}
           <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-surface">
             <div
               className="h-full rounded-full bg-brand transition-all duration-200"
@@ -392,6 +404,7 @@ export function WelcomePopup() {
           </div>
         </motion.section>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

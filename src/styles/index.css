@@ -258,8 +258,16 @@
   overflow-wrap: anywhere;
 }
 
-article [id] {
-  scroll-margin-top: 5.5rem;
+article [id],
+section [id] {
+  scroll-margin-top: 6.5rem;
+}
+
+@media (min-width: 1024px) {
+  article [id],
+  section [id] {
+    scroll-margin-top: 5.25rem;
+  }
 }
 
 /* Subtle technical dot canvas when needed inside SVG illustrations */
