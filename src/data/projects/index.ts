@@ -32,6 +32,12 @@ export function getProjectBySlugOrId(slugOrId?: string | null): GuidedProject | 
   return GUIDED_PROJECTS.find((p) => p.slug === slugOrId || p.id === slugOrId);
 }
 
+/** Single source of truth for step counts derived directly from GUIDED_PROJECTS. */
+export function getProjectStepCount(projectId?: string | null): number | undefined {
+  const project = getProjectBySlugOrId(projectId);
+  return project?.steps.length;
+}
+
 export function getProjectUrl(project: Pick<GuidedProject, 'slug'>): string {
   return `/projects/${project.slug}`;
 }

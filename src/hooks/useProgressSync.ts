@@ -15,12 +15,15 @@ export function useProgressSync() {
   const completedGuideIds = useLearningStore((s) => s.completedGuideIds);
   const completedLabIds = useLearningStore((s) => s.completedLabIds);
   const projectStepProgress = useLearningStore((s) => s.projectStepProgress);
+  const pendingProjectResets = useLearningStore((s) => s.pendingProjectResets);
   const chapterTestProgress = useLearningStore((s) => s.chapterTestProgress);
 
   const [status, setStatus] = useState<CloudSyncStatus>(configured && user ? 'syncing' : 'local-only');
   const [badgeAwards, setBadgeAwards] = useState<CloudBadgeAward[]>([]);
   const [syncError, setSyncError] = useState<string | null>(null);
   const timerRef = useRef<number | null>(null);
+  const inFlightRef = useRef(false);
+  const trailingQueuedRef = useRef(false);
 
   const runSync = useCallback(async () => {
     if (!user || !configured) {
@@ -28,11 +31,32 @@ export function useProgressSync() {
       setBadgeAwards([]);
       return;
     }
+
+    if (inFlightRef.current) {
+      trailingQueuedRef.current = true;
+      return;
+    }
+
+    inFlightRef.current = true;
     setStatus('syncing');
-    const result = await syncLocalAndCloudProgress(user.id);
-    setStatus(result.status);
-    setBadgeAwards(result.badgeAwards);
-    setSyncError(result.error ?? null);
+    try {
+      const result = await syncLocalAndCloudProgress(user.id);
+      setStatus(result.status);
+      setBadgeAwards(result.badgeAwards);
+      setSyncError(result.error ?? null);
+
+      if (result.needsResync || trailingQueuedRef.current) {
+        trailingQueuedRef.current = false;
+        inFlightRef.current = false;
+        if (timerRef.current) window.clearTimeout(timerRef.current);
+        timerRef.current = window.setTimeout(() => {
+          void runSync();
+        }, 250);
+        return;
+      }
+    } finally {
+      inFlightRef.current = false;
+    }
   }, [user, configured]);
 
   useEffect(() => {
@@ -45,7 +69,7 @@ export function useProgressSync() {
     if (timerRef.current) window.clearTimeout(timerRef.current);
     timerRef.current = window.setTimeout(() => {
       void runSync();
-    }, 350);
+    }, 800);
 
     return () => {
       if (timerRef.current) window.clearTimeout(timerRef.current);
@@ -57,6 +81,7 @@ export function useProgressSync() {
     completedGuideIds,
     completedLabIds,
     projectStepProgress,
+    pendingProjectResets,
     chapterTestProgress,
     runSync,
   ]);

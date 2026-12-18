@@ -828,6 +828,69 @@ test('sequential project step sanitizer blocks Step 10 jumps and enforces single
     assert.deepEqual(store.getState().expandedChapterIds, ['chapter-04']);
     store.getState().toggleChapterExpanded('chapter-04');
     assert.deepEqual(store.getState().expandedChapterIds, []);
+
+    // Phase C: Persist migration when project step counts grow/shrink & unknown project IDs
+    const projectsMod = await server.ssrLoadModule('/src/data/projects/index.ts');
+    assert.equal(projectsMod.getProjectStepCount('lab-01') >= 5, true);
+    assert.equal(projectsMod.getProjectStepCount('unknown-lab-id'), undefined);
+
+    const grownMigrated = storeMod.migrateLearningState(
+      {
+        completedLabIds: ['lab-01'],
+        xp: 175,
+        projectStepProgress: {
+          'lab-01': { currentStep: 4, completedSteps: [0, 1, 2, 3, 4] },
+          'custom-unlisted': { currentStep: 7, completedSteps: [0, 1, 2, 3, 4, 5, 6] },
+        },
+      },
+      0,
+      (id) => (id === 'lab-01' ? 9 : undefined)
+    );
+    assert.deepEqual(grownMigrated.completedLabIds, ['lab-01']);
+    assert.equal(grownMigrated.xp, 175);
+    assert.deepEqual(grownMigrated.projectStepProgress['lab-01'], {
+      currentStep: 5,
+      completedSteps: [0, 1, 2, 3, 4],
+    });
+    assert.deepEqual(grownMigrated.projectStepProgress['custom-unlisted'], {
+      currentStep: 7,
+      completedSteps: [0, 1, 2, 3, 4, 5, 6],
+    });
+
+    const shrunkMigrated = storeMod.migrateLearningState(
+      {
+        completedLabIds: ['lab-02'],
+        projectStepProgress: {
+          'lab-02': { currentStep: 7, completedSteps: [0, 1, 2, 3, 4, 5, 6, 7] },
+        },
+      },
+      0,
+      () => 5
+    );
+    assert.deepEqual(shrunkMigrated.projectStepProgress['lab-02'], {
+      currentStep: 4,
+      completedSteps: [0, 1, 2, 3, 4],
+    });
+
+    // Phase C: Sync merge pure logic (Previous Step preserved + Reset not resurrected by cloud)
+    const syncMod = await server.ssrLoadModule('/src/lib/progressSync.ts');
+    const merged = syncMod.mergeProjectProgress(
+      {
+        'lab-01': { currentStep: 1, completedSteps: [0, 1, 2] }, // User navigated Previous Step from 3 -> 1
+      },
+      ['lab-02'],
+      [
+        { project_id: 'lab-01', current_step: 3, completed_steps: [0, 1, 2], completed: false },
+        { project_id: 'lab-02', current_step: 4, completed_steps: [0, 1, 2, 3, 4], completed: true }, // Pending reset!
+        { project_id: 'lab-03', current_step: 2, completed_steps: [0, 1], completed: false }, // Cloud-only project
+      ],
+      ['lab-02'],
+      (id) => ({ 'lab-01': 9, 'lab-02': 9, 'lab-03': 8 }[id])
+    );
+    assert.equal(merged.projectStepProgress['lab-01'].currentStep, 1, 'Previous Step must not snap forward');
+    assert.equal(merged.projectStepProgress['lab-02'], undefined, 'Pending reset must skip cloud resurrection');
+    assert.equal(merged.completedLabIds.includes('lab-02'), false);
+    assert.deepEqual(merged.projectStepProgress['lab-03'], { currentStep: 2, completedSteps: [0, 1] });
   } finally {
     await server.close();
   }

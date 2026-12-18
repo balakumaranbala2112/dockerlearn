@@ -233,11 +233,11 @@ test.describe('DockerLearn Full Platform E2E Verification Suite', () => {
     await page.getByRole('button', { name: /Previous Step/i }).click();
     await expect(page.getByText('Step 2 of 5', { exact: true })).toBeVisible();
 
-    // Browser Back returns to /projects landing, Forward returns to /projects/nginx preserving Step 2
+    // Browser Back returns to /projects landing, Forward returns to /projects/nginx?step=2 preserving Step 2
     await page.goBack();
     await expect(page).toHaveURL(/\/projects$/);
     await page.goForward();
-    await expect(page).toHaveURL(/\/projects\/nginx$/);
+    await expect(page).toHaveURL(/\/projects\/nginx(\?step=2)?$/);
     await expect(page.getByText('Step 2 of 5', { exact: true })).toBeVisible();
 
     // Direct URL access to Project 04 (6-step networking lab) maintains independent progress

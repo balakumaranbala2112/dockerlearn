@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -10,6 +10,7 @@ import {
   ChevronDown,
   ChevronRight,
   Clock,
+  Info,
   Lock,
   MapPin,
   RotateCcw,
@@ -33,6 +34,7 @@ import {
   executeSimulatedDockerCommand,
   type SimState,
 } from '@/lib/dockerSim/engine';
+import { scrollToElement, scrollToTop } from '@/lib/scroll';
 import {
   getHighestUnlockedStepIndex,
   sanitizeProjectProgress,
@@ -57,8 +59,12 @@ function buildSeededStateUpToStep(steps: GuidedProject['steps'], currentIdx: num
 
 export function ProjectDetailPage() {
   const { projectSlug } = useParams<{ projectSlug?: string }>();
+  const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const project = getProjectBySlugOrId(projectSlug);
+  const stepHeadingRef = useRef<HTMLHeadingElement>(null);
+  const userNavigatedRef = useRef(false);
+  const lastHandledUrlKeyRef = useRef<string | null>(null);
 
   useDocumentTitle(
     project ? `${project.title} | Projects | DockerLearn` : 'Projects | DockerLearn',
@@ -106,6 +112,65 @@ export function ProjectDetailPage() {
     project ? projectStepProgress[project.id] : undefined,
     totalSteps,
   );
+  const highestUnlockedIdxForUrl = getHighestUnlockedStepIndex(
+    savedProgress.completedSteps,
+    totalSteps,
+  );
+
+  // Sync deep-link ?step=N (1-indexed) ONLY on initial load or external URL / history change
+  const rawStepParam = searchParams.get('step');
+  const activeStepId = project
+    ? project.steps[
+        Math.min(
+          Math.max(0, savedProgress.currentStep),
+          highestUnlockedIdxForUrl,
+          totalSteps - 1,
+        )
+      ]?.id
+    : undefined;
+
+  useEffect(() => {
+    if (!project || rawStepParam === null) {
+      lastHandledUrlKeyRef.current = `${project?.id ?? ''}:${rawStepParam}`;
+      return;
+    }
+    const urlKey = `${project.id}:${rawStepParam}`;
+    if (lastHandledUrlKeyRef.current === urlKey) return;
+
+    const parsed = Number.parseInt(rawStepParam, 10);
+    if (!Number.isFinite(parsed)) {
+      lastHandledUrlKeyRef.current = urlKey;
+      return;
+    }
+    const clampedIdx = Math.min(Math.max(0, parsed - 1), highestUnlockedIdxForUrl);
+    const nextStepParam = clampedIdx > 0 ? String(clampedIdx + 1) : null;
+    lastHandledUrlKeyRef.current = `${project.id}:${nextStepParam}`;
+
+    if (clampedIdx !== savedProgress.currentStep) {
+      setProjectCurrentStep(project.id, clampedIdx, totalSteps);
+    }
+    if (parsed - 1 !== clampedIdx) {
+      const next = new URLSearchParams(searchParams);
+      if (clampedIdx > 0) next.set('step', String(clampedIdx + 1));
+      else next.delete('step');
+      setSearchParams(next, { replace: true });
+    }
+  }, [
+    project,
+    rawStepParam,
+    highestUnlockedIdxForUrl,
+    savedProgress.currentStep,
+    setProjectCurrentStep,
+    totalSteps,
+    searchParams,
+    setSearchParams,
+  ]);
+
+  useEffect(() => {
+    if (!userNavigatedRef.current) return;
+    userNavigatedRef.current = false;
+    stepHeadingRef.current?.focus({ preventScroll: true });
+  }, [activeStepId]);
 
   // Clean up any stale saved step indices safely without wiping valid progress
   useEffect(() => {
@@ -141,6 +206,19 @@ export function ProjectDetailPage() {
   const completedCount = savedProgress.completedSteps.length;
   const pct = Math.round((completedCount / totalSteps) * 100);
   const isProjectDone = completedLabIds.includes(project.id) || completedCount >= totalSteps;
+  const hasNewStepsForCompleted = completedLabIds.includes(project.id) && completedCount < totalSteps;
+
+  const syncUrlToStep = (stepIdx: number) => {
+    const nextStepParam = stepIdx > 0 ? String(stepIdx + 1) : null;
+    lastHandledUrlKeyRef.current = `${project.id}:${nextStepParam}`;
+    const next = new URLSearchParams(searchParams);
+    if (nextStepParam) {
+      next.set('step', nextStepParam);
+    } else {
+      next.delete('step');
+    }
+    setSearchParams(next, { replace: true });
+  };
 
   const currentProjectIdx = GUIDED_PROJECTS.findIndex((p) => p.id === project.id);
   const nextRecommendedProject =
@@ -154,26 +232,32 @@ export function ProjectDetailPage() {
 
   const handleSelectStep = (idx: number) => {
     if (idx < 0 || idx > highestUnlockedIdx) return;
+    userNavigatedRef.current = true;
     setProjectCurrentStep(project.id, idx, totalSteps);
+    syncUrlToStep(idx);
     setMobileNavOpen(false);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollToTop(false);
   };
 
   const handlePreviousStep = () => {
     if (safeStepIdx <= 0) return;
-    setProjectCurrentStep(project.id, safeStepIdx - 1, totalSteps);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    const prevIdx = safeStepIdx - 1;
+    userNavigatedRef.current = true;
+    setProjectCurrentStep(project.id, prevIdx, totalSteps);
+    syncUrlToStep(prevIdx);
+    scrollToTop(false);
   };
 
   const handleAdvanceStep = () => {
+    const nextIdx = safeStepIdx + 1;
     markProjectStepComplete(project.id, safeStepIdx, totalSteps, { advance: true });
-    if (safeStepIdx + 1 < totalSteps) {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (nextIdx < totalSteps) {
+      userNavigatedRef.current = true;
+      syncUrlToStep(nextIdx);
+      scrollToTop(false);
     } else {
       window.setTimeout(() => {
-        document
-          .getElementById('project-completion-summary')
-          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        scrollToElement(document.getElementById('project-completion-summary'));
       }, 60);
     }
   };
@@ -187,7 +271,9 @@ export function ProjectDetailPage() {
   };
 
   const handleResetCurrentProject = () => {
+    userNavigatedRef.current = true;
     resetProjectProgress(project.id);
+    syncUrlToStep(0);
     setCheckpointPick((prev) => {
       const next = { ...prev };
       for (const key of Object.keys(next)) {
@@ -202,7 +288,7 @@ export function ProjectDetailPage() {
       delete next[project.id];
       return next;
     });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollToTop(false);
   };
 
   const troubleshootingItems = project.steps
@@ -315,8 +401,11 @@ export function ProjectDetailPage() {
   );
 
   return (
-    <PageContainer className="py-8 sm:py-12">
+    <PageContainer className="py-8 pb-24 sm:py-12 lg:pb-12">
       <div className="mx-auto max-w-6xl space-y-6">
+        <div className="sr-only" aria-live="polite">
+          Step {safeStepIdx + 1} of {totalSteps}: {step.title}
+        </div>
         {/* Top Breadcrumb */}
         <nav
           aria-label="Breadcrumb"
@@ -368,6 +457,17 @@ export function ProjectDetailPage() {
 
           {/* RIGHT SIDE: Focused Beginner-Friendly Learning Content */}
           <main className="min-w-0 max-w-3xl space-y-8">
+            {hasNewStepsForCompleted && (
+              <div
+                role="status"
+                className="flex items-start gap-2.5 rounded-2xl bg-brand-subtle/60 px-4 py-3 text-sm text-foreground"
+              >
+                <Info className="mt-0.5 h-4 w-4 shrink-0 text-brand" aria-hidden="true" />
+                <span>New steps were added. Your earlier progress is kept.</span>
+              </div>
+            )}
+
+            <div key={step.id} className="space-y-8">
             {/* 1. Step Heading */}
             <header className="space-y-3">
               <div className="flex flex-wrap items-center gap-2.5 text-[13px]">
@@ -389,7 +489,11 @@ export function ProjectDetailPage() {
                 )}
               </div>
 
-              <h1 className="font-display text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+              <h1
+                ref={stepHeadingRef}
+                tabIndex={-1}
+                className="font-display text-2xl font-bold tracking-tight text-foreground outline-none sm:text-3xl"
+              >
                 {step.title}
               </h1>
             </header>
@@ -671,27 +775,35 @@ export function ProjectDetailPage() {
             )}
 
             {/* 13. Previous & Next Navigation */}
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-              <button
-                type="button"
-                disabled={safeStepIdx === 0}
-                onClick={handlePreviousStep}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-surface px-5 py-2.5 text-sm font-medium text-foreground disabled:opacity-40 hover:bg-muted transition-colors cursor-pointer"
-              >
-                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                <span>Previous Step</span>
-              </button>
+            <div className="space-y-2 pt-2">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <button
+                  type="button"
+                  disabled={safeStepIdx === 0}
+                  onClick={handlePreviousStep}
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-surface px-5 py-2.5 text-sm font-medium text-foreground disabled:opacity-40 hover:bg-muted transition-colors cursor-pointer"
+                >
+                  <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                  <span>Previous Step</span>
+                </button>
 
-              <button
-                type="button"
-                onClick={handleAdvanceStep}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-brand px-6 py-2.5 text-sm font-semibold text-brand-foreground hover:opacity-90 transition-opacity cursor-pointer"
-              >
-                <span>
-                  {safeStepIdx + 1 < totalSteps ? 'Next Step' : 'Complete Project'}
-                </span>
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </button>
+                <button
+                  type="button"
+                  onClick={handleAdvanceStep}
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-brand px-6 py-2.5 text-sm font-semibold text-brand-foreground hover:opacity-90 transition-opacity cursor-pointer"
+                >
+                  <span>
+                    {safeStepIdx + 1 < totalSteps ? 'Next Step' : 'Complete Project'}
+                  </span>
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+              {step.checkpoint && pickedAnswer === undefined && (
+                <p className="text-[12.5px] text-muted-foreground sm:text-right">
+                  Optional quick check above is unanswered. Click Next Step anytime to continue.
+                </p>
+              )}
+            </div>
             </div>
 
             {/* Dedicated Final Architecture Section (ONLY shown once all project steps are complete) */}
@@ -825,6 +937,32 @@ export function ProjectDetailPage() {
             )}
           </main>
         </div>
+      </div>
+
+      {/* Sticky mobile bottom navigation bar so Previous/Next stay reachable on long steps */}
+      <div className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-3 bg-background/95 px-4 py-2.5 backdrop-blur-md shadow-[0_-4px_20px_-8px_rgba(28,25,23,0.12)] dark:shadow-[0_-4px_20px_-8px_rgba(0,0,0,0.45)] lg:hidden">
+        <button
+          type="button"
+          disabled={safeStepIdx === 0}
+          onClick={handlePreviousStep}
+          aria-label="Mobile Previous Step"
+          className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-surface px-3 py-2 text-sm font-medium text-foreground disabled:opacity-40 cursor-pointer"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          <span>Prev</span>
+        </button>
+        <span className="font-mono text-[12.5px] font-semibold text-muted-foreground">
+          {safeStepIdx + 1}/{totalSteps}
+        </span>
+        <button
+          type="button"
+          onClick={handleAdvanceStep}
+          aria-label="Mobile Next Step"
+          className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-brand px-3 py-2 text-sm font-semibold text-brand-foreground cursor-pointer"
+        >
+          <span>{safeStepIdx + 1 < totalSteps ? 'Next' : 'Finish'}</span>
+          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+        </button>
       </div>
     </PageContainer>
   );

@@ -2,6 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
 import Lenis from 'lenis';
 import { useReducedMotion } from 'framer-motion';
+import { registerLenisInstance } from '@/lib/scroll';
 
 export function SmoothScrollProvider({ children }: { children: ReactNode }) {
   const prefersReducedMotion = useReducedMotion();
@@ -11,6 +12,7 @@ export function SmoothScrollProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (prefersReducedMotion || typeof window === 'undefined') {
       lenisRef.current = null;
+      registerLenisInstance(null);
       return;
     }
 
@@ -22,6 +24,7 @@ export function SmoothScrollProvider({ children }: { children: ReactNode }) {
       prevent: (node) => Boolean(node.closest('[role="dialog"], .overflow-y-auto, pre')),
     });
     lenisRef.current = lenis;
+    registerLenisInstance(lenis);
 
     let rafId = 0;
     const raf = (time: number) => {
@@ -33,6 +36,7 @@ export function SmoothScrollProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelAnimationFrame(rafId);
       lenisRef.current = null;
+      registerLenisInstance(null);
       lenis.destroy();
     };
   }, [prefersReducedMotion]);

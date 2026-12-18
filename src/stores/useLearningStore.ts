@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { getProjectStepCount } from '@/data/projects';
 
 export interface RecentLessonEntry {
   lessonId: string;
@@ -106,6 +107,8 @@ interface LearningState {
   completedChallengeIds: string[];
   completedGuideIds: string[];
   projectStepProgress: Record<string, ProjectStepProgressState>;
+  pendingProjectResets: string[];
+  localProgressRevision: number;
   xp: number;
   streakDays: number;
   lastStudyDate: string | null;
@@ -151,16 +154,54 @@ interface LearningState {
   resetProgress: () => void;
 }
 
-export const PROJECT_STEP_COUNTS: Record<string, number> = {
-  'lab-01': 5,
-  'lab-02': 5,
-  'lab-03': 4,
-  'lab-04': 6,
-  'lab-05': 5,
-  'lab-06': 5,
-  'lab-07': 5,
-  'lab-08': 6,
-};
+/**
+ * Pure migration helper for persisted Zustand store versions.
+ * Preserves existing completedSteps, completedLabIds, and XP whenever a project
+ * grows or shrinks in step count, positioning currentStep on the first incomplete step.
+ */
+export function migrateLearningState(
+  persistedState: unknown,
+  version: number,
+  resolveStepCount: (projectId: string) => number | undefined = getProjectStepCount
+): Record<string, unknown> {
+  if (!persistedState || typeof persistedState !== 'object') {
+    return {};
+  }
+  const state = { ...(persistedState as Record<string, unknown>) };
+
+  if (!Array.isArray(state.pendingProjectResets)) {
+    state.pendingProjectResets = [];
+  }
+  if (typeof state.localProgressRevision !== 'number') {
+    state.localProgressRevision = 0;
+  }
+
+  const rawProgress = state.projectStepProgress;
+  if (rawProgress && typeof rawProgress === 'object' && !Array.isArray(rawProgress)) {
+    const migrated: Record<string, ProjectStepProgressState> = {};
+    for (const [projId, prog] of Object.entries(rawProgress as Record<string, ProjectStepProgressState>)) {
+      if (!prog || typeof prog !== 'object') continue;
+      const count = resolveStepCount(projId);
+      if (count === undefined) {
+        // Never destructively clamp unknown project IDs
+        migrated[projId] = prog;
+      } else {
+        const clean = sanitizeProjectProgress(prog, count);
+        if (version < 1 && clean.completedSteps.length > 0 && clean.completedSteps.length < count) {
+          migrated[projId] = {
+            completedSteps: clean.completedSteps,
+            currentStep: getHighestUnlockedStepIndex(clean.completedSteps, count),
+          };
+        } else {
+          migrated[projId] = clean;
+        }
+      }
+    }
+    state.projectStepProgress = migrated;
+  }
+
+  return state;
+}
 
 export const useLearningStore = create<LearningState>()(
   persist(
@@ -176,6 +217,8 @@ export const useLearningStore = create<LearningState>()(
       completedChallengeIds: [],
       completedGuideIds: [],
       projectStepProgress: {},
+      pendingProjectResets: [],
+      localProgressRevision: 0,
       xp: 0,
       streakDays: 0,
       lastStudyDate: null,
@@ -215,8 +258,23 @@ export const useLearningStore = create<LearningState>()(
       },
 
       setProjectCurrentStep: (projectId, stepIndex, totalSteps) => {
-        const count = totalSteps ?? PROJECT_STEP_COUNTS[projectId] ?? 5;
-        const current = sanitizeProjectProgress(get().projectStepProgress[projectId], count);
+        const count = totalSteps ?? getProjectStepCount(projectId);
+        const raw = get().projectStepProgress[projectId];
+        if (count === undefined) {
+          const existingSteps = Array.isArray(raw?.completedSteps) ? raw.completedSteps : [];
+          set({
+            projectStepProgress: {
+              ...get().projectStepProgress,
+              [projectId]: {
+                currentStep: Math.max(0, Math.trunc(stepIndex)),
+                completedSteps: existingSteps,
+              },
+            },
+            localProgressRevision: get().localProgressRevision + 1,
+          });
+          return;
+        }
+        const current = sanitizeProjectProgress(raw, count);
         const highestUnlocked = getHighestUnlockedStepIndex(current.completedSteps, count);
         const clampedStep = Math.min(Math.max(0, Math.trunc(stepIndex)), highestUnlocked);
         set({
@@ -227,21 +285,24 @@ export const useLearningStore = create<LearningState>()(
               currentStep: clampedStep,
             },
           },
+          localProgressRevision: get().localProgressRevision + 1,
         });
       },
 
       markProjectStepComplete: (projectId, stepIndex, totalSteps, options) => {
-        const current = sanitizeProjectProgress(get().projectStepProgress[projectId], totalSteps);
-        const highestUnlocked = getHighestUnlockedStepIndex(current.completedSteps, totalSteps);
+        const count = totalSteps ?? getProjectStepCount(projectId);
+        if (count === undefined) return;
+        const current = sanitizeProjectProgress(get().projectStepProgress[projectId], count);
+        const highestUnlocked = getHighestUnlockedStepIndex(current.completedSteps, count);
         const safeStep = Math.min(Math.max(0, Math.trunc(stepIndex)), highestUnlocked);
         const nextCompleted = current.completedSteps.includes(safeStep)
           ? current.completedSteps
           : [...current.completedSteps, safeStep].sort((a, b) => a - b);
 
-        const nextUnlocked = getHighestUnlockedStepIndex(nextCompleted, totalSteps);
+        const nextUnlocked = getHighestUnlockedStepIndex(nextCompleted, count);
         const shouldAdvance = options?.advance !== false;
         const nextStep = shouldAdvance
-          ? Math.min(nextUnlocked, safeStep + 1, Math.max(0, totalSteps - 1))
+          ? Math.min(nextUnlocked, safeStep + 1, Math.max(0, count - 1))
           : safeStep;
 
         set({
@@ -252,9 +313,10 @@ export const useLearningStore = create<LearningState>()(
               completedSteps: nextCompleted,
             },
           },
+          localProgressRevision: get().localProgressRevision + 1,
         });
 
-        if (nextCompleted.length >= totalSteps) {
+        if (nextCompleted.length >= count) {
           get().markLabComplete(projectId);
         }
       },
@@ -262,9 +324,12 @@ export const useLearningStore = create<LearningState>()(
       resetProjectProgress: (projectId) => {
         const next = { ...get().projectStepProgress };
         delete next[projectId];
+        const pending = get().pendingProjectResets;
         set({
           projectStepProgress: next,
           completedLabIds: get().completedLabIds.filter((id) => id !== projectId),
+          pendingProjectResets: pending.includes(projectId) ? pending : [...pending, projectId],
+          localProgressRevision: get().localProgressRevision + 1,
         });
       },
 
@@ -537,6 +602,11 @@ export const useLearningStore = create<LearningState>()(
               parsed.projectStepProgress,
               get().projectStepProgress
             ),
+            pendingProjectResets: strArray(
+              parsed.pendingProjectResets,
+              get().pendingProjectResets
+            ),
+            localProgressRevision: get().localProgressRevision + 1,
             xp: typeof parsed.xp === 'number' && parsed.xp >= 0 ? parsed.xp : get().xp,
             streakDays:
               typeof parsed.streakDays === 'number' && parsed.streakDays >= 0
@@ -565,6 +635,8 @@ export const useLearningStore = create<LearningState>()(
           completedChallengeIds: [],
           completedGuideIds: [],
           projectStepProgress: {},
+          pendingProjectResets: [],
+          localProgressRevision: get().localProgressRevision + 1,
           xp: 0,
           streakDays: 0,
           lastStudyDate: null,
@@ -574,6 +646,8 @@ export const useLearningStore = create<LearningState>()(
     }),
     {
       name: 'dockerlearn-progress',
+      version: 1,
+      migrate: (persistedState, version) => migrateLearningState(persistedState, version),
       onRehydrateStorage: () => (state) => {
         if (!state) return;
         if (!Array.isArray(state.expandedChapterIds)) {
@@ -584,8 +658,9 @@ export const useLearningStore = create<LearningState>()(
         if (state.projectStepProgress && typeof state.projectStepProgress === 'object') {
           const sanitized: Record<string, ProjectStepProgressState> = {};
           for (const [projId, prog] of Object.entries(state.projectStepProgress)) {
-            const count = PROJECT_STEP_COUNTS[projId] ?? 5;
-            sanitized[projId] = sanitizeProjectProgress(prog, count);
+            const count = getProjectStepCount(projId);
+            sanitized[projId] =
+              count === undefined ? prog : sanitizeProjectProgress(prog, count);
           }
           state.projectStepProgress = sanitized;
         }
