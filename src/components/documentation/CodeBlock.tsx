@@ -1,15 +1,14 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Check, Copy, FileCode2 } from 'lucide-react';
 import { highlightCodeToHtml, normalizeLanguage } from '@/lib/shiki';
 import { copyTextToClipboard } from '@/lib/copyText';
-import { lookupDockerFlag } from '@/data/commands';
 import { useThemeStore } from '@/stores/useThemeStore';
 import { cn } from '@/lib/utils';
 import {
   annotateShikiDockerFlags,
   DockerFlagTooltipCard,
   InteractiveDockerText,
-  type ActiveFlagTooltip,
+  useFlagTooltip,
 } from './DockerFlagTooltip';
 
 interface CodeBlockProps {
@@ -43,8 +42,13 @@ export function CodeBlock({
   const theme = useThemeStore((s) => s.theme);
   const [copied, setCopied] = useState(false);
   const [highlightedHtml, setHighlightedHtml] = useState<string>('');
-  const [activeTooltip, setActiveTooltip] = useState<ActiveFlagTooltip | null>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
+  const {
+    activeTooltip,
+    activateFlag,
+    scheduleDeactivate,
+    closeImmediately,
+    clearCloseTimer,
+  } = useFlagTooltip();
   const trimmedCode = code.replace(/\n$/, '');
   const displayLang = normalizeLanguage(language);
 
@@ -69,52 +73,38 @@ export function CodeBlock({
     return annotateShikiDockerFlags(withHighlights, trimmedCode);
   }, [highlightedHtml, highlightSet, trimmedCode]);
 
-  const activateFlag = useCallback((flagToken: string, el: HTMLElement) => {
-    const def = lookupDockerFlag(flagToken);
-    if (!def) return;
-    const r = el.getBoundingClientRect();
-    setActiveTooltip({
-      def,
-      rect: { left: r.left, top: r.top, bottom: r.bottom, width: r.width },
-    });
-  }, []);
-
-  const deactivateFlag = useCallback(() => {
-    setActiveTooltip(null);
-  }, []);
-
   const handleMouseOver = (e: React.MouseEvent<HTMLDivElement>) => {
     const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-docker-flag]');
     if (btn?.dataset.dockerFlag) {
-      activateFlag(btn.dataset.dockerFlag, btn);
+      activateFlag(btn.dataset.dockerFlag, btn, false);
     }
   };
 
   const handleMouseOut = (e: React.MouseEvent<HTMLDivElement>) => {
     const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-docker-flag]');
     if (btn) {
-      deactivateFlag();
+      scheduleDeactivate();
     }
   };
 
   const handleFocusIn = (e: React.FocusEvent<HTMLDivElement>) => {
     const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-docker-flag]');
     if (btn?.dataset.dockerFlag) {
-      activateFlag(btn.dataset.dockerFlag, btn);
+      activateFlag(btn.dataset.dockerFlag, btn, false);
     }
   };
 
   const handleFocusOut = (e: React.FocusEvent<HTMLDivElement>) => {
     const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-docker-flag]');
     if (btn) {
-      deactivateFlag();
+      scheduleDeactivate();
     }
   };
 
   const handleClick = (e: React.MouseEvent<HTMLDivElement>) => {
     const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-docker-flag]');
     if (btn?.dataset.dockerFlag) {
-      activateFlag(btn.dataset.dockerFlag, btn);
+      activateFlag(btn.dataset.dockerFlag, btn, true);
     }
   };
 
@@ -126,13 +116,10 @@ export function CodeBlock({
     }
   };
 
-  const containerRect = activeTooltip && containerRef.current ? containerRef.current.getBoundingClientRect() : null;
-
   return (
     <div
-      ref={containerRef}
       onKeyDown={(e) => {
-        if (e.key === 'Escape') setActiveTooltip(null);
+        if (e.key === 'Escape') closeImmediately();
       }}
       className={cn(
         'relative my-6 rounded-2xl bg-code-bg',
@@ -199,7 +186,7 @@ export function CodeBlock({
                     <InteractiveDockerText
                       text={line}
                       onActivateFlag={activateFlag}
-                      onDeactivateFlag={deactivateFlag}
+                      onDeactivateFlag={scheduleDeactivate}
                     />
                   ) : (
                     ' '
@@ -211,7 +198,12 @@ export function CodeBlock({
         </pre>
       )}
 
-      <DockerFlagTooltipCard tooltip={activeTooltip} containerRect={containerRect} />
+      <DockerFlagTooltipCard
+        tooltip={activeTooltip}
+        onClose={closeImmediately}
+        onMouseEnter={clearCloseTimer}
+        onMouseLeave={scheduleDeactivate}
+      />
     </div>
   );
 }

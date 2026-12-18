@@ -1,7 +1,8 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useId, useRef, useState } from 'react';
 import { CheckCircle2, Lock, ShieldCheck, Sparkles } from 'lucide-react';
 import type { AchievementBadge } from '@/data/quizzes/badges';
 import { cn } from '@/lib/utils';
+import { FloatingPortal } from '@/components/ui/FloatingPortal';
 
 interface AchievementBadgeGridProps {
   badges: AchievementBadge[];
@@ -205,128 +206,159 @@ export function AchievementBadgeGrid({
 }: AchievementBadgeGridProps) {
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [pinnedId, setPinnedId] = useState<string | null>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
+  const [anchorMap, setAnchorMap] = useState<Record<string, HTMLButtonElement | null>>({});
+  const closeTimerRef = useRef<number | null>(null);
   const baseTooltipId = useId();
 
   const activeBadgeId = pinnedId ?? hoveredId;
+  const activeBadge = activeBadgeId ? badges.find((b) => b.id === activeBadgeId) ?? null : null;
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setHoveredId(null);
-        setPinnedId(null);
-      }
-    };
-    const onPointerDown = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setPinnedId(null);
-        setHoveredId(null);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    document.addEventListener('mousedown', onPointerDown);
-    return () => {
-      window.removeEventListener('keydown', onKeyDown);
-      document.removeEventListener('mousedown', onPointerDown);
-    };
+  const clearCloseTimer = useCallback(() => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
   }, []);
 
-  return (
-    <div
-      ref={containerRef}
-      className="flex flex-wrap items-start gap-x-6 gap-y-7 sm:gap-x-8"
-      role="list"
-      aria-label="DockerLearn achievement emblems"
-    >
-      {badges.map((badge) => {
-        const unlocked = requireVerification
-          ? Boolean(badge.accountVerified)
-          : badge.tier !== 'locked';
-        const isGold = unlocked && badge.tier === 'gold';
-        const isOpen = activeBadgeId === badge.id;
-        const tooltipId = `${baseTooltipId}-${badge.id}`;
+  const scheduleHoverClose = useCallback(
+    (badgeId: string) => {
+      clearCloseTimer();
+      closeTimerRef.current = window.setTimeout(() => {
+        setHoveredId((prev) => (prev === badgeId ? null : prev));
+        closeTimerRef.current = null;
+      }, 150);
+    },
+    [clearCloseTimer]
+  );
 
-        return (
-          <div
-            key={badge.id}
-            role="listitem"
-            className="relative flex w-24 flex-col items-center text-center"
-            onMouseEnter={() => setHoveredId(badge.id)}
-            onMouseLeave={() => setHoveredId((prev) => (prev === badge.id ? null : prev))}
-          >
-            <button
-              type="button"
-              aria-expanded={isOpen}
-              aria-describedby={isOpen ? tooltipId : undefined}
-              aria-label={`${badge.title} achievement badge (${unlocked ? (isGold ? 'Gold unlocked' : 'Unlocked') : 'Locked'}). ${badge.hint}`}
-              onFocus={() => setHoveredId(badge.id)}
-              onBlur={() => setHoveredId((prev) => (prev === badge.id ? null : prev))}
-              onClick={() =>
-                setPinnedId((prev) => (prev === badge.id ? null : badge.id))
-              }
-              className="group flex flex-col items-center gap-2 rounded-2xl p-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+  const closeAll = useCallback(() => {
+    clearCloseTimer();
+    setHoveredId(null);
+    setPinnedId(null);
+  }, [clearCloseTimer]);
+
+  const activeUnlocked = activeBadge
+    ? requireVerification
+      ? Boolean(activeBadge.accountVerified)
+      : activeBadge.tier !== 'locked'
+    : false;
+  const activeIsGold = Boolean(activeBadge && activeUnlocked && activeBadge.tier === 'gold');
+
+  return (
+    <>
+      <div
+        className="flex flex-wrap items-start gap-x-6 gap-y-7 sm:gap-x-8"
+        role="list"
+        aria-label="DockerLearn achievement emblems"
+      >
+        {badges.map((badge) => {
+          const unlocked = requireVerification
+            ? Boolean(badge.accountVerified)
+            : badge.tier !== 'locked';
+          const isGold = unlocked && badge.tier === 'gold';
+          const isOpen = activeBadgeId === badge.id;
+          const tooltipId = `${baseTooltipId}-${badge.id}`;
+
+          return (
+            <div
+              key={badge.id}
+              role="listitem"
+              className="flex w-24 flex-col items-center text-center"
+              onMouseEnter={() => {
+                clearCloseTimer();
+                setHoveredId(badge.id);
+              }}
+              onMouseLeave={() => scheduleHoverClose(badge.id)}
             >
-              <HexBadgeEmblem badge={badge} unlocked={unlocked} active={isOpen} />
+              <button
+                ref={(el) => {
+                  if (anchorMap[badge.id] !== el) {
+                    setAnchorMap((prev) => (prev[badge.id] === el ? prev : { ...prev, [badge.id]: el }));
+                  }
+                }}
+                type="button"
+                aria-expanded={isOpen}
+                aria-describedby={isOpen ? tooltipId : undefined}
+                aria-label={`${badge.title} achievement badge (${unlocked ? (isGold ? 'Gold unlocked' : 'Unlocked') : 'Locked'}). ${badge.hint}`}
+                onFocus={() => {
+                  clearCloseTimer();
+                  setHoveredId(badge.id);
+                }}
+                onBlur={() => setHoveredId((prev) => (prev === badge.id ? null : prev))}
+                onClick={() => {
+                  clearCloseTimer();
+                  setPinnedId((prev) => (prev === badge.id ? null : badge.id));
+                }}
+                className="group flex flex-col items-center gap-2 rounded-2xl p-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+              >
+                <HexBadgeEmblem badge={badge} unlocked={unlocked} active={isOpen} />
+                <span
+                  className={cn(
+                    'font-display text-[13px] font-semibold leading-tight line-clamp-2',
+                    unlocked ? 'text-foreground' : 'text-muted-foreground',
+                  )}
+                >
+                  {badge.title}
+                </span>
+              </button>
+            </div>
+          );
+        })}
+      </div>
+
+      <FloatingPortal
+        open={Boolean(activeBadge)}
+        anchorEl={activeBadge ? anchorMap[activeBadge.id] ?? null : null}
+        id={activeBadge ? `${baseTooltipId}-${activeBadge.id}` : undefined}
+        role="tooltip"
+        onClose={closeAll}
+        onMouseEnter={clearCloseTimer}
+        onMouseLeave={() => activeBadge && scheduleHoverClose(activeBadge.id)}
+        className="w-64 p-4 bg-surface-elevated ring-border/80"
+      >
+        {activeBadge && (
+          <>
+            <div className="flex items-start justify-between gap-2">
+              <div className="font-display text-sm font-bold text-foreground">
+                {activeBadge.title}
+              </div>
               <span
                 className={cn(
-                  'font-display text-[13px] font-semibold leading-tight line-clamp-2',
-                  unlocked ? 'text-foreground' : 'text-muted-foreground',
+                  'inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[12.5px] font-semibold',
+                  !activeUnlocked
+                    ? 'bg-surface text-muted-foreground'
+                    : activeIsGold
+                      ? 'bg-amber-500/20 text-amber-800 dark:text-amber-300'
+                      : 'bg-brand-subtle text-brand',
                 )}
               >
-                {badge.title}
+                {activeUnlocked ? (
+                  <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                ) : (
+                  <Lock className="h-3 w-3" aria-hidden="true" />
+                )}
+                {!activeUnlocked ? 'Locked' : activeIsGold ? 'Gold' : 'Unlocked'}
               </span>
-            </button>
+            </div>
 
-            {/* Accessible Hover / Focus / Click Popover */}
-            {isOpen && (
-              <div
-                id={tooltipId}
-                role="tooltip"
-                className="absolute bottom-full left-1/2 z-40 mb-2 w-64 -translate-x-1/2 rounded-2xl bg-surface-elevated p-4 text-left shadow-xl ring-1 ring-border/80"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="font-display text-sm font-bold text-foreground">
-                    {badge.title}
-                  </div>
-                  <span
-                    className={cn(
-                      'inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[12.5px] font-semibold',
-                      !unlocked
-                        ? 'bg-surface text-muted-foreground'
-                        : isGold
-                          ? 'bg-amber-500/20 text-amber-800 dark:text-amber-300'
-                          : 'bg-brand-subtle text-brand',
-                    )}
-                  >
-                    {unlocked ? (
-                      <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-                    ) : (
-                      <Lock className="h-3 w-3" aria-hidden="true" />
-                    )}
-                    {!unlocked ? 'Locked' : isGold ? 'Gold' : 'Unlocked'}
-                  </span>
+            <p className="mt-1.5 text-[13px] leading-relaxed text-prose">
+              {activeBadge.description}
+            </p>
+
+            <div className="mt-2.5 space-y-1 font-mono text-[12.5px] text-muted-foreground">
+              <div>Requirement: {activeBadge.hint}</div>
+              {activeBadge.accountVerified && activeBadge.awardedAt ? (
+                <div className="inline-flex items-center gap-1 font-semibold text-success">
+                  <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                  Earned {new Date(activeBadge.awardedAt).toLocaleDateString()}
                 </div>
-
-                <p className="mt-1.5 text-[13px] leading-relaxed text-prose">
-                  {badge.description}
-                </p>
-
-                <div className="mt-2.5 space-y-1 font-mono text-[12.5px] text-muted-foreground">
-                  <div>Requirement: {badge.hint}</div>
-                  {badge.accountVerified && badge.awardedAt ? (
-                    <div className="inline-flex items-center gap-1 font-semibold text-success">
-                      <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                      Earned {new Date(badge.awardedAt).toLocaleDateString()}
-                    </div>
-                  ) : unlocked ? (
-                    <div className="font-semibold text-brand">Earned in this browser</div>
-                  ) : null}
-                </div>
-              </div>
-            )}
-          </div>
-        );
-      })}
-    </div>
+              ) : activeUnlocked ? (
+                <div className="font-semibold text-brand">Earned in this browser</div>
+              ) : null}
+            </div>
+          </>
+        )}
+      </FloatingPortal>
+    </>
   );
 }

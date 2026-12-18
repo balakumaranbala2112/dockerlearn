@@ -88,6 +88,12 @@
   --danger-subtle: #FBE4E4;
   --chapter-btn-fg: #FFFDF8;
 
+  /* Layering / z-index scale */
+  --z-navbar: 40;
+  --z-drawer: 50;
+  --z-modal: 70;
+  --z-tooltip: 90;
+
   /* Spacing scale tokens (4 / 8 / 12 / 16 / 24 / 32 / 48 / 64 / 96 / 128) */
   --space-1: 4px;
   --space-2: 8px;

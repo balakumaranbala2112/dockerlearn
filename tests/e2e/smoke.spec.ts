@@ -550,4 +550,83 @@ test.describe('DockerLearn Full Platform E2E Verification Suite', () => {
     await expect(page.getByText(/demo-net/).first()).toBeVisible();
     await expect(page.getByText(/svc/).first()).toBeVisible();
   });
+
+  test('12. FloatingPortal tooltips (glossary & Docker flags) render unclipped above sidebars on desktop and mobile', async ({ page }) => {
+    await stubExternalNetwork(page);
+    await page.addInitScript(() => {
+      localStorage.setItem('dockerlearn-welcome-dismissed', '1');
+    });
+
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await page.goto('/docs/why-docker-exists/container-vs-vm', { waitUntil: 'domcontentloaded' });
+
+    const cgroupsTrigger = page.getByRole('button', { name: /^cgroups$/i }).first();
+    await cgroupsTrigger.scrollIntoViewIfNeeded();
+    await cgroupsTrigger.hover();
+
+    const tooltip = page.getByRole('tooltip').first();
+    await expect(tooltip).toBeVisible();
+
+    const cgroupsCheck = await tooltip.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const cx = r.left + r.width / 2;
+      const cy = r.top + r.height / 2;
+      const hit = document.elementFromPoint(cx, cy);
+      return {
+        left: r.left,
+        top: r.top,
+        right: r.right,
+        bottom: r.bottom,
+        vw: window.innerWidth,
+        vh: window.innerHeight,
+        insideTooltip: Boolean(hit && (el === hit || el.contains(hit))),
+      };
+    });
+    expect(cgroupsCheck.left).toBeGreaterThanOrEqual(11);
+    expect(cgroupsCheck.top).toBeGreaterThanOrEqual(11);
+    expect(cgroupsCheck.right).toBeLessThanOrEqual(cgroupsCheck.vw - 11);
+    expect(cgroupsCheck.bottom).toBeLessThanOrEqual(cgroupsCheck.vh - 11);
+    expect(cgroupsCheck.insideTooltip).toBe(true);
+
+    // Dismiss via mouse leave (150ms grace), then re-hover and dismiss via Escape
+    await page.mouse.move(10, 10);
+    await expect(page.getByRole('tooltip')).toHaveCount(0, { timeout: 2000 });
+
+    await cgroupsTrigger.hover();
+    await expect(page.getByRole('tooltip').first()).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('tooltip')).toHaveCount(0);
+
+    // Docker CLI flag tooltip on desktop (1366x768)
+    await page.goto('/docs/docker-containers/container-creation-flow', { waitUntil: 'domcontentloaded' });
+    const flagBtn = page.locator('[data-docker-flag="-p"], [data-docker-flag="-d"]').first();
+    await flagBtn.scrollIntoViewIfNeeded();
+    await flagBtn.hover();
+    const flagTooltip = page.getByRole('tooltip').first();
+    await expect(flagTooltip).toBeVisible();
+    const flagCheck = await flagTooltip.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return {
+        left: r.left,
+        right: r.right,
+        vw: window.innerWidth,
+        insideTooltip: Boolean(hit && (el === hit || el.contains(hit))),
+      };
+    });
+    expect(flagCheck.left).toBeGreaterThanOrEqual(11);
+    expect(flagCheck.right).toBeLessThanOrEqual(flagCheck.vw - 11);
+    expect(flagCheck.insideTooltip).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('tooltip')).toHaveCount(0);
+
+    // Mobile 390x844 tap interaction on flag button
+    await page.setViewportSize({ width: 390, height: 844 });
+    await flagBtn.scrollIntoViewIfNeeded();
+    await flagBtn.click();
+    const mobileTooltip = page.getByRole('tooltip').first();
+    await expect(mobileTooltip).toBeVisible();
+    const mobileBox = await mobileTooltip.boundingBox();
+    expect(Boolean(mobileBox && mobileBox.x >= 10 && mobileBox.x + mobileBox.width <= 380)).toBe(true);
+  });
 });

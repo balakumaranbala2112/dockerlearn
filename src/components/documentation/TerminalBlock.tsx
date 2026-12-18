@@ -1,12 +1,11 @@
-import { useCallback, useRef, useState } from 'react';
+import { useState } from 'react';
 import { Check, Copy, Terminal } from 'lucide-react';
 import { copyTextToClipboard } from '@/lib/copyText';
-import { lookupDockerFlag } from '@/data/commands';
 import { cn } from '@/lib/utils';
 import {
   DockerFlagTooltipCard,
   InteractiveDockerText,
-  type ActiveFlagTooltip,
+  useFlagTooltip,
 } from './DockerFlagTooltip';
 
 interface TerminalBlockProps {
@@ -23,23 +22,14 @@ export function TerminalBlock({
   className,
 }: TerminalBlockProps) {
   const [copied, setCopied] = useState(false);
-  const [activeTooltip, setActiveTooltip] = useState<ActiveFlagTooltip | null>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
+  const {
+    activeTooltip,
+    activateFlag,
+    scheduleDeactivate,
+    closeImmediately,
+    clearCloseTimer,
+  } = useFlagTooltip();
   const cleanCommand = command.trim();
-
-  const activateFlag = useCallback((flagToken: string, el: HTMLElement) => {
-    const def = lookupDockerFlag(flagToken);
-    if (!def) return;
-    const r = el.getBoundingClientRect();
-    setActiveTooltip({
-      def,
-      rect: { left: r.left, top: r.top, bottom: r.bottom, width: r.width },
-    });
-  }, []);
-
-  const deactivateFlag = useCallback(() => {
-    setActiveTooltip(null);
-  }, []);
 
   const handleCopy = async () => {
     const ok = await copyTextToClipboard(cleanCommand);
@@ -49,13 +39,10 @@ export function TerminalBlock({
     }
   };
 
-  const containerRect = activeTooltip && containerRef.current ? containerRef.current.getBoundingClientRect() : null;
-
   return (
     <div
-      ref={containerRef}
       onKeyDown={(e) => {
-        if (e.key === 'Escape') setActiveTooltip(null);
+        if (e.key === 'Escape') closeImmediately();
       }}
       className={cn(
         'relative my-6 rounded-2xl bg-code-bg',
@@ -94,7 +81,7 @@ export function TerminalBlock({
             <InteractiveDockerText
               text={cleanCommand}
               onActivateFlag={activateFlag}
-              onDeactivateFlag={deactivateFlag}
+              onDeactivateFlag={scheduleDeactivate}
             />
           </pre>
         </div>
@@ -105,7 +92,12 @@ export function TerminalBlock({
         )}
       </div>
 
-      <DockerFlagTooltipCard tooltip={activeTooltip} containerRect={containerRect} />
+      <DockerFlagTooltipCard
+        tooltip={activeTooltip}
+        onClose={closeImmediately}
+        onMouseEnter={clearCloseTimer}
+        onMouseLeave={scheduleDeactivate}
+      />
     </div>
   );
 }
