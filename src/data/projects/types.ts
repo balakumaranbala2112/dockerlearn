@@ -22,22 +22,36 @@ export interface ProjectStepCheckpoint {
   explanation: string;
 }
 
+export interface CommandArgumentExplanation {
+  token: string;
+  meaning: string;
+}
+
 export interface ProjectStep {
   id: string;
   title: string;
+  intro: string;
   goal: string;
+  whyItMatters: string;
+  prerequisites?: string;
+  whereToRun: string;
   language: 'bash' | 'dockerfile' | 'yaml' | 'nginx' | 'json' | 'text';
   filename?: string;
   commandOrCode: string;
-  whatThisDoes: string;
+  commandBreakdown: CommandArgumentExplanation[];
   expectedOutput: string;
+  outputExplanation: string;
+  whatThisDoes: string;
   verifyCommand?: string;
   verifyOutput?: string;
+  verifyExplanation?: string;
   whatsHappeningInside: ProjectStepVisual;
   commonError?: {
     symptom: string;
     fix: string;
   };
+  keyTakeaways: string[];
+  nextStepHint?: string;
   checkpoint?: ProjectStepCheckpoint;
 }
 

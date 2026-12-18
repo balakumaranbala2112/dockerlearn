@@ -737,7 +737,15 @@ test('all 16 custom SVGs enforce playback timers, accessible roles, registry wir
     const expectedSlugs = ['nginx', 'nodejs', 'react', 'node-mongodb', 'mern', 'compose', 'multistage', 'aws-ec2'];
     assert.deepEqual(projectsMod.GUIDED_PROJECTS.map((p) => p.slug), expectedSlugs);
     for (const proj of projectsMod.GUIDED_PROJECTS) {
+      assert.ok(proj.finalConcepts && proj.finalConcepts.length >= 3, `Missing finalConcepts on ${proj.id}`);
       for (let i = 0; i < proj.steps.length; i += 1) {
+        const st = proj.steps[i];
+        assert.ok(st.intro && st.intro.length > 15, `Missing intro on ${proj.id} step ${i + 1}`);
+        assert.ok(st.whyItMatters && st.whyItMatters.length > 15, `Missing whyItMatters on ${proj.id} step ${i + 1}`);
+        assert.ok(st.whereToRun && st.whereToRun.length > 5, `Missing whereToRun on ${proj.id} step ${i + 1}`);
+        assert.ok(st.commandBreakdown && st.commandBreakdown.length >= 1, `Missing commandBreakdown on ${proj.id} step ${i + 1}`);
+        assert.ok(st.outputExplanation && st.outputExplanation.length > 10, `Missing outputExplanation on ${proj.id} step ${i + 1}`);
+        assert.ok(st.keyTakeaways && st.keyTakeaways.length >= 1, `Missing keyTakeaways on ${proj.id} step ${i + 1}`);
         const meta =
           labR1.getLab01To04StageChanges(proj.id, i) ??
           labR2.getLab05To08StageChanges(proj.id, i);

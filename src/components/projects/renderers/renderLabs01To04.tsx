@@ -271,18 +271,18 @@ export function renderLab01To04Svg(projectId: string, stepIndex: number) {
   }
   if (s === 4) {
     return (
-      <svg viewBox="0 0 640 230" className="h-auto w-full select-none" role="img" aria-label="Step 4: Container-to-container flow from Node API through eth0, veth pair, Linux bridge, veth pair, and MongoDB">
+      <svg viewBox="0 0 680 230" className="h-auto w-full select-none" role="img" aria-label="Step 4: Container-to-container flow from Node API through eth0, veth pair, Linux bridge, veth pair, and MongoDB">
         <DiagramDefs idPrefix="p4-s4" />
-        <TechNode x={208} y={14} width={224} height={46} title="Docker DNS (127.0.0.11)" subtitle="mongo -> 172.19.0.2" glyph="network" accent="var(--brand)" active />
-        <TechNode x={16} y={96} width={116} height={74} title="Node API" subtitle="eth0 .0.3" glyph="container" accent="var(--brand)" active />
-        <TechConnector idPrefix="p4-s4" d="M 132 133 L 166 133" active animatePacket />
-        <TechNode x={166} y={96} width={90} height={74} title="veth pair" subtitle="Host link" glyph="network" accent="var(--brand)" active />
-        <TechConnector idPrefix="p4-s4" d="M 256 133 L 284 133" active animatePacket />
+        <TechNode x={228} y={14} width={224} height={46} title="Docker DNS (127.0.0.11)" subtitle="mongo -> 172.19.0.2" glyph="network" accent="var(--brand)" active />
+        <TechNode x={14} y={96} width={114} height={74} title="Node API" subtitle="eth0 .0.3" glyph="container" accent="var(--brand)" active />
+        <TechConnector idPrefix="p4-s4" d="M 128 133 L 154 133" active animatePacket />
+        <TechNode x={154} y={96} width={104} height={74} title="veth pair" subtitle="Host link" glyph="network" accent="var(--brand)" active />
+        <TechConnector idPrefix="p4-s4" d="M 258 133 L 284 133" active animatePacket />
         <TechNode x={284} y={92} width={112} height={82} title="Linux Bridge" subtitle="br-mern-net" badge="L2 Switch" glyph="daemon" accent="var(--brand)" active />
-        <TechConnector idPrefix="p4-s4" d="M 396 133 L 424 133" active animatePacket />
-        <TechNode x={424} y={96} width={86} height={74} title="veth pair" subtitle="Peer link" glyph="network" accent="var(--success)" active />
-        <TechConnector idPrefix="p4-s4" d="M 510 133 L 538 133" active animatePacket />
-        <TechNode x={538} y={96} width={88} height={74} title="MongoDB" subtitle="eth0 .0.2" glyph="storage" accent="var(--success)" active />
+        <TechConnector idPrefix="p4-s4" d="M 396 133 L 422 133" active animatePacket />
+        <TechNode x={422} y={96} width={104} height={74} title="veth pair" subtitle="Peer link" glyph="network" accent="var(--success)" active />
+        <TechConnector idPrefix="p4-s4" d="M 526 133 L 552 133" active animatePacket />
+        <TechNode x={552} y={96} width={114} height={74} title="MongoDB" subtitle="eth0 .0.2" glyph="storage" accent="var(--success)" active />
         <TechConnector idPrefix="p4-s4" d="M 340 60 L 340 92" variant="dotted" color="var(--brand)" />
       </svg>
     );
