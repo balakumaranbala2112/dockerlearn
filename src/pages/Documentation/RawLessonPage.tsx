@@ -4,7 +4,7 @@ import { ArrowLeft, Check, Copy, ExternalLink } from 'lucide-react';
 import { getLessonByPath, getLessonUrl } from '@/data/curriculum/chapters';
 import { getLessonSourceMeta } from '@/content/registry';
 import { convertMdxToCleanMarkdown } from '@/lib/mdxToMarkdown';
-import { getGitHubEditLessonUrl, isGitHubConfigured } from '@/config/site';
+import { getGitHubRequestChangesUrl, isGitHubConfigured } from '@/config/site';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 
 export function RawLessonPage() {
@@ -71,11 +71,11 @@ export function RawLessonPage() {
 
   const { chapter, lesson } = resolved;
   const lessonUrl = getLessonUrl(chapter.slug, lesson.slug);
-  const meta = getLessonSourceMeta(lesson.id);
   const githubConfigured = isGitHubConfigured();
-  const editUrl = meta
-    ? getGitHubEditLessonUrl(meta.chapterFolder, meta.fileName)
-    : '#';
+  const suggestFixUrl = getGitHubRequestChangesUrl(
+    lesson.title,
+    typeof window !== 'undefined' ? window.location.href : lessonUrl
+  );
 
   const handleCopy = async () => {
     try {
@@ -108,17 +108,15 @@ export function RawLessonPage() {
             <span>{copied ? 'Copied Markdown' : 'Copy Markdown'}</span>
           </button>
 
-          {meta && (
-            <a
-              href={githubConfigured ? editUrl : '#github-config'}
-              target={githubConfigured ? '_blank' : undefined}
-              rel={githubConfigured ? 'noreferrer' : undefined}
-              className="inline-flex min-h-[40px] items-center gap-1.5 font-medium text-muted-foreground hover:text-foreground"
-            >
-              <span>Edit on GitHub</span>
-              <ExternalLink className="h-3.5 w-3.5" />
-            </a>
-          )}
+          <a
+            href={githubConfigured ? suggestFixUrl : '#github-config'}
+            target={githubConfigured ? '_blank' : undefined}
+            rel={githubConfigured ? 'noreferrer' : undefined}
+            className="inline-flex min-h-[40px] items-center gap-1.5 font-medium text-muted-foreground hover:text-foreground"
+          >
+            <span>Report an error</span>
+            <ExternalLink className="h-3.5 w-3.5" />
+          </a>
         </div>
       </div>
 

@@ -17,6 +17,8 @@ export type ArchNodeCategory =
 export type DiagramLayoutMode =
   | 'layered-stack'
   | 'left-to-right'
+  | 'network-topology'
+  | 'sequence'
   | 'split-compare'
   | 'timeline'
   | 'cycle'
@@ -37,6 +39,7 @@ export interface ArchNodeData extends Record<string, unknown> {
 export interface ArchEdgeData extends Record<string, unknown> {
   protocol?: string;
   description?: string;
+  isReturn?: boolean;
 }
 
 export interface ArchNode {
@@ -80,6 +83,7 @@ export interface DiagramSpecEdge {
   target: string;
   protocol?: string;
   description?: string;
+  isReturn?: boolean;
 }
 
 export interface DiagramSpec {

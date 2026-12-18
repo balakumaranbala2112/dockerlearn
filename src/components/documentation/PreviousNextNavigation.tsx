@@ -4,14 +4,15 @@ import {
   ArrowRight,
   Award,
   CheckCircle2,
-  ExternalLink,
+  GitPullRequest,
+  Lightbulb,
   MessageSquarePlus,
 } from 'lucide-react';
 import { getLessonUrl } from '@/data/curriculum/chapters';
 import { useLearningStore } from '@/stores/useLearningStore';
-import { getLessonSourceMeta } from '@/content/registry';
 import {
-  getGitHubEditLessonUrl,
+  getGitHubIssueUrl,
+  getGitHubRepoUrl,
   getGitHubRequestChangesUrl,
   isGitHubConfigured,
 } from '@/config/site';
@@ -31,7 +32,6 @@ interface PreviousNextNavigationProps {
 }
 
 export function PreviousNextNavigation({
-  lessonId,
   lessonTitle,
   previous,
   next,
@@ -43,43 +43,67 @@ export function PreviousNextNavigation({
     (!next || next.chapterNumber !== currentChapter?.number);
   const testPassed = currentChapter ? chapterTestProgress[currentChapter.id]?.passed : false;
 
-  const sourceMeta = lessonId ? getLessonSourceMeta(lessonId) : undefined;
   const githubConfigured = isGitHubConfigured();
-  const editUrl = sourceMeta
-    ? getGitHubEditLessonUrl(sourceMeta.chapterFolder, sourceMeta.fileName)
-    : '#github-config';
+  const repoUrl = getGitHubRepoUrl();
   const currentHref =
     typeof window !== 'undefined' ? window.location.href : 'https://dockerlearn.local';
-  const requestChangesUrl = getGitHubRequestChangesUrl(
+  const suggestImprovementUrl = getGitHubIssueUrl({
+    title: `Suggestion: ${lessonTitle ?? 'DockerLearn Lesson'}`,
+    labels: 'enhancement',
+    body: `**Lesson:** ${lessonTitle ?? 'DockerLearn Lesson'}\n**URL:** ${currentHref}\n\n**Suggested improvement:**\n`,
+  });
+  const reportErrorUrl = getGitHubRequestChangesUrl(
     lessonTitle ?? 'DockerLearn Lesson',
     currentHref
   );
+  const requestTopicUrl = getGitHubIssueUrl({
+    title: 'Topic request: ',
+    labels: 'topic-request',
+    body: `**Requested Docker concept or lab:**\n\n**Why it helps learners:**\n`,
+  });
 
   return (
     <div className="mt-14 space-y-6">
-      {/* End-of-lesson GitHub actions (borderless) */}
-      <div className="flex flex-wrap items-center justify-between gap-4 text-xs text-muted-foreground">
+      {/* Structured contribution actions (no direct file editing in production UI) */}
+      <div className="flex flex-wrap items-center justify-between gap-4 text-[13px] text-muted-foreground">
         <div className="flex flex-wrap items-center gap-5">
           <a
-            href={githubConfigured ? editUrl : '#github-config'}
+            href={githubConfigured ? suggestImprovementUrl : '#github-config'}
             target={githubConfigured ? '_blank' : undefined}
             rel={githubConfigured ? 'noreferrer' : undefined}
             className="inline-flex min-h-[36px] items-center gap-1.5 font-medium hover:text-foreground transition-colors"
           >
-            <ExternalLink className="h-3.5 w-3.5" />
-            <span>Edit this page</span>
+            <Lightbulb className="h-3.5 w-3.5 text-brand" aria-hidden="true" />
+            <span>Suggest an improvement</span>
           </a>
           <a
-            href={githubConfigured ? requestChangesUrl : '#github-config'}
+            href={githubConfigured ? reportErrorUrl : '#github-config'}
             target={githubConfigured ? '_blank' : undefined}
             rel={githubConfigured ? 'noreferrer' : undefined}
             className="inline-flex min-h-[36px] items-center gap-1.5 font-medium hover:text-foreground transition-colors"
           >
-            <MessageSquarePlus className="h-3.5 w-3.5" />
-            <span>Request changes</span>
+            <MessageSquarePlus className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Report an error</span>
+          </a>
+          <a
+            href={githubConfigured ? requestTopicUrl : '#github-config'}
+            target={githubConfigured ? '_blank' : undefined}
+            rel={githubConfigured ? 'noreferrer' : undefined}
+            className="inline-flex min-h-[36px] items-center gap-1.5 font-medium hover:text-foreground transition-colors"
+          >
+            <span>Request a topic</span>
+          </a>
+          <a
+            href={githubConfigured ? `${repoUrl}/blob/main/README.md#contributing` : '#github-config'}
+            target={githubConfigured ? '_blank' : undefined}
+            rel={githubConfigured ? 'noreferrer' : undefined}
+            className="inline-flex min-h-[36px] items-center gap-1.5 font-medium hover:text-foreground transition-colors"
+          >
+            <GitPullRequest className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Contribute to DockerLearn</span>
           </a>
         </div>
-        <span>Progress is saved locally in your browser</span>
+        <span>Changes reviewed via Pull Request &amp; CI</span>
       </div>
 
       {showChapterTestPrompt && currentChapter && (

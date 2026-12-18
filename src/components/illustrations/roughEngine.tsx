@@ -1,12 +1,9 @@
-import { useMemo } from 'react';
-import rough from 'roughjs';
-
-const gen = rough.generator();
-
 /**
- * Deterministic positive 32-bit FNV-1a integer seed so RoughJS geometry
- * stays completely stable across React re-renders.
+ * Precision 2D geometric SVG shape engine.
+ * Replaces sketchy/handwritten RoughJS strokes with crisp technical shapes
+ * aligned to DockerLearn's IBM Plex Sans + JetBrains Mono diagram design system.
  */
+
 export function hashSeed(key: string): number {
   let h = 2166136261;
   for (let i = 0; i < key.length; i += 1) {
@@ -16,15 +13,12 @@ export function hashSeed(key: string): number {
   return (h >>> 0) || 1;
 }
 
-/**
- * Excalidraw roundness type 3 adaptive corner radius path.
- */
 export function roundedRectPath(
   x: number,
   y: number,
   width: number,
   height: number,
-  radius = 14
+  radius = 10
 ): string {
   const w = Math.max(4, width);
   const h = Math.max(4, height);
@@ -46,60 +40,19 @@ export function roundedRectPath(
   ].join(' ');
 }
 
-interface PathOp {
-  d: string;
-  stroke: string;
-  strokeWidth: number;
-  fill: string;
-}
-
-function renderOps(
-  ops: PathOp[],
-  opts: {
-    stroke?: string;
-    strokeWidth?: number;
-    strokeDasharray?: string;
-    fill?: string;
-    fillOpacity?: number;
-    strokeOpacity?: number;
-  }
-) {
-  return ops.map((op, i) => {
-    const isFill = op.fill && op.fill !== 'none';
-    const isStroke = op.stroke && op.stroke !== 'none';
-    return (
-      <path
-        key={i}
-        d={op.d}
-        fill={isFill ? (opts.fill ?? op.fill) : 'none'}
-        fillOpacity={isFill ? opts.fillOpacity : undefined}
-        stroke={isStroke ? (opts.stroke ?? op.stroke) : 'none'}
-        strokeWidth={isStroke ? (opts.strokeWidth ?? op.strokeWidth) : 0}
-        strokeOpacity={isStroke ? opts.strokeOpacity : undefined}
-        strokeDasharray={isStroke ? opts.strokeDasharray : undefined}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    );
-  });
-}
-
 export function SketchBox({
   x,
   y,
   width,
   height,
-  radius = 14,
+  radius = 10,
   fill = 'none',
   fillOpacity = 1,
-  stroke = 'var(--foreground)',
-  strokeWidth = 2,
+  stroke = 'var(--border)',
+  strokeWidth = 1.6,
   strokeOpacity = 1,
   dashed = false,
-  dashArray = '8 6',
-  roughness = 1,
-  bowing = 0.65,
-  seedKey,
+  dashArray = '6 5',
 }: {
   x: number;
   y: number;
@@ -117,36 +70,21 @@ export function SketchBox({
   bowing?: number;
   seedKey?: string;
 }) {
-  const ops = useMemo(() => {
-    const d = roundedRectPath(x, y, width, height, radius);
-    const seed = hashSeed(seedKey ?? `box:${x}:${y}:${width}:${height}:${radius}:${dashed ? 1 : 0}`);
-    const hasFill = Boolean(fill && fill !== 'none' && fill !== 'transparent');
-    const hasStroke = Boolean(stroke && stroke !== 'none' && strokeWidth > 0);
-    const drawable = gen.path(d, {
-      roughness,
-      bowing,
-      seed,
-      fillStyle: 'solid',
-      fill: hasFill ? '__FILL__' : undefined,
-      stroke: hasStroke ? '__STROKE__' : 'none',
-      strokeWidth,
-      disableMultiStroke: dashed,
-      disableMultiStrokeFill: true,
-    });
-    return gen.toPaths(drawable) as PathOp[];
-  }, [x, y, width, height, radius, fill, stroke, strokeWidth, dashed, roughness, bowing, seedKey]);
-
+  const rx = Math.min(radius, Math.max(2, width * 0.25), Math.max(2, height * 0.25));
   return (
-    <g>
-      {renderOps(ops, {
-        fill: fill === 'transparent' ? 'none' : fill,
-        fillOpacity,
-        stroke: strokeWidth > 0 ? stroke : 'none',
-        strokeWidth,
-        strokeOpacity,
-        strokeDasharray: dashed ? dashArray : undefined,
-      })}
-    </g>
+    <rect
+      x={x}
+      y={y}
+      width={Math.max(1, width)}
+      height={Math.max(1, height)}
+      rx={rx}
+      fill={fill === 'transparent' ? 'none' : fill}
+      fillOpacity={fill === 'none' || fill === 'transparent' ? undefined : fillOpacity}
+      stroke={strokeWidth > 0 ? stroke : 'none'}
+      strokeWidth={strokeWidth > 0 ? Math.min(strokeWidth, 2.25) : 0}
+      strokeOpacity={strokeOpacity}
+      strokeDasharray={dashed ? dashArray : undefined}
+    />
   );
 }
 
@@ -157,11 +95,9 @@ export function SketchEllipse({
   height,
   fill = 'none',
   fillOpacity = 1,
-  stroke = 'var(--foreground)',
-  strokeWidth = 2,
+  stroke = 'var(--border)',
+  strokeWidth = 1.6,
   dashed = false,
-  roughness = 1,
-  seedKey,
 }: {
   cx: number;
   cy: number;
@@ -175,34 +111,18 @@ export function SketchEllipse({
   roughness?: number;
   seedKey?: string;
 }) {
-  const ops = useMemo(() => {
-    const seed = hashSeed(seedKey ?? `ellipse:${cx}:${cy}:${width}:${height}`);
-    const hasFill = Boolean(fill && fill !== 'none' && fill !== 'transparent');
-    const hasStroke = Boolean(stroke && stroke !== 'none' && strokeWidth > 0);
-    const drawable = gen.ellipse(cx, cy, width, height, {
-      roughness,
-      bowing: 0.65,
-      seed,
-      fillStyle: 'solid',
-      fill: hasFill ? '__FILL__' : undefined,
-      stroke: hasStroke ? '__STROKE__' : 'none',
-      strokeWidth,
-      disableMultiStroke: dashed,
-      disableMultiStrokeFill: true,
-    });
-    return gen.toPaths(drawable) as PathOp[];
-  }, [cx, cy, width, height, fill, stroke, strokeWidth, dashed, roughness, seedKey]);
-
   return (
-    <g>
-      {renderOps(ops, {
-        fill: fill === 'transparent' ? 'none' : fill,
-        fillOpacity,
-        stroke: strokeWidth > 0 ? stroke : 'none',
-        strokeWidth,
-        strokeDasharray: dashed ? '6 5' : undefined,
-      })}
-    </g>
+    <ellipse
+      cx={cx}
+      cy={cy}
+      rx={Math.max(1, width / 2)}
+      ry={Math.max(1, height / 2)}
+      fill={fill === 'transparent' ? 'none' : fill}
+      fillOpacity={fill === 'none' || fill === 'transparent' ? undefined : fillOpacity}
+      stroke={strokeWidth > 0 ? stroke : 'none'}
+      strokeWidth={strokeWidth > 0 ? Math.min(strokeWidth, 2.25) : 0}
+      strokeDasharray={dashed ? '5 4' : undefined}
+    />
   );
 }
 
@@ -210,15 +130,11 @@ export function SketchPath({
   d,
   fill = 'none',
   fillOpacity = 1,
-  stroke = 'var(--foreground)',
-  strokeWidth = 2,
+  stroke = 'var(--border)',
+  strokeWidth = 1.6,
   strokeOpacity = 1,
   dashed = false,
-  dashArray = '8 6',
-  roughness = 1,
-  bowing = 0.7,
-  disableMultiStroke = false,
-  seedKey,
+  dashArray = '6 5',
 }: {
   d: string;
   fill?: string;
@@ -233,35 +149,18 @@ export function SketchPath({
   disableMultiStroke?: boolean;
   seedKey?: string;
 }) {
-  const ops = useMemo(() => {
-    const seed = hashSeed(seedKey ?? `path:${d}`);
-    const hasFill = Boolean(fill && fill !== 'none' && fill !== 'transparent');
-    const hasStroke = Boolean(stroke && stroke !== 'none' && strokeWidth > 0);
-    const drawable = gen.path(d, {
-      roughness,
-      bowing,
-      seed,
-      fillStyle: 'solid',
-      fill: hasFill ? '__FILL__' : undefined,
-      stroke: hasStroke ? '__STROKE__' : 'none',
-      strokeWidth,
-      disableMultiStroke: dashed || disableMultiStroke,
-      disableMultiStrokeFill: true,
-    });
-    return gen.toPaths(drawable) as PathOp[];
-  }, [d, fill, stroke, strokeWidth, dashed, roughness, bowing, disableMultiStroke, seedKey]);
-
   return (
-    <g>
-      {renderOps(ops, {
-        fill: fill === 'transparent' ? 'none' : fill,
-        fillOpacity,
-        stroke: strokeWidth > 0 ? stroke : 'none',
-        strokeWidth,
-        strokeOpacity,
-        strokeDasharray: dashed ? dashArray : undefined,
-      })}
-    </g>
+    <path
+      d={d}
+      fill={fill === 'transparent' ? 'none' : fill}
+      fillOpacity={fill === 'none' || fill === 'transparent' ? undefined : fillOpacity}
+      stroke={strokeWidth > 0 ? stroke : 'none'}
+      strokeWidth={strokeWidth > 0 ? Math.min(strokeWidth, 2.25) : 0}
+      strokeOpacity={strokeOpacity}
+      strokeDasharray={dashed ? dashArray : undefined}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
   );
 }
 
@@ -270,13 +169,11 @@ export function SketchLine({
   y1,
   x2,
   y2,
-  stroke = 'var(--foreground)',
-  strokeWidth = 2,
+  stroke = 'var(--border)',
+  strokeWidth = 1.6,
   strokeOpacity = 1,
   dashed = false,
-  dashArray = '6 5',
-  roughness = 1,
-  seedKey,
+  dashArray = '5 4',
 }: {
   x1: number;
   y1: number;
@@ -290,38 +187,25 @@ export function SketchLine({
   roughness?: number;
   seedKey?: string;
 }) {
-  const ops = useMemo(() => {
-    const seed = hashSeed(seedKey ?? `line:${x1}:${y1}:${x2}:${y2}`);
-    const drawable = gen.line(x1, y1, x2, y2, {
-      roughness,
-      bowing: 0.65,
-      seed,
-      stroke: '__STROKE__',
-      strokeWidth,
-      disableMultiStroke: dashed,
-    });
-    return gen.toPaths(drawable) as PathOp[];
-  }, [x1, y1, x2, y2, strokeWidth, dashed, roughness, seedKey]);
-
   return (
-    <g>
-      {renderOps(ops, {
-        stroke,
-        strokeWidth,
-        strokeOpacity,
-        strokeDasharray: dashed ? dashArray : undefined,
-      })}
-    </g>
+    <line
+      x1={x1}
+      y1={y1}
+      x2={x2}
+      y2={y2}
+      stroke={stroke}
+      strokeWidth={Math.min(strokeWidth, 2.25)}
+      strokeOpacity={strokeOpacity}
+      strokeDasharray={dashed ? dashArray : undefined}
+      strokeLinecap="round"
+    />
   );
 }
 
-/**
- * Computes two open V-wings forming a crisp Excalidraw-style arrowhead at tip (tx, ty)
- * pointing along the angle from (fx, fy) -> (tx, ty).
- */
-export function buildArrowheadPath(fx: number, fy: number, tx: number, ty: number, size = 10): string {
+/** Computes crisp precision geometric open/dart arrowhead wing path at tip (tx, ty). */
+export function buildArrowheadPath(fx: number, fy: number, tx: number, ty: number, size = 9): string {
   const angle = Math.atan2(ty - fy, tx - fx);
-  const wing = Math.PI / 6; // 30 deg wing angle
+  const wing = Math.PI / 6.5;
   const xA = tx - size * Math.cos(angle - wing);
   const yA = ty - size * Math.sin(angle - wing);
   const xB = tx - size * Math.cos(angle + wing);

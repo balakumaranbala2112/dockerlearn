@@ -6,7 +6,7 @@ import { SITE_CONFIG, getGitHubRepoUrl, isGitHubConfigured } from '@/config/site
 export function Footer() {
   const repoUrl = getGitHubRepoUrl();
   const githubConfigured = isGitHubConfigured();
-  const editRepoUrl = `${repoUrl}/tree/${SITE_CONFIG.defaultBranch}/src/content`;
+  const feedbackUrl = `${repoUrl}/issues/new/choose`;
 
   return (
     <footer className="mt-24 lg:mt-32 print:hidden">
@@ -42,12 +42,12 @@ export function Footer() {
                 <span>Star on GitHub</span>
               </a>
               <a
-                href={githubConfigured ? editRepoUrl : '#github-config'}
+                href={githubConfigured ? feedbackUrl : '#github-config'}
                 target={githubConfigured ? '_blank' : undefined}
                 rel={githubConfigured ? 'noreferrer' : undefined}
                 className="inline-flex min-h-[44px] items-center gap-1.5 text-foreground hover:text-brand hover:underline"
               >
-                <span>Edit on GitHub</span>
+                <span>Suggest an improvement</span>
                 <ExternalLink className="h-3.5 w-3.5" />
               </a>
             </div>
@@ -144,6 +144,11 @@ export function Footer() {
               <li>
                 <Link to="/progress" className="hover:text-foreground transition-colors">
                   My progress
+                </Link>
+              </li>
+              <li>
+                <Link to="/profile" className="hover:text-foreground transition-colors">
+                  Profile &amp; Badges
                 </Link>
               </li>
             </ul>

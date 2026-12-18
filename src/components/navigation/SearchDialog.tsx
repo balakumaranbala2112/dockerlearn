@@ -109,6 +109,13 @@ const INTERACTIVE_TOOLS = [
     to: '/cheatsheet',
     keywords: 'cheatsheet pdf print commands reference',
   },
+  {
+    id: 'tool-profile',
+    title: 'Learner Profile, Badges & Share Card',
+    subtitle: 'View achievements, edit profile privacy, and export PNG card',
+    to: '/profile',
+    keywords: 'profile badges achievements png share card account',
+  },
 ];
 
 export function SearchDialog({ open, onOpenChange }: SearchDialogProps) {

@@ -53,11 +53,6 @@ export default defineConfig({
               test: /node_modules[\\/](framer-motion|lenis)/,
               priority: 20,
             },
-            {
-              name: 'three-vendor',
-              test: /node_modules[\\/](three|@react-three|camera-controls|three-stdlib|maath|troika)/,
-              priority: 25,
-            },
           ],
         },
       },

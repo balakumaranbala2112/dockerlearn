@@ -10,8 +10,8 @@ async function stubExternalNetwork(page: Page) {
   );
 }
 
-test.describe('DockerLearn Redesign E2E Verification Suite', () => {
-  test('1. Home page renders warm hero, 9-chapter route, landmarks, and zero errors', async ({ page }) => {
+test.describe('DockerLearn Full Platform E2E Verification Suite', () => {
+  test('1. Home page renders hero architecture, 10-stage onboarding, 9-chapter curriculum, GitHub stars & zero errors', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (err) => errors.push(err.message));
     page.on('console', (msg) => {
@@ -22,19 +22,24 @@ test.describe('DockerLearn Redesign E2E Verification Suite', () => {
     await page.goto('/', { waitUntil: 'domcontentloaded' });
 
     await expect(page.getByRole('heading', { name: 'Understand Docker. Visually.' })).toBeVisible();
-    await expect(page.getByRole('link', { name: /Start Lesson 1/i })).toBeVisible();
-    await expect(page.getByRole('link', { name: /Open the Build Visualizer/i })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Start Learning/i }).first()).toBeVisible();
+    await expect(page.getByRole('link', { name: /Explore Projects/i }).first()).toBeVisible();
+    await expect(page.locator('section#start-here')).toBeVisible();
+    await expect(page.getByText(/Stage 01/i)).toBeVisible();
+    await expect(page.getByText(/Stage 10/i)).toBeVisible();
     await expect(page.locator('main#main-content')).toBeVisible();
     await expect(page.locator('a[href="#main-content"]')).toBeAttached();
 
-    // Ensure zero em dashes rendered on homepage
+    // Architectural SVG rendered cleanly without 3D canvas
+    await expect(page.locator('canvas')).toHaveCount(0);
+    await expect(page.locator('svg[role="img"]').first()).toBeVisible();
+
     const bodyText = await page.locator('body').innerText();
     expect(bodyText.includes('\u2014')).toBe(false);
-
     expect(errors).toEqual([]);
   });
 
-  test('2. Lesson page supports Copy Markdown, Stack Toggle, Code Copy, Flag Hover Tooltip & Progress', async ({ page }) => {
+  test('2. Lesson page supports Copy Markdown, Stack Toggle, Flag Hover Tooltip, Contribution Links & no reading-depth switch', async ({ page }) => {
     await stubExternalNetwork(page);
     await page.goto('/docs/docker-images/docker-image-layers', { waitUntil: 'domcontentloaded' });
 
@@ -42,21 +47,30 @@ test.describe('DockerLearn Redesign E2E Verification Suite', () => {
     await expect(page.getByRole('button', { name: /Copy Markdown/i })).toBeVisible();
     await expect(page.getByRole('link', { name: /View Markdown/i })).toBeVisible();
 
-    // Test Stack Switcher
+    // Confirm Beginner Guide / Deep Internals toggle is removed
+    await expect(page.getByRole('group', { name: 'Reading depth mode' })).toHaveCount(0);
+
+    // Stack Switcher
     await page.getByRole('group', { name: 'Lesson example stack' }).getByRole('button', { name: 'Python' }).click();
     await expect(page.getByText(/Showing examples for Python/i).first()).toBeVisible();
     await expect(page.getByText(/requirements\.txt/).first()).toBeVisible();
 
-    // Test CodeBlock Copy button feedback
+    // CodeBlock Copy feedback
     const copyBtn = page.getByRole('button', { name: /Copy code/i }).first();
     await copyBtn.click();
     await expect(page.getByText('Copied').first()).toBeVisible();
 
-    // Test Mark as Complete persists in progress pill
-    await page.getByRole('button', { name: /Mark as Complete/i }).first().click();
+    // Mark Complete updates progress
+    await page.getByRole('button', { name: /Mark Complete/i }).first().click();
     await expect(page.getByText('1%').first()).toBeVisible();
 
-    // Test inline Docker flag hover tooltip on lesson 28
+    // Structured contribution links (no direct Edit this page button)
+    await expect(page.getByRole('link', { name: /Edit this page/i })).toHaveCount(0);
+    await expect(
+      page.locator('#main-content').getByRole('link', { name: /Suggest an improvement/i })
+    ).toBeVisible();
+
+    // Inline Docker flag hover tooltip
     await page.goto('/docs/docker-containers/container-creation-flow', { waitUntil: 'domcontentloaded' });
     const flagBtn = page.locator('[data-docker-flag="-d"]').first();
     await flagBtn.scrollIntoViewIfNeeded();
@@ -64,12 +78,13 @@ test.describe('DockerLearn Redesign E2E Verification Suite', () => {
     await expect(page.locator('[role="tooltip"]')).toBeVisible();
   });
 
-  test('3. Architecture Lab renders illustrated SVG diagrams with zero React Flow', async ({ page }) => {
+  test('3. Architecture Lab renders geometric 2D SVGs with zero 3D and zero React Flow', async ({ page }) => {
     await stubExternalNetwork(page);
     await page.goto('/architecture?diagram=docker-architecture', { waitUntil: 'domcontentloaded' });
 
     await expect(page.getByRole('heading', { name: /Interactive Docker Architecture Explorer/i })).toBeVisible();
     await expect(page.locator('.react-flow__node')).toHaveCount(0);
+    await expect(page.locator('canvas')).toHaveCount(0);
     await expect(page.locator('svg[role="img"]').first()).toBeVisible();
   });
 
@@ -99,7 +114,7 @@ test.describe('DockerLearn Redesign E2E Verification Suite', () => {
     await expect(page.getByText(/Uploaded only 4.4 MB/i).first()).toBeVisible();
   });
 
-  test('5. CLI Command Reference (138 commands) opens accessible popover and launches terminal', async ({ page }) => {
+  test('5. CLI Command Reference renders two-column responsive cards, expands inline flags, and launches terminal', async ({ page }) => {
     await stubExternalNetwork(page);
     await page.goto('/commands', { waitUntil: 'domcontentloaded' });
 
@@ -115,39 +130,70 @@ test.describe('DockerLearn Redesign E2E Verification Suite', () => {
     await expect(page.getByText(/Listening on :3000 inside app-net/i)).toBeVisible();
   });
 
-  test('6. Projects Guided Wizard advances step-by-step and persists progress in localStorage', async ({ page }) => {
+  test('6. Projects 3-Panel Progressive Architecture advances step-by-step and persists progress', async ({ page }) => {
     await stubExternalNetwork(page);
     await page.goto('/projects', { waitUntil: 'domcontentloaded' });
 
-    await expect(page.getByText('Step 1 of 10')).toBeVisible();
+    await expect(page.getByText('Step 1 of 10').first()).toBeVisible();
+    await expect(page.getByText('Progressive 2D Architecture', { exact: true })).toBeVisible();
+
     await page.getByRole('button', { name: /The background Docker Engine daemon is stopped/i }).click();
-    await expect(page.getByText('1/10 (10%)')).toBeVisible();
+    await expect(page.getByText('1/10 (10%)').first()).toBeVisible();
 
     await page.getByRole('button', { name: /Mark Complete & Next Step/i }).click();
-    await expect(page.getByText('Step 2 of 10')).toBeVisible();
+    await expect(page.getByText('Step 2 of 10').first()).toBeVisible();
 
     await page.reload({ waitUntil: 'domcontentloaded' });
-    await expect(page.getByText('Step 2 of 10')).toBeVisible();
+    await expect(page.getByText('Step 2 of 10').first()).toBeVisible();
+
+    // Verify all 8 labs render bespoke Progressive 2D SVGs without empty text boxes
+    for (const projId of ['lab-01', 'lab-02', 'lab-03', 'lab-04', 'lab-05', 'lab-06', 'lab-07', 'lab-08']) {
+      await page.goto(`/projects?project=${projId}`, { waitUntil: 'domcontentloaded' });
+      const svg = page.locator('svg[role="img"]').first();
+      await expect(svg, `Missing project SVG for ${projId}`).toBeVisible();
+      const metrics = await svg.evaluate((el) => {
+        const rect = el.getBoundingClientRect();
+        const emptyTexts = [...el.querySelectorAll('text')]
+          .filter((t) => (t.textContent || '').trim().length > 0)
+          .filter((t) => {
+            const tr = t.getBoundingClientRect();
+            return tr.width <= 0 || tr.height <= 0;
+          }).length;
+        return { width: rect.width, height: rect.height, emptyTexts };
+      });
+      expect(metrics.width, `Project SVG width too narrow for ${projId}`).toBeGreaterThan(200);
+      expect(metrics.height, `Project SVG height collapsed for ${projId}`).toBeGreaterThan(100);
+      expect(metrics.emptyTexts, `Empty SVG text bounds for ${projId}`).toBe(0);
+    }
   });
 
-  test('7. Responsive check: zero horizontal overflow at 360px mobile & drawer works', async ({ page }) => {
+  test('7. Responsive check across 320, 375, 768, 1024, and 1440px viewports', async ({ page }) => {
     await stubExternalNetwork(page);
-    await page.setViewportSize({ width: 360, height: 800 });
 
-    for (const route of ['/', '/docs/docker-images/docker-image-layers', '/tools/visualizer', '/commands', '/projects']) {
-      await page.goto(route, { waitUntil: 'domcontentloaded' });
-      const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
-      expect(overflow, `Horizontal overflow on ${route} at 360px`).toBe(false);
+    for (const vp of [
+      { width: 320, height: 760 },
+      { width: 375, height: 812 },
+      { width: 768, height: 1024 },
+      { width: 1024, height: 800 },
+      { width: 1440, height: 900 },
+    ]) {
+      await page.setViewportSize(vp);
+      for (const route of ['/', '/guides', '/projects', '/commands', '/profile', '/login']) {
+        await page.goto(route, { waitUntil: 'domcontentloaded' });
+        const overflow = await page.evaluate(
+          () => document.documentElement.scrollWidth > window.innerWidth + 1
+        );
+        expect(overflow, `Horizontal overflow on ${route} at ${vp.width}px`).toBe(false);
+      }
     }
 
-    // Mobile docs sticky bar has icon-only trigger (no "Curriculum" word) and single breadcrumb
+    await page.setViewportSize({ width: 360, height: 800 });
     await page.goto('/docs/docker-images/docker-image-layers', { waitUntil: 'domcontentloaded' });
     const openLessonsBtn = page.getByRole('button', { name: 'Open lessons' });
     await expect(openLessonsBtn).toBeVisible();
     await expect(openLessonsBtn.locator('..').getByText('Curriculum')).toHaveCount(0);
     await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toHaveCount(1);
 
-    // Navbar hamburger shows lessons accordion before site links
     await page.getByRole('button', { name: 'Open navigation menu' }).click();
     const lessonsHeading = page.getByText('Lessons (9 Chapters)');
     const exploreHeading = page.getByLabel('Mobile Site Links').getByText('Explore');
@@ -161,7 +207,6 @@ test.describe('DockerLearn Redesign E2E Verification Suite', () => {
   test('8. Single-open sidebar accordion, /cheat-sheet redirect & PDF/Markdown cheat sheet downloads', async ({ page }) => {
     await stubExternalNetwork(page);
 
-    // Seed old multi-chapter localStorage state and ensure migration keeps only 1 chapter
     await page.addInitScript(() => {
       localStorage.setItem(
         'dockerlearn-progress',
@@ -186,25 +231,21 @@ test.describe('DockerLearn Redesign E2E Verification Suite', () => {
     });
     expect(storedAfterRoute).toEqual(['chapter-03']);
 
-    // Clicking another chapter in desktop sidebar opens only that chapter and closes previous
     const sidebar = page.locator('aside[aria-label="Curriculum chapters"]');
     await sidebar.getByRole('button', { name: /Why Docker Exists/i }).click();
     await expect(sidebar.getByRole('button', { name: /Why Docker Exists/i })).toHaveAttribute('aria-expanded', 'true');
     await expect(sidebar.getByRole('button', { name: /Docker Images/i })).toHaveAttribute('aria-expanded', 'false');
 
-    // /cheat-sheet redirects to /cheatsheet
     await page.goto('/cheat-sheet', { waitUntil: 'domcontentloaded' });
     await expect(page).toHaveURL(/\/cheatsheet$/);
     await expect(page.getByRole('heading', { name: /Docker & Compose Cheat Sheet/i })).toBeVisible();
 
-    // /commands cheat sheet download dialog exports both Markdown and PDF
     await page.goto('/commands', { waitUntil: 'domcontentloaded' });
     await page.getByRole('button', { name: /Download cheat sheet/i }).click();
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
 
-    const mdRadio = dialog.getByRole('radio', { name: /Markdown/i });
-    await mdRadio.click();
+    await dialog.getByRole('radio', { name: /Markdown/i }).click();
     const [mdDownload] = await Promise.all([
       page.waitForEvent('download'),
       dialog.getByRole('button', { name: 'Download Markdown' }).click(),
@@ -221,7 +262,7 @@ test.describe('DockerLearn Redesign E2E Verification Suite', () => {
     expect(pdfDownload.suggestedFilename()).toBe('docker-cheatsheet.pdf');
   });
 
-  test('9. Interactive SVG Play walkthrough advances steps cleanly, plus Field Guides & Structural Challenges pass', async ({ page }) => {
+  test('9. Interactive SVG Play walkthrough, OS Install Guides, Hello World, Challenges & Auth/Profile pages', async ({ page }) => {
     await stubExternalNetwork(page);
 
     // SVG bounding box + Play walkthrough advancement on Architecture Lab
@@ -237,20 +278,128 @@ test.describe('DockerLearn Redesign E2E Verification Suite', () => {
     await page.getByRole('button', { name: 'Play walkthrough' }).click();
     await expect(step2Tab).toHaveAttribute('aria-selected', 'true', { timeout: 5000 });
 
-    // Field Guides page renders all playbooks & filters
-    await page.goto('/guides', { waitUntil: 'domcontentloaded' });
-    await expect(page.getByRole('heading', { name: 'Docker Field Guides' })).toBeVisible();
-    await page.getByRole('tab', { name: 'Production' }).click();
-    await expect(page.getByRole('heading', { name: /Rootless Runtimes, Cosign Signing/i })).toBeVisible();
+    // OS Install Guide tabs + Hello World guide
+    await page.goto('/guides?guide=install-docker', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: /Install Docker on Your Operating System/i })).toBeVisible();
+    await page.getByRole('tab', { name: 'Ubuntu' }).click();
+    await expect(page.getByText(/docker-ce docker-ce-cli containerd.io/i)).toBeVisible();
 
-    // Challenges structural validator rejects broken starter and accepts fixed config
+    await page.goto('/guides?guide=hello-world', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: /Hello World Step by Step/i })).toBeVisible();
+    await expect(page.locator('svg[role="img"]').first()).toBeVisible();
+
+    await page.goto('/guides?guide=docker-networking-troubleshooting', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: /Docker Networking Troubleshooting Playbook/i })).toBeVisible();
+    await expect(page.getByText(/127\.0\.0\.11/).first()).toBeVisible();
+
+    await page.goto('/guides?guide=docker-volume-backup-and-restore', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: /Docker Volume Backup, Migration & Restore/i })).toBeVisible();
+    await expect(page.getByText(/--volumes-from/).first()).toBeVisible();
+
+    await page.goto('/guides?guide=docker-deployment-on-aws-ec2', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: /Deploy Docker & Compose to AWS EC2 Ubuntu/i })).toBeVisible();
+    await expect(page.getByText(/compose\.prod\.yaml/).first()).toBeVisible();
+
+    // Challenges structural validator
     await page.goto('/challenges', { waitUntil: 'domcontentloaded' });
     await expect(page.getByText('Client-Side Structural Validator')).toBeVisible();
     await page.getByRole('button', { name: /Test Fix/i }).click();
     await expect(page.getByText(/instead of 3000/i)).toBeVisible();
-    const editor = page.locator('textarea').first();
-    await editor.fill('docker run -d --name web-portal -p 8080:80 nginx:1.27-alpine');
+    await page.locator('textarea').first().fill('docker run -d --name web-portal -p 8080:80 nginx:1.27-alpine');
     await page.getByRole('button', { name: /Test Fix/i }).click();
     await expect(page.getByText(/Host port 8080 now forwards cleanly/i)).toBeVisible();
+
+    // Auth & Profile routes render cleanly in anonymous mode
+    await page.goto('/login', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: /Sign in to sync your progress/i })).toBeVisible();
+    await page.goto('/register', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: /Create your learning account/i })).toBeVisible();
+    await page.goto('/profile', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: /Anonymous Docker Learner/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Shareable Achievement Card/i })).toBeVisible();
+  });
+
+  test('10. All 16 custom SVGs render geometric shapes, non-empty text bounds, and advance on Play', async ({ page }) => {
+    test.setTimeout(120_000);
+    await stubExternalNetwork(page);
+
+    const labDiagramIds = [
+      'docker-architecture',
+      'docker-image-layers',
+      'container-vs-vm',
+      'image-build-process',
+      'docker-hub-workflow',
+      'container-lifecycle-cycle',
+      'container-isolation',
+      'port-mapping',
+      'bridge-dns',
+      'docker-networking',
+      'storage-mounts',
+      'multi-stage-build',
+      'compose-startup',
+      'healthcheck-lifecycle',
+      'cicd-docker-pipeline',
+    ];
+
+    const routes = [
+      ...labDiagramIds.map((id) => ({ id, url: `/architecture?diagram=${id}` })),
+      { id: 'hello-world', url: '/guides?guide=hello-world' },
+    ];
+
+    for (const entry of routes) {
+      await page.goto(entry.url, { waitUntil: 'domcontentloaded' });
+      const svg = page.locator('svg[role="img"]').first();
+      await expect(svg, `SVG not visible for ${entry.id}`).toBeVisible();
+
+      const metrics = await svg.evaluate((el) => {
+        const rect = el.getBoundingClientRect();
+        const emptyTexts = [...el.querySelectorAll('text')]
+          .filter((t) => (t.textContent || '').trim().length > 0)
+          .filter((t) => {
+            const tr = t.getBoundingClientRect();
+            return tr.width <= 0 || tr.height <= 0;
+          }).length;
+        return { width: rect.width, height: rect.height, emptyTexts };
+      });
+      expect(metrics.width, `SVG width too narrow for ${entry.id}`).toBeGreaterThan(200);
+      expect(metrics.height, `SVG height collapsed for ${entry.id}`).toBeGreaterThan(100);
+      expect(metrics.emptyTexts, `Found zero-area SVG text in ${entry.id}`).toBe(0);
+
+      const playBtn = page.getByRole('button', { name: 'Play walkthrough' }).first();
+      await expect(playBtn, `Missing Play walkthrough button for ${entry.id}`).toBeVisible();
+      const step2Tab = page.getByRole('tab', { name: /Step 2:/i }).first();
+      await playBtn.click();
+      await expect(step2Tab, `Play walkthrough did not advance Step 2 for ${entry.id}`).toHaveAttribute(
+        'aria-selected',
+        'true',
+        { timeout: 6000 }
+      );
+    }
+  });
+
+  test('11. Dockerfile Builder matrix UI, Bad vs Good diff, and live Terminal visualizer sync', async ({ page }) => {
+    await stubExternalNetwork(page);
+
+    await page.goto('/tools/dockerfile-builder', { waitUntil: 'domcontentloaded' });
+    await page.locator('#builder-lang').selectOption('go');
+    await page.locator('#builder-base').selectOption('distroless');
+    await expect(page.getByText(/gcr\.io\/distroless\/static/i).first()).toBeVisible();
+
+    await page.getByRole('button', { name: /Compare Bad vs Good/i }).click();
+    await expect(page.getByText(/Naive .* Single-Stage Dockerfile/i)).toBeVisible();
+    await expect(page.getByText(/Optimized .* Production Dockerfile/i)).toBeVisible();
+
+    await page.getByRole('button', { name: /Hide Bad vs Good/i }).click();
+    await page.getByRole('button', { name: 'compose.yaml', exact: true }).click();
+    await expect(page.getByText(/services:/i).first()).toBeVisible();
+
+    await page.goto('/tools/terminal', { waitUntil: 'domcontentloaded' });
+    const termInput = page.locator('input[aria-label*="Docker command"], input[placeholder*="docker"]').first();
+    await termInput.fill('docker network create demo-net');
+    await termInput.press('Enter');
+    await termInput.fill('docker run -d --name svc --network demo-net nginx:alpine');
+    await termInput.press('Enter');
+    await expect(page.getByText(/demo-net/).first()).toBeVisible();
+    await expect(page.getByText(/svc/).first()).toBeVisible();
   });
 });

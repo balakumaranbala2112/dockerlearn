@@ -26,7 +26,7 @@ const CATEGORY_DEFAULT_TAG: Record<ArchNodeCategory, string> = {
 
 function buildDefaultEdges(
   spec: DiagramSpec
-): { id: string; source: string; target: string; protocol?: string; description?: string }[] {
+): { id: string; source: string; target: string; protocol?: string; description?: string; isReturn?: boolean }[] {
   if (spec.edges && spec.edges.length > 0) {
     return spec.edges.map((e, idx) => ({
       id: e.id ?? `e-${e.source}-${e.target}-${idx}`,
@@ -34,6 +34,7 @@ function buildDefaultEdges(
       target: e.target,
       protocol: e.protocol,
       description: e.description,
+      isReturn: e.isReturn,
     }));
   }
 
@@ -112,6 +113,7 @@ export function compileDiagramSpec(spec: DiagramSpec): FlowDiagramDefinition {
     data: {
       protocol: e.protocol,
       description: e.description,
+      isReturn: e.isReturn,
     },
   }));
 

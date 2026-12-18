@@ -3,22 +3,14 @@ import { Link, useLocation } from 'react-router-dom';
 import { ChevronDown, Menu, Search, Star, X } from 'lucide-react';
 import { CHAPTERS, TOTAL_LESSONS, getLessonByPath, getLessonUrl } from '@/data/curriculum/chapters';
 import { useLearningStore } from '@/stores/useLearningStore';
+import { useAuthStore } from '@/stores/useAuthStore';
 import { ThemeToggle } from './ThemeToggle';
 import { ChapterSidebar } from '@/components/navigation/ChapterSidebar';
 import { SearchDialog } from '@/components/navigation/SearchDialog';
 import { useKeyboardShortcut } from '@/hooks/useKeyboardShortcut';
+import { formatStarCount, useGitHubStars } from '@/hooks/useGitHubStars';
 import { SITE_CONFIG, getGitHubRepoUrl, isGitHubConfigured } from '@/config/site';
 import { cn } from '@/lib/utils';
-
-const STAR_CACHE_KEY = 'dockerlearn-github-stars-v1';
-const STAR_CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
-
-function formatStarCount(count: number): string {
-  if (count >= 1000) {
-    return `${(count / 1000).toFixed(count >= 10000 ? 0 : 1)}k`;
-  }
-  return String(count);
-}
 
 export function Navbar() {
   const [searchOpen, setSearchOpen] = useState(false);
@@ -26,13 +18,14 @@ export function Navbar() {
   const [chaptersOpen, setChaptersOpen] = useState(false);
   const [progressOpen, setProgressOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  const [starCount, setStarCount] = useState<number | null>(null);
+  const { starCount } = useGitHubStars();
 
   const location = useLocation();
   const chaptersRef = useRef<HTMLDivElement>(null);
   const progressRef = useRef<HTMLDivElement>(null);
 
   const completedLessonIds = useLearningStore((s) => s.completedLessonIds);
+  const authUser = useAuthStore((s) => s.user);
   const completedCount = completedLessonIds.length;
   const percent = Math.round((completedCount / TOTAL_LESSONS) * 100);
 
@@ -83,53 +76,6 @@ export function Navbar() {
     };
   }, []);
 
-  // Fetch GitHub star count with 1-hour cache; degrade gracefully when placeholder or offline
-  useEffect(() => {
-    if (!isGitHubConfigured()) {
-      setStarCount(null);
-      return;
-    }
-
-    const cacheKey = `${STAR_CACHE_KEY}:${SITE_CONFIG.githubOwner}/${SITE_CONFIG.githubRepo}`;
-    try {
-      const raw = window.localStorage.getItem(cacheKey);
-      if (raw) {
-        const parsed = JSON.parse(raw) as { count: number; ts: number };
-        if (typeof parsed.count === 'number' && Date.now() - parsed.ts < STAR_CACHE_TTL_MS) {
-          setStarCount(parsed.count);
-          return;
-        }
-      }
-    } catch {
-      // ignore storage errors
-    }
-
-    const controller = new AbortController();
-    fetch(
-      `https://api.github.com/repos/${encodeURIComponent(SITE_CONFIG.githubOwner)}/${encodeURIComponent(SITE_CONFIG.githubRepo)}`,
-      { signal: controller.signal }
-    )
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (data && typeof data.stargazers_count === 'number') {
-          setStarCount(data.stargazers_count);
-          try {
-            window.localStorage.setItem(
-              cacheKey,
-              JSON.stringify({ count: data.stargazers_count, ts: Date.now() })
-            );
-          } catch {
-            // ignore storage errors
-          }
-        }
-      })
-      .catch(() => {
-        // Degrade gracefully when offline or rate-limited
-      });
-
-    return () => controller.abort();
-  }, []);
-
   const repoUrl = getGitHubRepoUrl();
   const githubConfigured = isGitHubConfigured();
 
@@ -172,7 +118,7 @@ export function Navbar() {
                 aria-haspopup="true"
                 onClick={() => setChaptersOpen((prev) => !prev)}
                 className={cn(
-                  'inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium transition-colors cursor-pointer',
+                  'inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 xl:px-3 text-[13px] xl:text-sm font-medium transition-colors cursor-pointer',
                   chaptersOpen || location.pathname.startsWith('/docs')
                     ? 'bg-surface text-foreground'
                     : 'text-muted-foreground hover:bg-surface/80 hover:text-foreground'
@@ -242,7 +188,7 @@ export function Navbar() {
               type="button"
               onClick={() => setSearchOpen(true)}
               aria-label="Search documentation"
-              className="flex min-h-[44px] sm:min-h-[36px] items-center justify-between gap-2.5 rounded-full bg-surface px-3.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer sm:w-44 lg:w-52"
+              className="flex min-h-[44px] sm:min-h-[36px] items-center justify-between gap-2 rounded-full bg-surface px-2.5 xl:px-3.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer sm:w-36 lg:w-32 xl:w-48"
             >
               <span className="flex items-center gap-2 min-w-0">
                 <Search className="h-3.5 w-3.5 shrink-0" />
@@ -257,7 +203,7 @@ export function Navbar() {
               <Link
                 to="/tools"
                 className={cn(
-                  'rounded-lg px-2.5 py-1.5 text-sm font-medium transition-colors',
+                  'rounded-lg px-2 xl:px-2.5 py-1.5 text-[13px] xl:text-sm font-medium transition-colors',
                   location.pathname.startsWith('/tools')
                     ? 'bg-surface text-foreground font-semibold'
                     : 'text-muted-foreground hover:bg-surface/80 hover:text-foreground'
@@ -268,7 +214,7 @@ export function Navbar() {
               <Link
                 to="/commands"
                 className={cn(
-                  'rounded-lg px-2.5 py-1.5 text-sm font-medium transition-colors',
+                  'rounded-lg px-2 xl:px-2.5 py-1.5 text-[13px] xl:text-sm font-medium transition-colors',
                   location.pathname.startsWith('/commands')
                     ? 'bg-surface text-foreground font-semibold'
                     : 'text-muted-foreground hover:bg-surface/80 hover:text-foreground'
@@ -279,7 +225,7 @@ export function Navbar() {
               <Link
                 to="/projects"
                 className={cn(
-                  'rounded-lg px-2.5 py-1.5 text-sm font-medium transition-colors',
+                  'rounded-lg px-2 xl:px-2.5 py-1.5 text-[13px] xl:text-sm font-medium transition-colors',
                   location.pathname.startsWith('/projects')
                     ? 'bg-surface text-foreground font-semibold'
                     : 'text-muted-foreground hover:bg-surface/80 hover:text-foreground'
@@ -290,7 +236,7 @@ export function Navbar() {
               <Link
                 to="/challenges"
                 className={cn(
-                  'rounded-lg px-2.5 py-1.5 text-sm font-medium transition-colors',
+                  'rounded-lg px-2 xl:px-2.5 py-1.5 text-[13px] xl:text-sm font-medium transition-colors',
                   location.pathname.startsWith('/challenges')
                     ? 'bg-surface text-foreground font-semibold'
                     : 'text-muted-foreground hover:bg-surface/80 hover:text-foreground'
@@ -301,7 +247,7 @@ export function Navbar() {
               <Link
                 to="/guides"
                 className={cn(
-                  'rounded-lg px-2.5 py-1.5 text-sm font-medium transition-colors',
+                  'rounded-lg px-2 xl:px-2.5 py-1.5 text-[13px] xl:text-sm font-medium transition-colors',
                   location.pathname.startsWith('/guides')
                     ? 'bg-surface text-foreground font-semibold'
                     : 'text-muted-foreground hover:bg-surface/80 hover:text-foreground'
@@ -321,7 +267,7 @@ export function Navbar() {
                   ? `Star ${SITE_CONFIG.githubOwner}/${SITE_CONFIG.githubRepo} on GitHub`
                   : 'Configure <OWNER>/<REPO> in src/config/site.ts'
               }
-              className="hidden h-9 items-center gap-1.5 rounded-full bg-surface px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent md:inline-flex"
+              className="hidden h-9 shrink-0 items-center gap-1.5 rounded-full bg-surface px-2.5 xl:px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent md:inline-flex"
             >
               <Star className="h-3.5 w-3.5 text-brand" />
               <span>Star</span>
@@ -340,7 +286,7 @@ export function Navbar() {
                 aria-haspopup="true"
                 onClick={() => setProgressOpen((prev) => !prev)}
                 className={cn(
-                  'inline-flex h-9 items-center gap-2 rounded-full bg-surface px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent cursor-pointer',
+                  'inline-flex h-9 shrink-0 items-center gap-2 rounded-full bg-surface px-2.5 xl:px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent cursor-pointer',
                   location.pathname.startsWith('/progress') && 'ring-1 ring-brand/40'
                 )}
               >
@@ -370,14 +316,34 @@ export function Navbar() {
                       />
                     </div>
                     <p className="text-xs leading-relaxed text-muted-foreground">
-                      All chapters are open without an account. Progress is saved in this browser.
+                      {authUser
+                        ? 'Synced with your DockerLearn account across devices.'
+                        : 'All chapters are open without an account. Progress is saved in this browser.'}
                     </p>
-                    <Link
-                      to="/progress"
-                      className="flex h-9 w-full items-center justify-center rounded-lg bg-brand text-xs font-semibold text-brand-foreground transition-opacity hover:opacity-90"
-                    >
-                      Open My progress
-                    </Link>
+                    <div className="flex flex-col gap-2">
+                      <Link
+                        to="/progress"
+                        className="flex h-9 w-full items-center justify-center rounded-lg bg-brand text-xs font-semibold text-brand-foreground transition-opacity hover:opacity-90"
+                      >
+                        Open My progress
+                      </Link>
+                      <div className="grid grid-cols-2 gap-2">
+                        <Link
+                          to="/profile"
+                          className="flex h-8 items-center justify-center rounded-lg bg-surface text-xs font-semibold text-foreground hover:bg-accent"
+                        >
+                          Profile &amp; Badges
+                        </Link>
+                        {!authUser && (
+                          <Link
+                            to="/login"
+                            className="flex h-8 items-center justify-center rounded-lg bg-surface text-xs font-semibold text-brand hover:bg-accent"
+                          >
+                            Sign in
+                          </Link>
+                        )}
+                      </div>
+                    </div>
                   </div>
                 </div>
               )}
@@ -471,6 +437,20 @@ export function Navbar() {
                   {completedCount}/{TOTAL_LESSONS} ({percent}%)
                 </span>
               </Link>
+              <Link
+                to="/profile"
+                className="flex min-h-[44px] items-center rounded-md px-3 text-sm font-medium text-foreground hover:text-brand"
+              >
+                Profile &amp; Badges
+              </Link>
+              {!authUser && (
+                <Link
+                  to="/login"
+                  className="flex min-h-[44px] items-center rounded-md px-3 text-sm font-medium text-brand hover:underline"
+                >
+                  Sign in / Sync progress
+                </Link>
+              )}
               <a
                 href={githubConfigured ? repoUrl : '#github-config'}
                 target={githubConfigured ? '_blank' : undefined}

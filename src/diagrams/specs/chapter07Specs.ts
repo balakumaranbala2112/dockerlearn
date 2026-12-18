@@ -25,12 +25,18 @@ export const chapter07Specs: FlowDiagramDefinition[] = [
     title: 'Service Readiness: Start Order vs service_healthy',
     chapterLabel: 'Chapter 07 · Topic 56',
     lessonUrl: '/docs/docker-compose/service-dependency',
-    layout: 'left-to-right',
+    layout: 'sequence',
     summary: 'Shows why `condition: service_healthy` waits for the database port/query probe rather than mere container PID launch.',
     nodes: [
-      { id: 'db', label: 'db Container Starts', sublabel: 'PID 1 Booting', category: 'registry', description: 'Container is Running, but Postgres takes 3s to accept TCP connections.' },
-      { id: 'hc', label: 'HEALTHCHECK Probe', sublabel: 'pg_isready -> Exit 0', category: 'solution', description: 'Transitions container status from starting to healthy.' },
-      { id: 'api', label: 'api Launches Safely', sublabel: 'condition: service_healthy', category: 'app', description: 'Connects cleanly on first boot without ECONNREFUSED crashes.' },
+      { id: 'api', label: 'Compose / api Service', sublabel: 'condition: service_healthy', category: 'app', description: 'Waits cleanly before launching PID 1 until db reports healthy.' },
+      { id: 'hc', label: 'HEALTHCHECK Probe', sublabel: 'pg_isready -> Exit 0', category: 'solution', description: 'Transitions db container status from starting to healthy.' },
+      { id: 'db', label: 'db Container (Postgres)', sublabel: 'WAL Recovery -> Port 5432', category: 'registry', description: 'Boots PID 1 and prepares database socket before accepting connections.' },
+    ],
+    edges: [
+      { source: 'api', target: 'db', protocol: 'depends_on check' },
+      { source: 'hc', target: 'db', protocol: 'pg_isready' },
+      { source: 'db', target: 'hc', protocol: 'exit 0 (healthy)', isReturn: true },
+      { source: 'hc', target: 'api', protocol: 'unblock startup', isReturn: true },
     ],
   }),
   compileDiagramSpec({
@@ -52,7 +58,7 @@ export const chapter07Specs: FlowDiagramDefinition[] = [
     title: 'Compose Multi-Tier Network Isolation',
     chapterLabel: 'Chapter 07 · Topic 58',
     lessonUrl: '/docs/docker-compose/compose-networking',
-    layout: 'left-to-right',
+    layout: 'network-topology',
     summary: 'Separates public edge traffic from an `internal: true` backend database network inside one Compose project.',
     nodes: [
       { id: 'web', label: 'web (Nginx)', sublabel: 'frontend_net Only', category: 'network', description: 'Exposes port 80/443; has zero route to db.' },

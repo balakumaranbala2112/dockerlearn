@@ -84,13 +84,28 @@ const FieldGuidesPage = lazy(() =>
     default: m.FieldGuidesPage,
   }))
 );
+const LoginPage = lazy(() =>
+  import('@/pages/Auth/LoginPage').then((m) => ({ default: m.LoginPage }))
+);
+const RegisterPage = lazy(() =>
+  import('@/pages/Auth/RegisterPage').then((m) => ({ default: m.RegisterPage }))
+);
+const ForgotPasswordPage = lazy(() =>
+  import('@/pages/Auth/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage }))
+);
+const ResetPasswordPage = lazy(() =>
+  import('@/pages/Auth/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage }))
+);
+const ProfilePage = lazy(() =>
+  import('@/pages/Profile/ProfilePage').then((m) => ({ default: m.ProfilePage }))
+);
 
 function RouteLoadingFallback() {
   return (
     <div className="mx-auto w-full max-w-5xl flex-1 px-4 py-12 sm:px-6 lg:px-8" aria-busy="true">
       <div className="space-y-4">
         <div className="h-6 w-44 animate-pulse rounded bg-secondary" />
-        <div className="h-10 w-80 animate-pulse rounded bg-secondary" />
+        <div className="h-10 w-full max-w-xs animate-pulse rounded bg-secondary" />
         <div className="h-48 w-full animate-pulse rounded-lg bg-secondary" />
       </div>
     </div>
@@ -137,6 +152,12 @@ function AppShellRoutes() {
                   <Route path="/commands" element={<CommandReferencePage />} />
                   <Route path="/projects" element={<ProjectsPage />} />
                   <Route path="/progress" element={<ProgressPage />} />
+                  <Route path="/profile" element={<ProfilePage />} />
+                  <Route path="/u/:username" element={<ProfilePage />} />
+                  <Route path="/login" element={<LoginPage />} />
+                  <Route path="/register" element={<RegisterPage />} />
+                  <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+                  <Route path="/reset-password" element={<ResetPasswordPage />} />
                   <Route path="*" element={<Navigate to="/" replace />} />
                 </Routes>
               </PageTransition>

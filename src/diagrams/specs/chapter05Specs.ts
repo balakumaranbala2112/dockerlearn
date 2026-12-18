@@ -7,7 +7,7 @@ export const chapter05Specs: FlowDiagramDefinition[] = [
     title: 'Default docker0 Bridge & NAT Masquerade',
     chapterLabel: 'Chapter 05 · Topic 37',
     lessonUrl: '/docs/docker-networking/bridge-network',
-    layout: 'left-to-right',
+    layout: 'network-topology',
     summary: 'Shows how containers on the default docker0 bridge share an L2 virtual switch and reach the internet via outbound NAT.',
     nodes: [
       { id: 'c1', label: 'Container A (172.17.0.2)', sublabel: 'veth0', category: 'app', description: 'Assigned an IP in the default 172.17.0.0/16 subnet.' },
@@ -45,7 +45,7 @@ export const chapter05Specs: FlowDiagramDefinition[] = [
     title: 'Multi-Tier Container-to-Container Isolation',
     chapterLabel: 'Chapter 05 · Topic 43',
     lessonUrl: '/docs/docker-networking/container-to-container-communication',
-    layout: 'left-to-right',
+    layout: 'network-topology',
     summary: 'Shows an edge proxy bridging a public-facing network and an internal database network.',
     nodes: [
       { id: 'proxy', label: 'Nginx Edge Proxy', sublabel: 'Attached to edge-net', category: 'network', description: 'Exposes port 80/443 publicly.' },

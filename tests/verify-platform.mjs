@@ -140,6 +140,8 @@ test('all embedded LessonDiagram IDs and internal /docs links resolve', () => {
     ...diagramFiles,
     path.join(ROOT, 'src/diagrams/registry.ts'),
     path.join(ROOT, 'src/pages/Projects/ProjectsPage.tsx'),
+    path.join(ROOT, 'src/data/guides/fieldGuides.ts'),
+    path.join(ROOT, 'src/data/onboarding/stages.ts'),
   ];
 
   for (const file of linkFiles) {
@@ -174,16 +176,23 @@ test('no sub-12.5px font size classes exist anywhere in src/', () => {
   assert.deepEqual(violations, [], `Found sub-12.5px text classes in: ${violations.join(', ')}`);
 });
 
-test('zero @xyflow/react imports exist anywhere in src/', () => {
+test('zero @xyflow/react, 3D, RoughJS, Patrick Hand, or ReadingDepth usages exist anywhere in src/', () => {
   const allSrcFiles = walkFiles(path.join(ROOT, 'src'));
   const hits = [];
   for (const file of allSrcFiles) {
     const text = fs.readFileSync(file, 'utf8');
-    if (text.includes('@xyflow/react')) {
+    if (
+      text.includes('@xyflow/react') ||
+      text.includes('@react-three') ||
+      /from\s+['"]three['"]/.test(text) ||
+      /from\s+['"]roughjs['"]/.test(text) ||
+      text.includes('@fontsource/patrick-hand') ||
+      text.includes('ReadingDepth')
+    ) {
       hits.push(path.relative(ROOT, file));
     }
   }
-  assert.deepEqual(hits, [], `Found forbidden @xyflow/react imports in: ${hits.join(', ')}`);
+  assert.deepEqual(hits, [], `Found forbidden legacy/3D/reading-mode references in: ${hits.join(', ')}`);
 });
 
 test('zero em dashes (\\u2014) exist anywhere in src/', () => {
@@ -356,6 +365,10 @@ test('cheat sheet Markdown and PDF generators produce non-empty outputs with eve
 
     assert.ok(extractedText.includes('DockerLearn'), 'Expected site header in PDF');
     assert.ok(extractedText.includes('Page 1 of '), 'Expected footer page numbers in PDF');
+    assert.ok(
+      !extractedText.includes('`pgdata:/var/lib/...`') && !extractedText.includes('`unless-stopped`'),
+      'Expected PDF text to strip raw Markdown inline-code backticks cleanly'
+    );
     for (const cat of selected) {
       assert.ok(extractedText.includes(cat.toUpperCase()), `PDF output missing category "${cat}"`);
     }
@@ -570,6 +583,165 @@ test('cheat sheet Markdown and PDF generators produce non-empty outputs with eve
       valMod.verifyChallenge06('services:\n  api:\n    depends_on:\n      db:\n        condition: service_healthy\n  db:\n    healthcheck:\n      test: ["CMD-SHELL", "pg_isready"]').passed,
       true
     );
+
+    // P3 Gate 5: Supabase Schema, RLS, and Authoritative Badge Enforcement verification
+    const sql = fs.readFileSync(path.join(ROOT, 'supabase/migrations/001_initial_schema.sql'), 'utf8');
+    for (const tbl of [
+      'profiles',
+      'lesson_progress',
+      'guide_progress',
+      'project_progress',
+      'quiz_attempts',
+      'badge_awards',
+      'share_cards',
+    ]) {
+      assert.ok(
+        sql.includes(`ALTER TABLE public.${tbl} ENABLE ROW LEVEL SECURITY`),
+        `Missing RLS enablement for table ${tbl}`
+      );
+    }
+    assert.ok(
+      !sql.includes('ON public.badge_awards FOR INSERT') &&
+        !sql.includes('ON public.badge_awards FOR UPDATE') &&
+        !sql.includes('ON public.badge_awards FOR DELETE'),
+      'badge_awards must remain read-only for clients (server triggers/RPC only)'
+    );
+    assert.ok(
+      sql.includes('reconcile_user_badges') && sql.includes('sync_my_badges'),
+      'Expected server-side badge reconciliation trigger & RPC'
+    );
+    assert.ok(
+      !sql.includes('service_role'),
+      'Frontend/migration files must never hardcode service_role keys'
+    );
+
+    // Confirm service_role is never referenced inside src/
+    const allSrc = walkFiles(path.join(ROOT, 'src'));
+    for (const f of allSrc) {
+      assert.ok(
+        !fs.readFileSync(f, 'utf8').includes('service_role'),
+        `Forbidden service_role reference in ${path.relative(ROOT, f)}`
+      );
+    }
+  } finally {
+    await server.close();
+  }
+});
+
+test('all 16 custom SVGs enforce playback timers, accessible roles, registry wiring, and IBM Plex Sans diagram typography', async () => {
+  const svgDir = path.join(ROOT, 'src/components/illustrations/diagrams');
+  const svgFiles = fs.readdirSync(svgDir).filter((f) => f.endsWith('.tsx')).sort();
+  assert.equal(svgFiles.length, 16, `Expected 16 custom SVG components, found ${svgFiles.length}`);
+
+  for (const file of svgFiles) {
+    const src = fs.readFileSync(path.join(svgDir, file), 'utf8');
+    assert.ok(src.includes('<svg'), `${file} missing <svg element`);
+    assert.ok(src.includes('role="img"'), `${file} missing accessible role="img"`);
+    assert.ok(src.includes('StepControls'), `${file} missing StepControls`);
+    assert.ok(
+      src.includes('useEffect') && src.includes('setInterval'),
+      `${file} missing automatic Play interval timer in useEffect`
+    );
+  }
+
+  const cssSrc = fs.readFileSync(path.join(ROOT, 'src/styles/index.css'), 'utf8');
+  assert.ok(
+    /--font-diagram:\s*"IBM Plex Sans"/.test(cssSrc),
+    'Expected --font-diagram in src/styles/index.css to use "IBM Plex Sans"'
+  );
+
+  const diagramStyleDoc = fs.readFileSync(path.join(ROOT, 'DIAGRAM_STYLE.md'), 'utf8');
+  for (const styleHeading of [
+    'Architecture Diagram',
+    'Network Topology',
+    'Layered Diagram',
+    'Process Flow',
+    'Sequence Diagram',
+    'Comparison Diagram',
+  ]) {
+    assert.ok(
+      diagramStyleDoc.includes(styleHeading),
+      `DIAGRAM_STYLE.md missing diagram style specification: ${styleHeading}`
+    );
+  }
+
+  const { createServer } = await import('vite');
+  const server = await createServer({
+    root: ROOT,
+    logLevel: 'silent',
+    server: { middlewareMode: true },
+    appType: 'custom',
+  });
+
+  try {
+    const regMod = await server.ssrLoadModule('/src/diagrams/registry.ts');
+    const customIndexSrc = fs.readFileSync(path.join(svgDir, 'index.ts'), 'utf8');
+    const customKeys = [...customIndexSrc.matchAll(/'([a-z0-9-]+)':/g)].map((m) => m[1]);
+    assert.equal(customKeys.length, 15, 'Expected 15 registry entries in CUSTOM_ILLUSTRATION_COMPONENTS');
+    for (const id of customKeys) {
+      assert.ok(
+        regMod.getDiagramById(id),
+        `CUSTOM_ILLUSTRATION_COMPONENTS key "${id}" missing from registry.ts`
+      );
+    }
+
+    // Pending Phase 1 Gate: All 16 Field Guides resolve related lessons and pass schema checks
+    const guidesMod = await server.ssrLoadModule('/src/data/guides/fieldGuides.ts');
+    const chaptersMod = await server.ssrLoadModule('/src/data/curriculum/chapters.ts');
+    const validLessonPaths = new Set(
+      chaptersMod.ALL_LESSONS.map((l) => chaptersMod.getLessonUrl(l.chapterSlug, l.slug))
+    );
+
+    const requiredGuideIds = [
+      'install-docker',
+      'hello-world',
+      'docker-desktop-vs-engine',
+      'installing-docker-compose',
+      'linux-docker-permissions',
+      'docker-hub-publishing',
+      'common-installation-errors',
+      'docker-networking-troubleshooting',
+      'docker-volume-backup-and-restore',
+      'docker-deployment-on-aws-ec2',
+    ];
+    for (const reqId of requiredGuideIds) {
+      assert.ok(
+        guidesMod.FIELD_GUIDES.some((g) => g.id === reqId),
+        `Missing required field guide: ${reqId}`
+      );
+    }
+    assert.ok(guidesMod.FIELD_GUIDES.length >= 16, `Expected >= 16 guides, got ${guidesMod.FIELD_GUIDES.length}`);
+
+    for (const guide of guidesMod.FIELD_GUIDES) {
+      assert.ok(guide.title && guide.summary && guide.whenToUse, `Missing metadata in guide ${guide.id}`);
+      assert.ok(
+        validLessonPaths.has(guide.relatedLessonUrl),
+        `Broken relatedLessonUrl "${guide.relatedLessonUrl}" in guide ${guide.id}`
+      );
+      assert.ok(guide.sections.length >= 1, `Expected >= 1 section in guide ${guide.id}`);
+      assert.ok(guide.quickCommands.length >= 2, `Expected >= 2 quickCommands in guide ${guide.id}`);
+      if (guide.checkpoint) {
+        assert.ok(
+          guide.checkpoint.correctIndex >= 0 &&
+            guide.checkpoint.correctIndex < guide.checkpoint.options.length,
+          `Invalid checkpoint correctIndex in guide ${guide.id}`
+        );
+      }
+    }
+
+    // Pending Phase 2 Gate: Every one of Labs 01-08 has custom stage deltas across all 10 steps
+    const projectsMod = await server.ssrLoadModule('/src/data/projects/index.ts');
+    const labR1 = await server.ssrLoadModule('/src/components/projects/renderers/renderLabs01To04.tsx');
+    const labR2 = await server.ssrLoadModule('/src/components/projects/renderers/renderLabs05To08.tsx');
+    assert.equal(projectsMod.GUIDED_PROJECTS.length, 8, 'Expected 8 guided projects');
+    for (const proj of projectsMod.GUIDED_PROJECTS) {
+      for (let i = 0; i < proj.steps.length; i += 1) {
+        const meta =
+          labR1.getLab01To04StageChanges(proj.id, i) ??
+          labR2.getLab05To08StageChanges(proj.id, i);
+        assert.ok(meta && meta.before && meta.after && meta.highlight, `Missing stage delta for ${proj.id} step ${i + 1}`);
+      }
+    }
   } finally {
     await server.close();
   }

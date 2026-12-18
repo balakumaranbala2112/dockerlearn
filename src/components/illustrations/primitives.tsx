@@ -1180,20 +1180,13 @@ export function SvgArrowDefs() {
       <marker
         id="dl-arrow-head"
         viewBox="0 0 10 10"
-        refX="8"
+        refX="8.5"
         refY="5"
-        markerWidth="5.5"
-        markerHeight="5.5"
+        markerWidth="6"
+        markerHeight="6"
         orient="auto-start-reverse"
       >
-        <path
-          d="M 1 1.5 L 8.5 5 L 1 8.5"
-          fill="none"
-          stroke="var(--brand)"
-          strokeWidth="1.6"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
+        <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="var(--brand)" />
       </marker>
     </defs>
   );

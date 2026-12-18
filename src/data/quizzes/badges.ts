@@ -8,6 +8,8 @@ export interface AchievementBadge {
   chapterNumber?: string;
   tier: 'locked' | 'earned' | 'gold';
   hint: string;
+  accountVerified?: boolean;
+  awardedAt?: string;
 }
 
 const CHAPTER_BADGE_META: Record<string, { title: string; description: string }> = {
@@ -49,13 +51,42 @@ const CHAPTER_BADGE_META: Record<string, { title: string; description: string }>
   },
 };
 
+function hasChapterCompleted(chapterNumber: string, completedLessonIds: string[]): boolean {
+  const ch = CHAPTERS.find((c) => c.number === chapterNumber);
+  return Boolean(ch && ch.lessons.every((l) => completedLessonIds.includes(l.id)));
+}
+
 export function computeEarnedBadges(params: {
   completedLessonIds: string[];
   chapterTestProgress: Record<string, ChapterTestAttemptState>;
   xp: number;
   streakDays: number;
+  completedLabIds?: string[];
+  completedChallengeIds?: string[];
+  completedGuideIds?: string[];
+  serverAwardMap?: Record<string, string>;
 }): AchievementBadge[] {
-  const { completedLessonIds, chapterTestProgress, xp, streakDays } = params;
+  const {
+    completedLessonIds,
+    chapterTestProgress,
+    xp,
+    completedLabIds = [],
+    completedChallengeIds = [],
+    completedGuideIds = [],
+    serverAwardMap,
+  } = params;
+
+  const markVerified = (badge: AchievementBadge): AchievementBadge => {
+    const awardedAt = serverAwardMap?.[badge.id];
+    return awardedAt
+      ? {
+          ...badge,
+          tier: badge.tier === 'locked' ? 'earned' : badge.tier,
+          accountVerified: true,
+          awardedAt,
+        }
+      : badge;
+  };
 
   const chapterBadges: AchievementBadge[] = CHAPTERS.map((ch) => {
     const meta = CHAPTER_BADGE_META[ch.id] ?? {
@@ -68,7 +99,7 @@ export function computeEarnedBadges(params: {
     const tier: AchievementBadge['tier'] =
       allLessonsDone && testPassed ? 'gold' : allLessonsDone || testPassed ? 'earned' : 'locked';
 
-    return {
+    return markVerified({
       id: `badge-${ch.id}`,
       title: meta.title,
       description: meta.description,
@@ -82,39 +113,89 @@ export function computeEarnedBadges(params: {
             ? 'Final Test passed · Complete all lessons for Gold'
             : 'Lessons done · Pass Final Test for Gold'
           : 'Complete all chapter lessons or pass the Final Test',
-    };
+    });
   });
 
-  const milestones: AchievementBadge[] = [
+  const ch03 = hasChapterCompleted('03', completedLessonIds);
+  const ch04 = hasChapterCompleted('04', completedLessonIds);
+  const ch05 = hasChapterCompleted('05', completedLessonIds);
+  const ch06 = hasChapterCompleted('06', completedLessonIds);
+  const ch07 = hasChapterCompleted('07', completedLessonIds);
+  const allLessonsComplete = completedLessonIds.length >= 74;
+
+  const coreBadgeDefinitions: AchievementBadge[] = [
     {
-      id: 'milestone-first-lesson',
-      title: 'First Container Shipped',
+      id: 'first-steps',
+      title: 'First Steps',
       description: 'Complete your first DockerLearn lesson.',
       tier: completedLessonIds.length >= 1 ? 'earned' : 'locked',
       hint: `${Math.min(completedLessonIds.length, 1)}/1 lesson completed`,
     },
     {
-      id: 'milestone-streak-3',
-      title: 'Steady Momentum',
-      description: 'Build a 3-day consecutive study streak.',
-      tier: streakDays >= 3 ? 'earned' : 'locked',
-      hint: `${Math.min(streakDays, 3)}/3 day streak`,
+      id: 'image-explorer',
+      title: 'Image Explorer',
+      description: 'Complete all 9 Docker Images lessons.',
+      tier: ch03 ? 'earned' : 'locked',
+      hint: ch03 ? 'Chapter 03 completed' : 'Finish Chapter 03 (Docker Images)',
+    },
+    {
+      id: 'container-master',
+      title: 'Container Master',
+      description: 'Complete all 8 Docker Containers lessons.',
+      tier: ch04 ? 'earned' : 'locked',
+      hint: ch04 ? 'Chapter 04 completed' : 'Finish Chapter 04 (Docker Containers)',
+    },
+    {
+      id: 'network-navigator',
+      title: 'Network Navigator',
+      description: 'Complete all 9 Docker Networking lessons.',
+      tier: ch05 ? 'earned' : 'locked',
+      hint: ch05 ? 'Chapter 05 completed' : 'Finish Chapter 05 (Docker Networking)',
+    },
+    {
+      id: 'storage-specialist',
+      title: 'Storage Specialist',
+      description: 'Complete all 8 Docker Volumes and Storage lessons.',
+      tier: ch06 ? 'earned' : 'locked',
+      hint: ch06 ? 'Chapter 06 completed' : 'Finish Chapter 06 (Volumes & Storage)',
+    },
+    {
+      id: 'compose-builder',
+      title: 'Compose Builder',
+      description: 'Complete all 8 Docker Compose lessons.',
+      tier: ch07 ? 'earned' : 'locked',
+      hint: ch07 ? 'Chapter 07 completed' : 'Finish Chapter 07 (Docker Compose)',
+    },
+    {
+      id: 'troubleshooter',
+      title: 'Troubleshooter',
+      description: 'Solve Fix-It challenges or complete troubleshooting playbooks.',
+      tier: completedChallengeIds.length >= 1 || completedGuideIds.length >= 2 ? 'earned' : 'locked',
+      hint: `${completedChallengeIds.length} challenges · ${completedGuideIds.length} guides`,
+    },
+    {
+      id: 'project-builder',
+      title: 'Project Builder',
+      description: 'Complete a guided hands-on Docker architecture project.',
+      tier: completedLabIds.length >= 1 ? 'earned' : 'locked',
+      hint: `${completedLabIds.length}/8 projects completed`,
+    },
+    {
+      id: 'docker-graduate',
+      title: 'Docker Graduate',
+      description: 'Complete the entire 74-lesson DockerLearn curriculum.',
+      tier: allLessonsComplete ? 'gold' : 'locked',
+      hint: `${completedLessonIds.length}/74 lessons completed`,
     },
     {
       id: 'milestone-xp-500',
       title: 'Docker Practitioner',
-      description: 'Earn 500+ XP across lessons, quizzes, and chapter tests.',
+      description: 'Practice across lessons, labs, and assessments (500+ XP).',
       tier: xp >= 500 ? 'earned' : 'locked',
-      hint: `${xp}/500 XP`,
-    },
-    {
-      id: 'milestone-all-tests',
-      title: 'Certified Stack Master',
-      description: 'Pass all 9 Chapter Final Tests.',
-      tier: CHAPTERS.every((c) => chapterTestProgress[c.id]?.passed) ? 'gold' : 'locked',
-      hint: `${CHAPTERS.filter((c) => chapterTestProgress[c.id]?.passed).length}/9 tests passed`,
+      hint: `${xp}/500 practice points`,
     },
   ];
+  const coreBadges: AchievementBadge[] = coreBadgeDefinitions.map(markVerified);
 
-  return [...chapterBadges, ...milestones];
+  return [...coreBadges, ...chapterBadges];
 }

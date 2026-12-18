@@ -506,7 +506,145 @@ export function IllustratedSpecCanvas({
     );
   };
 
-  // 5. Horizontal Flow (left-to-right / cycle / grid): Borderless elevated pills with generous arrow channels
+  // 4b. Style E: Sequence Diagram (Participants + vertical time lifelines + message arrows)
+  const renderSequence = () => {
+    const rawNodes = definition.nodes;
+    const edges = definition.edges;
+    const count = Math.max(rawNodes.length, 2);
+    const colW = count <= 3 ? 210 : 168;
+    const gapX = count <= 3 ? 72 : 44;
+    const totalW = count * colW + (count - 1) * gapX;
+    const viewW = Math.max(880, totalW + 64);
+    const offsetX = Math.round((viewW - totalW) / 2);
+    const headerY = 24;
+    const headerH = 72;
+    const rowStep = 58;
+    const startMsgY = headerY + headerH + 38;
+    const msgCount = Math.max(edges.length, 1);
+    const viewH = startMsgY + msgCount * rowStep + 28;
+
+    const colCenters = new Map<string, { cx: number; x: number }>();
+    rawNodes.forEach((n, idx) => {
+      const x = offsetX + idx * (colW + gapX);
+      colCenters.set(n.id, { cx: x + colW / 2, x });
+    });
+
+    return (
+      <svg viewBox={`0 0 ${viewW} ${viewH}`} className="h-auto w-full select-none" role="img" aria-label={definition.title}>
+        <SvgArrowDefs />
+        {definition.layout === 'network-topology' && (
+          <g>
+            <SketchBox
+              x={Math.max(8, offsetX - 18)}
+              y={14}
+              width={Math.min(viewW - 16, totalW + 36)}
+              height={viewH - 24}
+              radius={12}
+              fill="var(--surface)"
+              fillOpacity={0.45}
+              stroke="var(--ch-05)"
+              strokeWidth={1.5}
+              dashed
+              dashArray="6 5"
+            />
+            <text
+              x={Math.max(22, offsetX - 4)}
+              y={32}
+              fill="var(--ch-05)"
+              fontSize="12.5"
+              fontWeight="700"
+              fontFamily="var(--font-mono)"
+            >
+              DOCKER NETWORK BOUNDARY
+            </text>
+          </g>
+        )}
+
+        {/* Participant headers and vertical lifelines */}
+        {rawNodes.map((node) => {
+          const pos = colCenters.get(node.id)!;
+          const tone = CATEGORY_TONES[node.data.category];
+          const highlighted = isActive(node.id);
+          const dimmed = isDimmed(node.id);
+          return (
+            <g key={node.id}>
+              <SketchLine
+                x1={pos.cx}
+                y1={headerY + headerH}
+                x2={pos.cx}
+                y2={viewH - 18}
+                stroke="var(--border)"
+                strokeWidth={1.5}
+                dashed
+                dashArray="5 4"
+              />
+              <g
+                role="button"
+                tabIndex={0}
+                aria-label={`${node.data.label}. Click for details.`}
+                onClick={() => toggleNode(node.id)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    toggleNode(node.id);
+                  }
+                }}
+                style={{ cursor: 'pointer', opacity: dimmed ? 0.45 : 1 }}
+              >
+                <SketchBox
+                  x={pos.x}
+                  y={headerY}
+                  width={colW}
+                  height={headerH}
+                  radius={10}
+                  fill={tone.fill}
+                  stroke={highlighted ? 'var(--brand)' : tone.stroke}
+                  strokeWidth={highlighted ? 2.2 : 1.5}
+                />
+                <WhaleFreeIcon kind={CATEGORY_ICON[node.data.category]} x={pos.x + 12} y={headerY + 14} color={tone.accent} size={16} />
+                <text x={pos.x + 34} y={headerY + 27} fill={tone.accent} fontSize="12.5" fontWeight="600" fontFamily="var(--font-mono)">
+                  {node.data.layerTag}
+                </text>
+                <text x={pos.x + 12} y={headerY + 51} fill="var(--foreground)" fontSize="14.5" fontWeight="700" fontFamily="var(--font-diagram)">
+                  {wrapLines(node.data.label, colW > 180 ? 22 : 18, 1)[0]}
+                </text>
+              </g>
+            </g>
+          );
+        })}
+
+        {/* Ordered sequence messages descending vertically */}
+        {edges.map((edge, idx) => {
+          const src = colCenters.get(edge.source);
+          const tgt = colCenters.get(edge.target);
+          if (!src || !tgt) return null;
+          const y = startMsgY + idx * rowStep;
+          const active = isPlaying || activeEdgeSet.has(edge.id) || (isActive(edge.source) && isActive(edge.target));
+          const isReturn = Boolean(edge.data?.isReturn) || src.cx > tgt.cx;
+          const x1 = src.cx + (src.cx < tgt.cx ? 4 : -4);
+          const x2 = tgt.cx + (src.cx < tgt.cx ? -4 : 4);
+          return (
+            <g key={edge.id}>
+              <circle cx={src.cx} cy={y} r={3.5} fill={active ? 'var(--brand)' : 'var(--muted-foreground)'} />
+              <Arrow
+                x1={x1}
+                y1={y}
+                x2={x2}
+                y2={y}
+                dashed={isReturn}
+                label={`${idx + 1}. ${edge.label ?? 'calls'}`}
+                active={active}
+                animatePacket={isPlaying || activeEdgeSet.has(edge.id)}
+                color={isReturn ? 'var(--info)' : 'var(--brand)'}
+              />
+            </g>
+          );
+        })}
+      </svg>
+    );
+  };
+
+  // 5. Horizontal Flow & Network Topology: Borderless elevated nodes with generous arrow channels
   const renderHorizontalFlow = () => {
     const rawNodes = definition.nodes;
     const count = rawNodes.length;
@@ -539,6 +677,33 @@ export function IllustratedSpecCanvas({
     return (
       <svg viewBox={`0 0 ${viewW} ${viewH}`} className="h-auto w-full select-none" role="img" aria-label={definition.title}>
         <SvgArrowDefs />
+        {definition.layout === 'network-topology' && (
+          <g>
+            <SketchBox
+              x={Math.max(8, offsetX - 18)}
+              y={14}
+              width={Math.min(viewW - 16, totalW + 36)}
+              height={viewH - 24}
+              radius={12}
+              fill="var(--surface)"
+              fillOpacity={0.45}
+              stroke="var(--ch-05)"
+              strokeWidth={1.5}
+              dashed
+              dashArray="6 5"
+            />
+            <text
+              x={Math.max(22, offsetX - 4)}
+              y={32}
+              fill="var(--ch-05)"
+              fontSize="12.5"
+              fontWeight="700"
+              fontFamily="var(--font-mono)"
+            >
+              DOCKER NETWORK BOUNDARY
+            </text>
+          </g>
+        )}
 
         {definition.edges.map((edge, edgeIdx) => {
           const src = coords.get(edge.source);
@@ -708,11 +873,19 @@ export function IllustratedSpecCanvas({
           ? renderMobileStack()
           : definition.layout === 'layered-stack'
           ? renderLayeredStack()
+          : definition.layout === 'sequence'
+          ? renderSequence()
           : definition.layout === 'timeline'
           ? renderTimeline()
           : definition.layout === 'split-compare'
           ? renderSplitCompare()
           : renderHorizontalFlow()}
+      </div>
+
+      <div className="mt-2 flex flex-wrap items-center justify-center gap-x-5 gap-y-1 text-[13px] text-muted-foreground">
+        <span>Solid arrow: direct execution / forward flow</span>
+        <span>Dashed frame or line: runtime boundary / reply</span>
+        <span>Click any component to inspect CLI details</span>
       </div>
 
       <FloatingNodeCallout

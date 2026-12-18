@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   ArrowUpRight,
   Check,
+  ChevronDown,
   Copy,
   Download,
   Info,
@@ -27,6 +28,8 @@ export function CommandReferencePage() {
   const [activeCategory, setActiveCategory] = useState<CommandCategory>('All');
   const [downloadOpen, setDownloadOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const [sortBy, setSortBy] = useState<'default' | 'az'>('default');
+  const [expandedCards, setExpandedCards] = useState<Record<string, boolean>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [selectedEntry, setSelectedEntry] = useState<CommandEntry | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -74,16 +77,24 @@ export function CommandReferencePage() {
   }, [activeCategory, query]);
 
   const groupedSections = useMemo(() => {
+    const sortEntries = (list: CommandEntry[]) =>
+      sortBy === 'az' ? [...list].sort((a, b) => a.command.localeCompare(b.command)) : list;
+
     if (activeCategory !== 'All' || query.trim()) {
-      return [{ title: activeCategory === 'All' ? 'Matching Commands' : activeCategory, items: filtered }];
+      return [
+        {
+          title: activeCategory === 'All' ? 'Matching Commands' : activeCategory,
+          items: sortEntries(filtered),
+        },
+      ];
     }
     return CATEGORIES.filter((c): c is Exclude<CommandCategory, 'All'> => c !== 'All')
       .map((cat) => ({
         title: cat,
-        items: filtered.filter((item) => item.category === cat),
+        items: sortEntries(filtered.filter((item) => item.category === cat)),
       }))
       .filter((section) => section.items.length > 0);
-  }, [activeCategory, filtered, query]);
+  }, [activeCategory, filtered, query, sortBy]);
 
   const handleCopy = async (id: string, text: string) => {
     try {
@@ -191,11 +202,31 @@ export function CommandReferencePage() {
               />
             </div>
 
-            <div className="flex items-center gap-3 text-xs font-medium text-muted-foreground">
+            <div className="flex flex-wrap items-center gap-3 text-[13px] font-medium text-muted-foreground">
               <span>
                 Showing <strong className="text-foreground">{filtered.length}</strong> of{' '}
                 {COMMANDS.length}
               </span>
+              <div className="inline-flex items-center gap-1 rounded-lg bg-background p-1" role="group" aria-label="Sort commands">
+                <button
+                  type="button"
+                  onClick={() => setSortBy('default')}
+                  className={`rounded-md px-2.5 py-1 text-[12.5px] font-semibold transition-colors cursor-pointer ${
+                    sortBy === 'default' ? 'bg-surface text-foreground' : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  Grouped
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSortBy('az')}
+                  className={`rounded-md px-2.5 py-1 text-[12.5px] font-semibold transition-colors cursor-pointer ${
+                    sortBy === 'az' ? 'bg-surface text-foreground' : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  A-Z
+                </button>
+              </div>
               {(activeCategory !== 'All' || query) && (
                 <button
                   type="button"
@@ -203,7 +234,7 @@ export function CommandReferencePage() {
                     setActiveCategory('All');
                     setQuery('');
                   }}
-                  className="min-h-[36px] rounded-lg bg-background px-3 py-1.5 text-xs font-semibold text-primary hover:bg-muted/70 cursor-pointer"
+                  className="min-h-[36px] rounded-lg bg-background px-3 py-1.5 text-[13px] font-semibold text-primary hover:bg-muted/70 cursor-pointer"
                 >
                   Clear filters
                 </button>
@@ -268,87 +299,140 @@ export function CommandReferencePage() {
                   </span>
                 </div>
 
-                <div className="space-y-2">
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                   {section.items.map((item) => {
                     const isCopied = copiedId === item.id;
                     const isOpen = selectedEntry?.id === item.id;
+                    const isFlagsExpanded = Boolean(expandedCards[item.id]);
                     return (
-                      <div
+                      <article
                         key={item.id}
-                        className="flex flex-col gap-3 rounded-2xl bg-surface/60 p-4 transition-colors hover:bg-surface sm:flex-row sm:items-center sm:justify-between sm:px-5"
+                        className="flex flex-col justify-between gap-4 rounded-2xl bg-surface/65 p-5 transition-colors hover:bg-surface"
                       >
-                        <div className="min-w-0 flex-1 space-y-1.5">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <Terminal className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                            <code className="font-mono text-sm font-bold text-foreground">
-                              {item.command}
-                            </code>
-                            <span className="rounded-full bg-background px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
-                              {item.category}
-                            </span>
-                            {item.flags.slice(0, 3).map((fl) => (
-                              <span
-                                key={fl.flag}
-                                className="hidden rounded-md bg-primary/10 px-2 py-0.5 font-mono text-xs text-primary md:inline-block"
-                              >
-                                {fl.flag}
+                        <div className="min-w-0 space-y-2.5">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex min-w-0 flex-wrap items-center gap-2">
+                              <Terminal className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                              <code className="font-mono text-sm font-bold text-foreground break-all">
+                                {item.command}
+                              </code>
+                              <span className="rounded-full bg-background px-2.5 py-0.5 text-[12.5px] font-medium text-muted-foreground">
+                                {item.category}
                               </span>
-                            ))}
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={(e) => openPopover(item, e.currentTarget)}
+                              aria-label={`Inspect details and flags for ${item.command}`}
+                              aria-haspopup="dialog"
+                              aria-expanded={isOpen}
+                              className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-colors cursor-pointer ${
+                                isOpen
+                                  ? 'bg-primary text-primary-foreground'
+                                  : 'bg-primary/12 text-primary hover:bg-primary hover:text-primary-foreground'
+                              }`}
+                            >
+                              <Info className="h-4 w-4" aria-hidden="true" />
+                            </button>
                           </div>
-                          <p className="text-sm leading-relaxed text-muted-foreground">
+
+                          <div className="overflow-x-auto rounded-lg bg-background/80 px-3 py-1.5 font-mono text-[12.5px] text-muted-foreground">
+                            {item.syntax}
+                          </div>
+
+                          <p className="text-sm leading-relaxed text-prose">
                             {item.explanation}
                           </p>
-                          <div className="overflow-x-auto pt-0.5">
-                            <code className="font-mono text-xs text-foreground/85">
+
+                          <div className="overflow-x-auto rounded-xl bg-code-bg px-3.5 py-2.5">
+                            <code className="font-mono text-[12.5px] text-foreground">
                               $ {item.example}
                             </code>
                           </div>
+
+                          {isFlagsExpanded && (
+                            <div className="space-y-2 rounded-xl bg-background/90 p-3.5 text-[13px]">
+                              <div className="font-mono text-[12.5px] font-semibold uppercase tracking-wider text-muted-foreground">
+                                Flags &amp; Details
+                              </div>
+                              {item.flags.length > 0 ? (
+                                <ul className="space-y-1.5">
+                                  {item.flags.map((fl) => (
+                                    <li key={fl.flag} className="leading-snug">
+                                      <code className="font-mono font-semibold text-primary">
+                                        {fl.takesValue ? `${fl.flag} ${fl.takesValue}` : fl.flag}
+                                      </code>{' '}
+                                      <span className="text-prose">{fl.explanation}</span>
+                                    </li>
+                                  ))}
+                                </ul>
+                              ) : (
+                                <p className="text-muted-foreground">No additional flags required.</p>
+                              )}
+                              {item.commonMistakes && (
+                                <p className="pt-1 text-[12.5px] text-amber-800 dark:text-amber-300">
+                                  <strong>Watch out: </strong>
+                                  {item.commonMistakes}
+                                </p>
+                              )}
+                            </div>
+                          )}
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleCopy(item.id, item.example)}
+                              aria-label={`Copy ${item.command} example`}
+                              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-background px-3 py-1.5 text-[13px] font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                            >
+                              {isCopied ? (
+                                <>
+                                  <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                                  <span className="text-emerald-700 dark:text-emerald-300">Copied</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="h-3.5 w-3.5" />
+                                  <span>Copy</span>
+                                </>
+                              )}
+                            </button>
+
+                            <Link
+                              to={`/tools/terminal?cmd=${encodeURIComponent(item.example)}`}
+                              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-background px-3 py-1.5 text-[13px] font-semibold text-foreground hover:bg-primary/10 hover:text-primary transition-colors"
+                            >
+                              <span>Try in terminal</span>
+                              <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                            </Link>
+                          </div>
+
                           <button
                             type="button"
-                            onClick={() => handleCopy(item.id, item.example)}
-                            aria-label={`Copy ${item.command} example`}
-                            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-background px-3 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                            onClick={() =>
+                              setExpandedCards((prev) => ({
+                                ...prev,
+                                [item.id]: !prev[item.id],
+                              }))
+                            }
+                            aria-expanded={isFlagsExpanded}
+                            className="inline-flex min-h-[38px] items-center gap-1 rounded-xl px-2.5 py-1.5 text-[13px] font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
                           >
-                            {isCopied ? (
-                              <>
-                                <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-                                <span className="text-emerald-700 dark:text-emerald-300">Copied</span>
-                              </>
-                            ) : (
-                              <>
-                                <Copy className="h-3.5 w-3.5" />
-                                <span>Copy</span>
-                              </>
-                            )}
-                          </button>
-
-                          <Link
-                            to={`/tools/terminal?cmd=${encodeURIComponent(item.example)}`}
-                            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-background px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-primary/10 hover:text-primary transition-colors"
-                          >
-                            <span>Try in terminal</span>
-                            <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-                          </Link>
-
-                          <button
-                            type="button"
-                            onClick={(e) => openPopover(item, e.currentTarget)}
-                            aria-label={`Inspect details and flags for ${item.command}`}
-                            aria-haspopup="dialog"
-                            aria-expanded={isOpen}
-                            className={`inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl transition-colors cursor-pointer ${
-                              isOpen
-                                ? 'bg-primary text-primary-foreground'
-                                : 'bg-primary/12 text-primary hover:bg-primary hover:text-primary-foreground'
-                            }`}
-                          >
-                            <Info className="h-4 w-4" aria-hidden="true" />
+                            <span>
+                              Flags ({item.flags.length})
+                            </span>
+                            <ChevronDown
+                              className={`h-3.5 w-3.5 transition-transform ${
+                                isFlagsExpanded ? 'rotate-180' : ''
+                              }`}
+                              aria-hidden="true"
+                            />
                           </button>
                         </div>
-                      </div>
+                      </article>
                     );
                   })}
                 </div>

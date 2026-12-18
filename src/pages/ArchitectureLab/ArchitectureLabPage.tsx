@@ -4,7 +4,6 @@ import { ArrowRight, BookOpen } from 'lucide-react';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { IllustratedSpecCanvas } from '@/components/illustrations/IllustratedSpecCanvas';
 import { CUSTOM_ILLUSTRATION_COMPONENTS } from '@/components/illustrations/diagrams';
-import { Diagram3DOrSvgSwitch } from '@/components/three/Diagram3DOrSvgSwitch';
 import {
   ARCHITECTURE_DIAGRAMS,
   CUSTOM_ILLUSTRATED_DIAGRAMS,
@@ -185,16 +184,11 @@ export function ArchitectureLabPage() {
           <p className="text-sm leading-relaxed text-prose">{activeDiagram.explanation}</p>
         </div>
 
-        <Diagram3DOrSvgSwitch
-          diagramId={activeDiagram.id}
-          svgFallback={
-            CustomComponent ? (
-              <CustomComponent />
-            ) : activeDiagram.kind === 'flow' ? (
-              <IllustratedSpecCanvas definition={activeDiagram} />
-            ) : null
-          }
-        />
+        {CustomComponent ? (
+          <CustomComponent />
+        ) : activeDiagram.kind === 'flow' ? (
+          <IllustratedSpecCanvas definition={activeDiagram} />
+        ) : null}
       </section>
     </PageContainer>
   );

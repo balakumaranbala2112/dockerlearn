@@ -7,7 +7,6 @@ export interface RecentLessonEntry {
 }
 
 export type PreferredStack = 'node' | 'python' | 'go';
-export type ReadingDepth = 'beginner' | 'internals';
 
 export interface ProjectStepProgressState {
   currentStep: number;
@@ -52,9 +51,9 @@ interface LearningState {
   quizProgress: Record<string, QuizAttemptState>;
   chapterTestProgress: Record<string, ChapterTestAttemptState>;
   preferredStack: PreferredStack;
-  readingDepth: ReadingDepth;
   completedLabIds: string[];
   completedChallengeIds: string[];
+  completedGuideIds: string[];
   projectStepProgress: Record<string, ProjectStepProgressState>;
   xp: number;
   streakDays: number;
@@ -62,9 +61,9 @@ interface LearningState {
   awardedXpKeys: string[];
   toggleLessonComplete: (lessonId: string) => void;
   setPreferredStack: (stack: PreferredStack) => void;
-  setReadingDepth: (depth: ReadingDepth) => void;
   markLabComplete: (labId: string) => void;
   markChallengeComplete: (challengeId: string) => void;
+  toggleGuideComplete: (guideId: string) => void;
   setProjectCurrentStep: (projectId: string, stepIndex: number) => void;
   markProjectStepComplete: (projectId: string, stepIndex: number, totalSteps: number) => void;
   resetProjectProgress: (projectId: string) => void;
@@ -106,9 +105,9 @@ export const useLearningStore = create<LearningState>()(
       quizProgress: {},
       chapterTestProgress: {},
       preferredStack: 'node',
-      readingDepth: 'beginner',
       completedLabIds: [],
       completedChallengeIds: [],
+      completedGuideIds: [],
       projectStepProgress: {},
       xp: 0,
       streakDays: 0,
@@ -116,7 +115,6 @@ export const useLearningStore = create<LearningState>()(
       awardedXpKeys: [],
 
       setPreferredStack: (stack) => set({ preferredStack: stack }),
-      setReadingDepth: (depth) => set({ readingDepth: depth }),
 
       markLabComplete: (labId) => {
         if (get().completedLabIds.includes(labId)) return;
@@ -138,6 +136,15 @@ export const useLearningStore = create<LearningState>()(
           xp: alreadyAwarded ? get().xp : get().xp + 60,
           awardedXpKeys: alreadyAwarded ? get().awardedXpKeys : [...get().awardedXpKeys, key],
         });
+      },
+
+      toggleGuideComplete: (guideId) => {
+        const current = get().completedGuideIds;
+        if (current.includes(guideId)) {
+          set({ completedGuideIds: current.filter((id) => id !== guideId) });
+        } else {
+          set({ completedGuideIds: [...current, guideId] });
+        }
       },
 
       setProjectCurrentStep: (projectId, stepIndex) => {
@@ -389,9 +396,9 @@ export const useLearningStore = create<LearningState>()(
             quizProgress: s.quizProgress,
             chapterTestProgress: s.chapterTestProgress,
             preferredStack: s.preferredStack,
-            readingDepth: s.readingDepth,
             completedLabIds: s.completedLabIds,
             completedChallengeIds: s.completedChallengeIds,
+            completedGuideIds: s.completedGuideIds,
             projectStepProgress: s.projectStepProgress,
             xp: s.xp,
             streakDays: s.streakDays,
@@ -422,10 +429,6 @@ export const useLearningStore = create<LearningState>()(
             parsed.preferredStack === 'node'
               ? parsed.preferredStack
               : get().preferredStack;
-          const depth: ReadingDepth =
-            parsed.readingDepth === 'internals' || parsed.readingDepth === 'beginner'
-              ? parsed.readingDepth
-              : get().readingDepth;
 
           const recent = Array.isArray(parsed.recentlyViewed)
             ? parsed.recentlyViewed.filter(
@@ -444,13 +447,13 @@ export const useLearningStore = create<LearningState>()(
             expandedChapterIds: rawExpanded.slice(0, 1),
             completedLabIds: strArray(parsed.completedLabIds, get().completedLabIds),
             completedChallengeIds: strArray(parsed.completedChallengeIds, get().completedChallengeIds),
+            completedGuideIds: strArray(parsed.completedGuideIds, get().completedGuideIds),
             quizProgress: objRecord<QuizAttemptState>(parsed.quizProgress, get().quizProgress),
             chapterTestProgress: objRecord<ChapterTestAttemptState>(
               parsed.chapterTestProgress,
               get().chapterTestProgress
             ),
             preferredStack: stack,
-            readingDepth: depth,
             recentlyViewed: recent,
             projectStepProgress: objRecord<ProjectStepProgressState>(
               parsed.projectStepProgress,
@@ -482,6 +485,7 @@ export const useLearningStore = create<LearningState>()(
           chapterTestProgress: {},
           completedLabIds: [],
           completedChallengeIds: [],
+          completedGuideIds: [],
           projectStepProgress: {},
           xp: 0,
           streakDays: 0,

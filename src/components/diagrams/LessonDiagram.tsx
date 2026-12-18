@@ -3,7 +3,6 @@ import { ArrowRight } from 'lucide-react';
 import { getDiagramById } from '@/diagrams/registry';
 import { IllustratedSpecCanvas } from '@/components/illustrations/IllustratedSpecCanvas';
 import { CUSTOM_ILLUSTRATION_COMPONENTS } from '@/components/illustrations/diagrams';
-import { Diagram3DOrSvgSwitch } from '@/components/three/Diagram3DOrSvgSwitch';
 
 interface LessonDiagramProps {
   diagramId: string;
@@ -48,16 +47,11 @@ export function LessonDiagram({
 
       {/* Frameless horizontal illustration surface expanding slightly on wide screens for readability */}
       <div className="sm:-mx-4 lg:-mx-8">
-        <Diagram3DOrSvgSwitch
-          diagramId={diagram.id}
-          svgFallback={
-            CustomComponent ? (
-              <CustomComponent />
-            ) : diagram.kind === 'flow' ? (
-              <IllustratedSpecCanvas definition={diagram} />
-            ) : null
-          }
-        />
+        {CustomComponent ? (
+          <CustomComponent />
+        ) : diagram.kind === 'flow' ? (
+          <IllustratedSpecCanvas definition={diagram} />
+        ) : null}
       </div>
     </figure>
   );
