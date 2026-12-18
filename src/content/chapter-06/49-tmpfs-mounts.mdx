@@ -130,6 +130,13 @@ docker run -d \\
   }}
 />
 
+<PlaygroundCallout
+  title="Observe Ephemeral tmpfs vs Durable Volume Storage"
+  description="Contrast RAM-only tmpfs storage that disappears on stop against persistent named volumes inside the Storage Visualizer."
+  to="/tools/visualizer?mode=volume"
+  buttonLabel="Try Storage Visualizer"
+/>
+
 <RecapCard
   items={[
     'tmpfs mounts keep temporary files strictly in volatile RAM memory, leaving zero traces on disk.',

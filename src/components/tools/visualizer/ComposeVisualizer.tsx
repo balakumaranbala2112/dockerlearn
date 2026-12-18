@@ -11,6 +11,7 @@ import {
   ComposeSceneCanvas,
   type DbHealthState,
 } from './ComposeSceneCanvas';
+import { useDockerSimStore } from '@/stores/useDockerSimStore';
 
 interface ComposeLine {
   lineNumber: number;
@@ -128,14 +129,16 @@ export function ComposeVisualizer() {
       return;
     }
 
-    if (cmd === 'docker compose up -d' || cmd === 'docker compose up') {
+    if (cmd.startsWith('docker compose up')) {
       setNetworkExists(true);
+      useDockerSimStore.getState().runCommand(cmd);
       setVolumeExists(true);
       setDbHealth('starting');
       setStage(1);
       setActiveService('network');
       setIsPlaying(true);
-      const msg = 'Creating app-net & pgdata -> waiting on db healthcheck -> starting api -> starting web...';
+      const buildNote = cmd.includes('--build') ? ' (rebuilding api image)' : '';
+      const msg = `Creating app-net & pgdata${buildNote} -> waiting on db healthcheck -> starting api -> starting web...`;
       setWhatHappened(msg);
       setTerminalLog((prev) => [...prev.slice(-5), `$ ${cmd}`, msg]);
       return;
@@ -153,8 +156,9 @@ export function ComposeVisualizer() {
       return;
     }
 
-    if (cmd === 'docker compose down -v') {
+    if (cmd.startsWith('docker compose down') && (cmd.includes(' -v') || cmd.includes('--volumes'))) {
       setIsPlaying(false);
+      useDockerSimStore.getState().runCommand(cmd);
       setStage(0);
       setDbHealth('stopped');
       setNetworkExists(false);
@@ -166,8 +170,9 @@ export function ComposeVisualizer() {
       return;
     }
 
-    if (cmd === 'docker compose down') {
+    if (cmd.startsWith('docker compose down')) {
       setIsPlaying(false);
+      useDockerSimStore.getState().runCommand(cmd);
       setStage(0);
       setDbHealth('stopped');
       setNetworkExists(false);
@@ -178,7 +183,14 @@ export function ComposeVisualizer() {
       return;
     }
 
-    if (cmd === 'docker compose ps') {
+    if (cmd.startsWith('docker compose logs')) {
+      const msg = stage === 0 ? 'No running compose services.' : 'db-1 | ready to accept connections | api-1 | listening :3000';
+      setWhatHappened(msg);
+      setTerminalLog((prev) => [...prev.slice(-5), `$ ${cmd}`, msg]);
+      return;
+    }
+
+    if (cmd.startsWith('docker compose ps')) {
       const msg =
         stage === 0
           ? 'NAME   SERVICE   STATUS (0 running)'

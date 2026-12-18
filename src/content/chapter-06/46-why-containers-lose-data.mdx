@@ -61,11 +61,15 @@ export const sections = [
   id="try-it"
   title="Reproduce Writable-Layer Loss Safely in 3 Commands"
   goal="Write a file inside an unmounted container, verify it survives start, then watch docker rm erase it."
-  command={`docker run --name ephemeral-demo alpine sh -c "echo 'important-order-42' > /tmp/orders.txt && cat /tmp/orders.txt"
-docker start -a ephemeral-demo || true
-docker rm ephemeral-demo
-docker run --rm alpine cat /tmp/orders.txt`}
-  output={`important-order-42
+  command={`docker run -d --name ephemeral-demo alpine sleep 300
+docker exec ephemeral-demo sh -c "echo 'important-order-42' > /tmp/orders.txt"
+docker stop ephemeral-demo && docker start ephemeral-demo
+docker exec ephemeral-demo cat /tmp/orders.txt
+docker rm -f ephemeral-demo
+docker run --rm alpine cat /tmp/orders.txt || true`}
+  output={`ephemeral-demo
+ephemeral-demo
+important-order-42
 ephemeral-demo
 cat: can't open '/tmp/orders.txt': No such file or directory`}
 />

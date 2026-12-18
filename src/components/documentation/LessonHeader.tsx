@@ -14,7 +14,7 @@ import { ChapterMotif } from './ChapterMotif';
 import { TOTAL_LESSONS, getLessonUrl } from '@/data/curriculum/chapters';
 import { getChapterTheme } from '@/lib/chapterThemes';
 import type { DifficultyLevel } from '@/data/curriculum/types';
-import { useLearningStore, type PreferredStack } from '@/stores/useLearningStore';
+import { useLearningStore, type PreferredStack, type ReadingDepth } from '@/stores/useLearningStore';
 import { getLessonSourceMeta } from '@/content/registry';
 import { convertMdxToCleanMarkdown } from '@/lib/mdxToMarkdown';
 import { copyTextToClipboard } from '@/lib/copyText';
@@ -32,6 +32,7 @@ interface LessonHeaderProps {
   chapterSlug: string;
   firstChapterLessonSlug: string;
   level: DifficultyLevel;
+  prerequisites?: string[];
   rawMdx?: string | null;
   hasStackVariants?: boolean;
 }
@@ -40,6 +41,11 @@ const STACK_OPTIONS: { id: PreferredStack; label: string }[] = [
   { id: 'node', label: 'Node.js' },
   { id: 'python', label: 'Python' },
   { id: 'go', label: 'Go' },
+];
+
+const DEPTH_OPTIONS: { id: ReadingDepth; label: string }[] = [
+  { id: 'beginner', label: 'Beginner Guide' },
+  { id: 'internals', label: 'Deep Internals' },
 ];
 
 export function LessonHeader({
@@ -54,6 +60,7 @@ export function LessonHeader({
   chapterSlug,
   firstChapterLessonSlug,
   level,
+  prerequisites,
   rawMdx,
   hasStackVariants = false,
 }: LessonHeaderProps) {
@@ -61,7 +68,9 @@ export function LessonHeader({
     completedLessonIds,
     bookmarkedLessonIds,
     preferredStack,
+    readingDepth,
     setPreferredStack,
+    setReadingDepth,
     toggleLessonComplete,
     toggleBookmark,
   } = useLearningStore();
@@ -168,6 +177,13 @@ export function LessonHeader({
             <h1 className="type-h1 text-foreground">{title}</h1>
 
             <p className="lesson-prose text-prose">{summary}</p>
+
+            {prerequisites && prerequisites.length > 0 && (
+              <p className="text-[13px] text-muted-foreground">
+                <span className="font-medium text-foreground/80">Helpful first: </span>
+                {prerequisites.join(', ')}
+              </p>
+            )}
           </div>
 
           <ChapterMotif
@@ -212,35 +228,59 @@ export function LessonHeader({
             </button>
           </div>
 
-          {hasStackVariants && (
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="text-xs text-muted-foreground">
-                Showing examples for{' '}
-                <span className="font-semibold text-foreground">{stackLabel}</span>
-              </span>
-              <div
-                className="inline-flex items-center gap-2"
-                role="group"
-                aria-label="Lesson example stack"
-              >
-                {STACK_OPTIONS.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setPreferredStack(item.id)}
-                    className={cn(
-                      'min-h-[32px] px-2 py-0.5 font-mono text-xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-xs',
-                      preferredStack === item.id
-                        ? 'font-bold text-brand underline decoration-2 underline-offset-4'
-                        : 'font-medium text-muted-foreground hover:text-foreground'
-                    )}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
+          <div className="flex flex-wrap items-center gap-4">
+            <div
+              className="inline-flex items-center gap-1 rounded-full bg-surface p-1"
+              role="group"
+              aria-label="Reading depth mode"
+            >
+              {DEPTH_OPTIONS.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setReadingDepth(opt.id)}
+                  className={cn(
+                    'min-h-[32px] rounded-full px-3 py-1 text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    readingDepth === opt.id
+                      ? 'bg-background font-semibold text-foreground shadow-xs'
+                      : 'text-muted-foreground hover:text-foreground'
+                  )}
+                >
+                  {opt.label}
+                </button>
+              ))}
             </div>
-          )}
+
+            {hasStackVariants && (
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="text-xs text-muted-foreground">
+                  Showing examples for{' '}
+                  <span className="font-semibold text-foreground">{stackLabel}</span>
+                </span>
+                <div
+                  className="inline-flex items-center gap-2"
+                  role="group"
+                  aria-label="Lesson example stack"
+                >
+                  {STACK_OPTIONS.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setPreferredStack(item.id)}
+                      className={cn(
+                        'min-h-[32px] px-2 py-0.5 font-mono text-xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-xs',
+                        preferredStack === item.id
+                          ? 'font-bold text-brand underline decoration-2 underline-offset-4'
+                          : 'font-medium text-muted-foreground hover:text-foreground'
+                      )}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </header>

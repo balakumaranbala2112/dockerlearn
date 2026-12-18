@@ -1,4 +1,5 @@
 import { cn } from '@/lib/utils';
+import { FormattedInlineText } from '@/lib/formatInlineCode';
 
 interface ComparisonTableProps {
   headers: string[];
@@ -50,7 +51,7 @@ export function ComparisonTable({
                       highlightColumn === cIdx && 'bg-brand-subtle/30 font-medium text-foreground'
                     )}
                   >
-                    {cell}
+                    <FormattedInlineText text={cell} />
                   </td>
                 ))}
               </tr>

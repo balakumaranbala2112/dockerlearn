@@ -220,4 +220,37 @@ test.describe('DockerLearn Redesign E2E Verification Suite', () => {
     ]);
     expect(pdfDownload.suggestedFilename()).toBe('docker-cheatsheet.pdf');
   });
+
+  test('9. Interactive SVG Play walkthrough advances steps cleanly, plus Field Guides & Structural Challenges pass', async ({ page }) => {
+    await stubExternalNetwork(page);
+
+    // SVG bounding box + Play walkthrough advancement on Architecture Lab
+    await page.goto('/architecture?diagram=docker-architecture', { waitUntil: 'domcontentloaded' });
+    const mainSvg = page.locator('svg[role="img"]').first();
+    await expect(mainSvg).toBeVisible();
+    const svgBox = await mainSvg.boundingBox();
+    expect(Boolean(svgBox && svgBox.width > 200 && svgBox.height > 120)).toBe(true);
+
+    const step1Tab = page.getByRole('tab', { name: /Step 1:/i }).first();
+    const step2Tab = page.getByRole('tab', { name: /Step 2:/i }).first();
+    await expect(step1Tab).toHaveAttribute('aria-selected', 'true');
+    await page.getByRole('button', { name: 'Play walkthrough' }).click();
+    await expect(step2Tab).toHaveAttribute('aria-selected', 'true', { timeout: 5000 });
+
+    // Field Guides page renders all playbooks & filters
+    await page.goto('/guides', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: 'Docker Field Guides' })).toBeVisible();
+    await page.getByRole('tab', { name: 'Production' }).click();
+    await expect(page.getByRole('heading', { name: /Rootless Runtimes, Cosign Signing/i })).toBeVisible();
+
+    // Challenges structural validator rejects broken starter and accepts fixed config
+    await page.goto('/challenges', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByText('Client-Side Structural Validator')).toBeVisible();
+    await page.getByRole('button', { name: /Test Fix/i }).click();
+    await expect(page.getByText(/instead of 3000/i)).toBeVisible();
+    const editor = page.locator('textarea').first();
+    await editor.fill('docker run -d --name web-portal -p 8080:80 nginx:1.27-alpine');
+    await page.getByRole('button', { name: /Test Fix/i }).click();
+    await expect(page.getByText(/Host port 8080 now forwards cleanly/i)).toBeVisible();
+  });
 });

@@ -84,12 +84,17 @@ export function RegistryVisualizer() {
   ]);
 
   const handlePushTag = (targetRef: string) => {
+    if (localLayers.length === 0) {
+      const msg = `An image does not exist locally with the tag: ${targetRef} (local daemon cache cleared). Run "docker pull" or "reset" first.`;
+      setWhatHappened(msg);
+      setTerminalLog((prev) => [...prev.slice(-5), `$ docker push ${targetRef}`, msg]);
+      return;
+    }
     const tagPart = targetRef.includes(':') ? `:${targetRef.split(':')[1]}` : ':latest';
-    const isV11 = tagPart === ':1.1';
-    const sourceLayers =
-      isV11 && localLayers.some((l) => l.id === 'app-1.1')
-        ? [BASE_LAYER, RUNTIME_LAYER, APP_V1_1_LAYER]
-        : [BASE_LAYER, RUNTIME_LAYER, APP_V1_LAYER];
+    const isV11 = tagPart === ':1.1' || (tagPart === ':latest' && localLayers.some((l) => l.id === 'app-1.1'));
+    const sourceLayers = isV11
+      ? [BASE_LAYER, RUNTIME_LAYER, APP_V1_1_LAYER]
+      : [BASE_LAYER, RUNTIME_LAYER, APP_V1_LAYER];
 
     const existingIds = new Set(registryBlobs.map((b) => b.id));
     const nextStatuses: Record<string, LayerTransferStatus> = {};

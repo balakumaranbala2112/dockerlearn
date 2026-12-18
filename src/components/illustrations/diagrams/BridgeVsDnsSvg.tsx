@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Arrow, Container, GroupRegion, Label, Layer, Network, SvgArrowDefs } from '../primitives';
 import { StepControls } from '../StepControls';
 import { FloatingNodeCallout, type HotspotDetails } from '../FloatingNodeCallout';
@@ -52,6 +52,20 @@ export function BridgeVsDnsSvg() {
   const [selected, setSelected] = useState<string | null>(null);
   const mode = STEPS[step].mode;
 
+  useEffect(() => {
+    if (!playing) return;
+    const t = window.setInterval(() => {
+      setStep((s) => {
+        if (s + 1 >= STEPS.length) {
+          setPlaying(false);
+          return s;
+        }
+        return s + 1;
+      });
+    }, 2600);
+    return () => window.clearInterval(t);
+  }, [playing]);
+
   return (
     <div>
       <div className="mb-4 flex flex-wrap items-center justify-center gap-2">
@@ -90,9 +104,9 @@ export function BridgeVsDnsSvg() {
                   {
                     id: 'api',
                     label: 'api container',
-                    sublabel: 'Calls db:5432',
+                    sublabel: '1. Resolves "db" via DNS 127.0.0.11',
                     icon: 'container',
-                    arrowLabel: 'DNS lookup',
+                    arrowLabel: 'DNS returns 172.20.0.3',
                     fill: 'var(--brand-subtle)',
                     stroke: 'var(--brand)',
                     accent: 'var(--brand)',
@@ -101,10 +115,10 @@ export function BridgeVsDnsSvg() {
                   },
                   {
                     id: 'dns',
-                    label: 'Docker DNS 127.0.0.11',
-                    sublabel: 'Resolves db -> 172.20.0.3',
+                    label: 'User Bridge (app-net)',
+                    sublabel: 'Embedded DNS 127.0.0.11 -> 172.20.0.3',
                     icon: 'network',
-                    arrowLabel: 'TCP :5432',
+                    arrowLabel: 'Direct TCP :5432',
                     fill: 'var(--success-subtle)',
                     stroke: 'var(--success)',
                     accent: 'var(--success)',
@@ -114,7 +128,7 @@ export function BridgeVsDnsSvg() {
                   {
                     id: 'db',
                     label: 'db (Postgres)',
-                    sublabel: 'app-net bridge',
+                    sublabel: '172.20.0.3:5432',
                     icon: 'server',
                     fill: 'var(--ch-05-subtle)',
                     stroke: 'var(--ch-05)',
@@ -160,7 +174,7 @@ export function BridgeVsDnsSvg() {
         />
       ) : (
         <svg
-          viewBox="0 0 980 348"
+          viewBox="0 0 980 392"
           className="h-auto w-full select-none"
           role="img"
           aria-label="Default bridge vs user-defined bridge with embedded DNS"
@@ -169,47 +183,14 @@ export function BridgeVsDnsSvg() {
 
           {mode === 'user' ? (
             <g>
-              <GroupRegion
-                x={12}
-                y={10}
-                width={956}
-                height={254}
-                title="Bridge Network: app-net"
-                subtitle="172.20.0.0/16"
-                stroke="var(--ch-05)"
-                titleColor="var(--ch-05)"
-                fill="var(--surface)"
-                fillOpacity={0.22}
-              />
-              <Container
-                x={24}
-                y={48}
-                width={210}
-                height={110}
-                title="api container"
-                subtitle="Calls db:5432"
-                writableLabel="172.20.0.2"
-                active
-                onClick={() => setSelected('userBridge')}
-              />
-
-              <Arrow
-                x1={234}
-                y1={104}
-                x2={336}
-                y2={104}
-                label="DNS query"
-                animatePacket
-                color="var(--ch-05)"
-              />
-
+              {/* Embedded DNS Resolver above bridge control path */}
               <Layer
-                x={342}
-                y={60}
-                width={294}
-                height={88}
+                x={338}
+                y={12}
+                width={304}
+                height={74}
                 label="Docker DNS · 127.0.0.11"
-                sublabel="Returns db -> 172.20.0.3"
+                sublabel="Resolves db -> 172.20.0.3 (external queries -> upstream)"
                 fill="var(--success-subtle)"
                 stroke="var(--success)"
                 accent="var(--success)"
@@ -218,21 +199,60 @@ export function BridgeVsDnsSvg() {
                 onClick={() => setSelected('dns')}
               />
 
+              <GroupRegion
+                x={12}
+                y={104}
+                width={956}
+                height={224}
+                title="Bridge Network: app-net"
+                subtitle="172.20.0.0/16"
+                stroke="var(--ch-05)"
+                titleColor="var(--ch-05)"
+                fill="var(--surface)"
+                fillOpacity={0.22}
+              />
+
+              {/* Bidirectional DNS lookup between api and 127.0.0.11 */}
               <Arrow
-                x1={636}
-                y1={104}
-                x2={740}
-                y2={104}
-                label="TCP :5432"
+                x1={142}
+                y1={148}
+                x2={332}
+                y2={56}
+                label="1. DNS lookup: db?"
+                dashed
+                bidirectional
+                animatePacket={playing}
+                color="var(--success)"
+              />
+
+              <Container
+                x={32}
+                y={148}
+                width={230}
+                height={106}
+                title="api container"
+                subtitle="Connects to db:5432"
+                writableLabel="172.20.0.2"
+                active
+                onClick={() => setSelected('userBridge')}
+              />
+
+              {/* Direct L2 container-to-container TCP traffic across the bridge */}
+              <Arrow
+                x1={262}
+                y1={201}
+                x2={710}
+                y2={201}
+                label="2. Direct TCP :5432 (172.20.0.2 -> 172.20.0.3)"
                 animatePacket
                 color="var(--ch-05)"
               />
 
               <Container
-                x={746}
-                y={48}
-                width={210}
-                height={110}
+                x={716}
+                y={148}
+                width={230}
+                height={106}
                 title="db (Postgres)"
                 subtitle="--name db on app-net"
                 writableLabel="172.20.0.3"
@@ -241,74 +261,76 @@ export function BridgeVsDnsSvg() {
               />
 
               <Network
-                x={24}
-                y={204}
-                width={932}
-                height={48}
+                x={32}
+                y={268}
+                width={914}
+                height={46}
                 label="User-Defined Bridge: app-net (isolated from other bridges)"
                 subnet="172.20.0.0/16"
               />
               <Label
                 fromX={489}
-                fromY={148}
+                fromY={314}
                 toX={489}
-                toY={286}
-                title="Automatic name lookup"
-                subtitle="Also forwards public domain queries upstream"
+                toY={346}
+                title="Control-plane DNS lookup is separate from direct TCP packets over app-net"
+                subtitle="No DNS proxy bottleneck on database traffic"
                 align="center"
                 color="var(--success)"
               />
             </g>
           ) : (
             <g>
-              <Container
-                x={24}
-                y={48}
-                width={210}
-                height={110}
-                title="api container"
-                subtitle="db lookup FAILS"
-                writableLabel="172.17.0.2"
-                onClick={() => setSelected('docker0')}
-              />
-              <Arrow
-                x1={234}
-                y1={104}
-                x2={336}
-                y2={104}
-                label="No DNS"
-                dashed
-                color="var(--danger)"
-              />
-
               <Layer
-                x={342}
-                y={60}
-                width={294}
-                height={88}
+                x={338}
+                y={12}
+                width={304}
+                height={74}
                 label="Host /etc/resolv.conf"
-                sublabel="No container name records"
+                sublabel="External DNS only (no container name records)"
                 fill="var(--danger-subtle)"
                 stroke="var(--danger)"
                 accent="var(--danger)"
                 icon="branch"
                 onClick={() => setSelected('docker0')}
               />
+
               <Arrow
-                x1={636}
-                y1={104}
-                x2={740}
-                y2={104}
-                label="IP only"
+                x1={142}
+                y1={148}
+                x2={332}
+                y2={56}
+                label="db lookup NXDOMAIN"
                 dashed
                 color="var(--danger)"
               />
 
               <Container
-                x={746}
-                y={48}
-                width={210}
-                height={110}
+                x={32}
+                y={148}
+                width={230}
+                height={106}
+                title="api container"
+                subtitle="db hostname FAILS"
+                writableLabel="172.17.0.2"
+                onClick={() => setSelected('docker0')}
+              />
+
+              <Arrow
+                x1={262}
+                y1={201}
+                x2={710}
+                y2={201}
+                label="Manual IP only (172.17.0.3:5432)"
+                dashed
+                color="var(--danger)"
+              />
+
+              <Container
+                x={716}
+                y={148}
+                width={230}
+                height={106}
                 title="db (Postgres)"
                 subtitle="IP shifts on restart"
                 writableLabel="172.17.0.3"
@@ -316,18 +338,18 @@ export function BridgeVsDnsSvg() {
               />
 
               <Network
-                x={24}
-                y={204}
-                width={932}
-                height={48}
+                x={32}
+                y={268}
+                width={914}
+                height={46}
                 label="Legacy Default Bridge: docker0 (flat shared bridge)"
                 subnet="172.17.0.0/16"
               />
               <Label
                 fromX={489}
-                fromY={148}
+                fromY={314}
                 toX={489}
-                toY={260}
+                toY={346}
                 title="Always create a user-defined bridge"
                 subtitle="docker network create app-net"
                 align="center"

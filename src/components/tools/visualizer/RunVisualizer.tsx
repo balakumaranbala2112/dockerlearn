@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { INITIAL_RUN_FS, type FsNodeItem } from './presets';
 import { RunSceneCanvas, type ActiveRunContainer } from './RunSceneCanvas';
+import { useDockerSimStore } from '@/stores/useDockerSimStore';
 
 function cloneFs(): FsNodeItem[] {
   return INITIAL_RUN_FS.map((item) => ({ ...item }));
@@ -57,6 +58,11 @@ function inferPid1(image: string): string {
   return 'node dist/server.js';
 }
 
+const VALUE_FLAGS = new Set([
+  '--name', '-p', '--publish', '--memory', '-m', '--cpus', '--network',
+  '--net', '--user', '-u', '-e', '--env', '-v', '--volume', '--restart',
+]);
+
 function parseDockerRun(cmd: string): ActiveRunContainer {
   const tokens = cmd.match(/"[^"]+"|'[^']+'|\S+/g) ?? [];
   let name = 'app-1';
@@ -90,16 +96,11 @@ function parseDockerRun(cmd: string): ActiveRunContainer {
       cpuLimit = tokens[++i];
     } else if (t.startsWith('--cpus=')) {
       cpuLimit = t.slice(7);
-    } else if (
-      i >= 2 &&
-      !t.startsWith('-') &&
-      tokens[i - 1] !== '--name' &&
-      tokens[i - 1] !== '-p' &&
-      tokens[i - 1] !== '--publish' &&
-      tokens[i - 1] !== '--memory' &&
-      tokens[i - 1] !== '-m' &&
-      tokens[i - 1] !== '--cpus'
-    ) {
+    } else if (VALUE_FLAGS.has(t) && tokens[i + 1]) {
+      i += 1;
+    } else if (t.startsWith('-')) {
+      // flag
+    } else if (i >= 2) {
       image = t;
     }
   }
@@ -112,6 +113,7 @@ function parseDockerRun(cmd: string): ActiveRunContainer {
     containerPort,
     memoryLimit,
     cpuLimit,
+    stopped: false,
   };
 }
 
@@ -157,6 +159,7 @@ export function RunVisualizer() {
     if (cmd.startsWith('docker run')) {
       const next = parseDockerRun(cmd);
       setContainer(next);
+      useDockerSimStore.getState().runCommand(cmd);
       setFsItems(cloneFs());
       setTrafficActive(next.hostPort !== null);
       setPacketPulse((n) => n + 1);
@@ -169,20 +172,53 @@ export function RunVisualizer() {
       return;
     }
 
-    if (cmd.startsWith('docker rm') || cmd.startsWith('docker stop')) {
+    if (cmd.startsWith('docker stop')) {
+      if (!container) {
+        const msg = 'No container exists to stop.';
+        setWhatHappened(msg);
+        setTerminalLog((prev) => [...prev.slice(-5), `$ ${cmd}`, msg]);
+        return;
+      }
+      setContainer({ ...container, stopped: true });
+      useDockerSimStore.getState().runCommand(cmd);
+      setTrafficActive(false);
+      const msg = `Stopped "${container.name}" (Exited (0)): PID 1 and port listener shut down, while its thin writable lid (upperdir) stays on disk until docker rm!`;
+      setWhatHappened(msg);
+      setTerminalLog((prev) => [...prev.slice(-5), `$ ${cmd}`, msg]);
+      return;
+    }
+
+    if (cmd.startsWith('docker start')) {
+      if (!container) {
+        const msg = 'No container exists to start. Run docker run first.';
+        setWhatHappened(msg);
+        setTerminalLog((prev) => [...prev.slice(-5), `$ ${cmd}`, msg]);
+        return;
+      }
+      setContainer({ ...container, stopped: false });
+      useDockerSimStore.getState().runCommand(cmd);
+      setTrafficActive(container.hostPort !== null);
+      const msg = `Started "${container.name}" again: upperdir edits remained intact across stop/start.`;
+      setWhatHappened(msg);
+      setTerminalLog((prev) => [...prev.slice(-5), `$ ${cmd}`, msg]);
+      return;
+    }
+
+    if (cmd.startsWith('docker rm')) {
       const removedName = container?.name ?? 'container';
       setContainer(null);
+      useDockerSimStore.getState().runCommand(cmd);
       setFsItems(cloneFs());
       setTrafficActive(false);
-      const msg = `Stopped and removed "${removedName}". Its thin writable lid vanished; read-only image layers remain cached.`;
+      const msg = `Removed "${removedName}" via docker rm: its thin writable lid vanished permanently while read-only image layers stay cached.`;
       setWhatHappened(msg);
       setTerminalLog((prev) => [...prev.slice(-5), `$ ${cmd}`, msg]);
       return;
     }
 
     if (cmd.startsWith('curl')) {
-      if (!container) {
-        const msg = 'Connection refused: no container is running inside the Docker host.';
+      if (!container || container.stopped) {
+        const msg = 'Connection refused: no running container is listening on the Docker host.';
         setWhatHappened(msg);
         setTerminalLog((prev) => [...prev.slice(-5), `$ ${cmd}`, msg]);
         return;
@@ -201,6 +237,15 @@ export function RunVisualizer() {
         setTerminalLog((prev) => [...prev.slice(-5), `$ ${cmd}`, msg]);
       }
       return;
+    }
+
+    if (cmd === 'ls' || cmd.startsWith('ls ') || cmd.startsWith('cat ') || /^touch\s+/.test(cmd) || /^echo\s+/.test(cmd) || /^rm(?:\s+-\w+)?\s+/.test(cmd)) {
+      if (!container || container.stopped) {
+        const msg = `Error: cannot run shell command because the container is ${container?.stopped ? 'stopped (Exited)' : 'removed'}. Run "docker start" or "docker run" first.`;
+        setWhatHappened(msg);
+        setTerminalLog((prev) => [...prev.slice(-5), `$ ${cmd}`, msg]);
+        return;
+      }
     }
 
     if (cmd === 'ls' || cmd.startsWith('ls ')) {
@@ -364,11 +409,17 @@ export function RunVisualizer() {
         .filter((f) => f.deleted && f.path.includes('/.wh.'))
         .map((f) => f.path.replace('/.wh.', '/'))
     );
+    const upperPaths = new Set(
+      fsItems.filter((f) => f.layer === 'upper' && !f.deleted).map((f) => f.path)
+    );
     return fsItems.filter((item) => {
       if (activeLayerTarget === 'upper' && item.layer !== 'upper') return false;
       if (activeLayerTarget === 'lower' && item.layer !== 'lower') return false;
       if (activeLayerTarget === 'volume' && item.layer !== 'volume') return false;
-      return item.layer !== 'lower' || !whiteoutTargets.has(item.path) || activeLayerTarget === 'lower';
+      if (activeLayerTarget === 'all' && item.layer === 'lower') {
+        if (whiteoutTargets.has(item.path) || upperPaths.has(item.path)) return false;
+      }
+      return true;
     });
   }, [fsItems, activeLayerTarget]);
 

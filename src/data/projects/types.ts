@@ -46,6 +46,7 @@ export interface GuidedProject {
   level: 'Beginner' | 'Intermediate' | 'Advanced';
   summary: string;
   estimatedMinutes: number;
+  prerequisites?: string[];
   relatedDoc: string;
   steps: ProjectStep[];
 }

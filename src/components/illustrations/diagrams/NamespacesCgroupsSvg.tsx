@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Bracket, Container, Host, Label, Layer, SvgArrowDefs } from '../primitives';
 import { StepControls } from '../StepControls';
 import { FloatingNodeCallout, type HotspotDetails } from '../FloatingNodeCallout';
@@ -37,6 +37,20 @@ export function NamespacesCgroupsSvg() {
   const [playing, setPlaying] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!playing) return;
+    const t = window.setInterval(() => {
+      setStep((s) => {
+        if (s + 1 >= STEPS.length) {
+          setPlaying(false);
+          return s;
+        }
+        return s + 1;
+      });
+    }, 2400);
+    return () => window.clearInterval(t);
+  }, [playing]);
+
   return (
     <div>
       {isCompact ? (
@@ -58,9 +72,9 @@ export function NamespacesCgroupsSvg() {
             width={245}
             height={118}
             title="Container A (API)"
-            subtitle="Sees only PID 1 & eth0"
-            writableLabel="PID / NET / MNT walls"
-            active={step === 0}
+            subtitle="PID 1 · eth0 · Max 512M / 1.5 CPU"
+            writableLabel="Namespaces + cgroups"
+            active={step <= 1}
             onClick={() => setSelected('namespaces')}
           />
 
@@ -70,9 +84,9 @@ export function NamespacesCgroupsSvg() {
             width={245}
             height={118}
             title="Container B (Worker)"
-            subtitle="Max 512 MB · 1.5 CPU"
-            writableLabel="cgroups v2 budget"
-            active={step === 1}
+            subtitle="PID 1 · eth0 · Max 256M / 0.5 CPU"
+            writableLabel="Namespaces + cgroups"
+            active={step <= 1}
             onClick={() => setSelected('cgroups')}
           />
 

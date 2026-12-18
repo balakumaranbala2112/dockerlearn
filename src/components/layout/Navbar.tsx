@@ -191,15 +191,23 @@ export function Navbar() {
                   className="absolute left-0 top-full mt-2 w-[32rem] rounded-2xl bg-popover p-4 shadow-xl ring-1 ring-foreground/8"
                 >
                   <div className="mb-3 flex items-center justify-between px-2">
-                    <span className="font-mono text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    <span className="font-mono text-[13px] font-semibold uppercase tracking-wider text-muted-foreground">
                       9 Chapters · {TOTAL_LESSONS} Visual Lessons
                     </span>
-                    <Link
-                      to="/architecture"
-                      className="text-xs font-semibold text-brand hover:underline"
-                    >
-                      Architecture Lab
-                    </Link>
+                    <div className="flex items-center gap-3">
+                      <Link
+                        to="/guides"
+                        className="text-[13px] font-semibold text-foreground/80 hover:text-brand hover:underline"
+                      >
+                        Field Guides
+                      </Link>
+                      <Link
+                        to="/architecture"
+                        className="text-[13px] font-semibold text-brand hover:underline"
+                      >
+                        Architecture Lab
+                      </Link>
+                    </div>
                   </div>
                   <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
                     {CHAPTERS.map((ch) => (
@@ -245,11 +253,11 @@ export function Navbar() {
               </kbd>
             </button>
 
-            <nav aria-label="Secondary" className="hidden items-center gap-1 lg:flex">
+            <nav aria-label="Secondary" className="hidden items-center gap-0.5 lg:flex">
               <Link
                 to="/tools"
                 className={cn(
-                  'rounded-lg px-3 py-1.5 text-sm font-medium transition-colors',
+                  'rounded-lg px-2.5 py-1.5 text-sm font-medium transition-colors',
                   location.pathname.startsWith('/tools')
                     ? 'bg-surface text-foreground font-semibold'
                     : 'text-muted-foreground hover:bg-surface/80 hover:text-foreground'
@@ -260,7 +268,7 @@ export function Navbar() {
               <Link
                 to="/commands"
                 className={cn(
-                  'rounded-lg px-3 py-1.5 text-sm font-medium transition-colors',
+                  'rounded-lg px-2.5 py-1.5 text-sm font-medium transition-colors',
                   location.pathname.startsWith('/commands')
                     ? 'bg-surface text-foreground font-semibold'
                     : 'text-muted-foreground hover:bg-surface/80 hover:text-foreground'
@@ -271,13 +279,35 @@ export function Navbar() {
               <Link
                 to="/projects"
                 className={cn(
-                  'rounded-lg px-3 py-1.5 text-sm font-medium transition-colors',
+                  'rounded-lg px-2.5 py-1.5 text-sm font-medium transition-colors',
                   location.pathname.startsWith('/projects')
                     ? 'bg-surface text-foreground font-semibold'
                     : 'text-muted-foreground hover:bg-surface/80 hover:text-foreground'
                 )}
               >
                 Projects
+              </Link>
+              <Link
+                to="/challenges"
+                className={cn(
+                  'rounded-lg px-2.5 py-1.5 text-sm font-medium transition-colors',
+                  location.pathname.startsWith('/challenges')
+                    ? 'bg-surface text-foreground font-semibold'
+                    : 'text-muted-foreground hover:bg-surface/80 hover:text-foreground'
+                )}
+              >
+                Challenges
+              </Link>
+              <Link
+                to="/guides"
+                className={cn(
+                  'rounded-lg px-2.5 py-1.5 text-sm font-medium transition-colors',
+                  location.pathname.startsWith('/guides')
+                    ? 'bg-surface text-foreground font-semibold'
+                    : 'text-muted-foreground hover:bg-surface/80 hover:text-foreground'
+                )}
+              >
+                Guides
               </Link>
             </nav>
 
@@ -407,6 +437,30 @@ export function Navbar() {
                 className="flex min-h-[44px] items-center rounded-md px-3 text-sm font-medium text-foreground hover:text-brand"
               >
                 Architecture Lab
+              </Link>
+              <Link
+                to="/challenges"
+                className="flex min-h-[44px] items-center rounded-md px-3 text-sm font-medium text-foreground hover:text-brand"
+              >
+                Fix-It Challenges
+              </Link>
+              <Link
+                to="/guides"
+                className="flex min-h-[44px] items-center rounded-md px-3 text-sm font-medium text-foreground hover:text-brand"
+              >
+                Field Guides
+              </Link>
+              <Link
+                to="/glossary"
+                className="flex min-h-[44px] items-center rounded-md px-3 text-sm font-medium text-foreground hover:text-brand"
+              >
+                Docker Glossary
+              </Link>
+              <Link
+                to="/cheatsheet"
+                className="flex min-h-[44px] items-center rounded-md px-3 text-sm font-medium text-foreground hover:text-brand"
+              >
+                Cheat Sheet
               </Link>
               <Link
                 to="/progress"

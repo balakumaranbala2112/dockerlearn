@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Canvas } from '@react-three/fiber';
-import { OrbitControls, RoundedBox } from '@react-three/drei';
+import { Html, OrbitControls, RoundedBox } from '@react-three/drei';
 import { useThemeStore } from '@/stores/useThemeStore';
 
 interface LayerInfo {
@@ -140,6 +140,21 @@ export function ExplodedLayersScene3D() {
                     transparent={!layer.readOnly}
                     opacity={layer.readOnly ? 1 : 0.88}
                   />
+                  <Html
+                    position={[1.55, 0, 0]}
+                    center
+                    style={{ pointerEvents: 'none', whiteSpace: 'nowrap' }}
+                  >
+                    <span
+                      className={`rounded px-1.5 py-0.5 font-mono text-xs font-semibold shadow-xs ${
+                        isSelected
+                          ? 'bg-primary text-primary-foreground'
+                          : 'bg-background/90 text-foreground'
+                      }`}
+                    >
+                      {layer.readOnly ? layer.title.split('(')[0].trim() : 'RW Lid (upperdir)'}
+                    </span>
+                  </Html>
                 </RoundedBox>
               );
             })}
@@ -183,7 +198,7 @@ export function ExplodedLayersScene3D() {
                   : 'bg-surface text-muted-foreground hover:text-foreground'
               }`}
             >
-              L{idx + 1}
+              {layer.readOnly ? `L${idx + 1}` : 'RW Lid'}
             </button>
           ))}
         </div>

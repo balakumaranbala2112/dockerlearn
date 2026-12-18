@@ -14,12 +14,12 @@ export const dockerComposeDiagram: FlowDiagramDefinition = compileDiagramSpec({
   nodes: [
     {
       id: 'compose-yaml',
-      label: 'compose.yaml + .env',
-      sublabel: 'Declarative Stack Spec',
-      layerTag: 'Spec',
+      label: 'compose.yaml -> Compose CLI',
+      sublabel: 'Declarative Stack Spec -> Engine REST API',
+      layerTag: 'Control Plane',
       category: 'compose',
-      description: 'Defines services, build contexts, ports, environment variables, healthchecks, networks, and volumes.',
-      details: ['Replaces error-prone multi-command shell scripts.'],
+      description: 'Docker Compose CLI reads compose.yaml + .env, builds the dependency graph, and sends REST calls to /var/run/docker.sock.',
+      details: ['Tags created resources with com.docker.compose.project labels so docker compose down removes only that project.'],
       cliCommand: 'docker compose up -d --build',
     },
     {

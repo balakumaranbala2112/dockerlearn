@@ -16,6 +16,14 @@ import { PageContainer } from '@/components/layout/PageContainer';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  verifyChallenge01,
+  verifyChallenge02,
+  verifyChallenge03,
+  verifyChallenge04,
+  verifyChallenge05,
+  verifyChallenge06,
+} from '@/lib/challengeValidators';
 import { useLearningStore } from '@/stores/useLearningStore';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { cn } from '@/lib/utils';
@@ -47,10 +55,7 @@ const CHALLENGES: FixChallenge[] = [
   nginx:1.27-alpine`,
     hint: 'Stock Nginx listens inside the container on port 80, not port 3000!',
     explanation: 'Docker port mapping uses -p HOST_PORT:CONTAINER_PORT. Fix it to -p 8080:80.',
-    verify: (code) =>
-      /-p\s+8080:80\b/.test(code)
-        ? { passed: true, message: 'Fixed! Host port 8080 now forwards cleanly to Nginx container port 80.' }
-        : { passed: false, message: 'Traffic still targets port 3000 inside the container instead of Nginx port 80.' },
+    verify: verifyChallenge01,
   },
   {
     id: 'challenge-02',
@@ -66,10 +71,7 @@ USER 10001:10001
 CMD node dist/server.js`,
     hint: 'Shell-form CMD wraps Node in /bin/sh -c, swallowing SIGTERM. Use JSON exec form CMD ["node", "dist/server.js"].',
     explanation: 'JSON exec form launches Node directly as PID 1 so SIGTERM drains active HTTP connections immediately.',
-    verify: (code) =>
-      /CMD\s*\[\s*["']node["']\s*,\s*["']dist\/server\.js["']\s*\]/.test(code)
-        ? { passed: true, message: 'Fixed! JSON exec-form CMD delivers SIGTERM directly to Node.js.' }
-        : { passed: false, message: 'Still using shell-form CMD; convert to JSON array exec form.' },
+    verify: verifyChallenge02,
   },
   {
     id: 'challenge-03',
@@ -87,10 +89,7 @@ CMD node dist/server.js`,
     image: mongo:7.0`,
     hint: 'Inside the api container, localhost points to api itself. Replace localhost with the Compose service DNS name `mongo`.',
     explanation: 'Compose bridge DNS resolves sibling containers by service name (`mongodb://mongo:27017/mydb`).',
-    verify: (code) =>
-      /mongodb:\/\/mongo:27017\/mydb/.test(code) && !/localhost:27017/.test(code)
-        ? { passed: true, message: 'Fixed! API now resolves the mongo container via Compose embedded DNS.' }
-        : { passed: false, message: 'API still points to localhost:27017 instead of the mongo service name.' },
+    verify: verifyChallenge03,
   },
   {
     id: 'challenge-04',
@@ -106,15 +105,7 @@ RUN npm ci --omit=dev
 CMD ["node", "server.js"]`,
     hint: 'Copy package.json / package*.json BEFORE `RUN npm ci --omit=dev`, then copy the rest of the source (`COPY . .`) AFTER npm ci.',
     explanation: 'Separating dependency manifests from app code preserves the heavy npm ci cache layer across daily edits.',
-    verify: (code) => {
-      const idxPkg = code.search(/COPY\s+package[^\n]+/i);
-      const idxNpm = code.search(/RUN\s+npm\s+ci/i);
-      const idxAll = code.search(/COPY\s+\.\s+\./i);
-      if (idxPkg !== -1 && idxNpm !== -1 && idxAll !== -1 && idxPkg < idxNpm && idxNpm < idxAll) {
-        return { passed: true, message: 'Fixed! Manifests are copied first, npm ci stays cached across code changes!' };
-      }
-      return { passed: false, message: 'Ensure COPY package*.json comes BEFORE RUN npm ci, and COPY . . comes AFTER RUN npm ci.' };
-    },
+    verify: verifyChallenge04,
   },
   {
     id: 'challenge-05',
@@ -130,10 +121,7 @@ COPY . .
 CMD ["node", "server.js"]`,
     hint: 'Delete the hardcoded ENV DB_PASSWORD secret from the Dockerfile (use runtime /run/secrets or secret files instead).',
     explanation: 'Never bake credentials into ENV or ARG inside Dockerfiles; inject runtime secrets outside image layers.',
-    verify: (code) =>
-      !/prod_secret_991/.test(code) && !/ENV\s+DB_PASSWORD=/i.test(code)
-        ? { passed: true, message: 'Fixed! Hardcoded credential removed from Dockerfile layers.' }
-        : { passed: false, message: 'Hardcoded DB_PASSWORD secret still exists inside the Dockerfile.' },
+    verify: verifyChallenge05,
   },
   {
     id: 'challenge-06',
@@ -153,10 +141,7 @@ CMD ["node", "server.js"]`,
       test: ["CMD-SHELL", "pg_isready -U postgres"]`,
     hint: 'Change `depends_on` on `api` to `condition: service_healthy` under `db:`.',
     explanation: 'Waiting for `condition: service_healthy` holds API startup until `pg_isready` returns 0.',
-    verify: (code) =>
-      /condition:\s*service_healthy/.test(code)
-        ? { passed: true, message: 'Fixed! Compose now waits for Postgres healthcheck readiness before launching api.' }
-        : { passed: false, message: 'depends_on still waits only for container start instead of condition: service_healthy.' },
+    verify: verifyChallenge06,
   },
 ];
 
@@ -192,11 +177,14 @@ export function ChallengesPage() {
             <ArrowLeft className="h-3.5 w-3.5" />
             Back to Interactive Tools
           </Link>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Badge variant="brand" className="font-mono">
               Diagnostic Incidents
             </Badge>
-            <span className="font-mono text-xs text-muted-foreground">
+            <Badge variant="outline" className="font-mono text-[13px]">
+              Client-Side Structural Validator
+            </Badge>
+            <span className="font-mono text-[13px] text-muted-foreground">
               {completedChallengeIds.length} / {CHALLENGES.length} fixed (+60 XP each)
             </span>
           </div>

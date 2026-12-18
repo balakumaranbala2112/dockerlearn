@@ -55,10 +55,10 @@ export const sections = [
   id="try-it"
   title="Observe Host Network Interfaces Inside a Container"
   goal="Notice that eth0 isn't a 172.17.x container IP; you see the real host server interfaces (like ens5 and docker0) directly."
-  command="docker run --rm --network host alpine ip -brief addr"
-  output={`lo               UNKNOWN        127.0.0.1/8 ::1/128
-ens5             UP             10.0.1.42/24
-docker0          UP             172.17.0.1/16`}
+  command="docker run --rm --network host alpine ip addr show"
+  output={`1: lo: <LOOPBACK,UP,LOWER_UP> ... inet 127.0.0.1/8 scope host lo
+2: ens5: <BROADCAST,MULTICAST,UP,LOWER_UP> ... inet 10.0.1.42/24 scope global ens5
+3: docker0: <NO-CARRIER,BROADCAST,MULTICAST,UP> ... inet 172.17.0.1/16 scope global docker0`}
 />
 
 <ConceptExplanation

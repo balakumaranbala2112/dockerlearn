@@ -104,10 +104,12 @@ export const sections = [
     <code>lowerdir</code> stays pure.
   </p>
   <p>
-    To delete a read-only image file like <code>config.yaml</code> without changing lower layers,
-    OverlayFS creates a special zero-byte marker (character device <code>0/0</code>) named{' '}
-    <code>.wh.config.yaml</code> inside <code>upperdir</code>, and marks recreated directories with{' '}
-    <code>trusted.overlay.opaque=&quot;y&quot;</code>, so the merged view hides the old files.
+    To delete a read-only image file like <code>config.yaml</code> without altering shared lower layers,
+    live Linux <code>overlay2</code> creates a special zero-byte character device (<code>0/0</code>){' '}
+    inside <code>upperdir</code> carrying the <strong>exact same filename</strong> (
+    <code>config.yaml</code>), and marks recreated directories with{' '}
+    <code>trusted.overlay.opaque=&quot;y&quot;</code>. When exporting or serializing layers into OCI
+    image tarballs, tools represent that deletion using a <code>.wh.config.yaml</code> whiteout file.
   </p>
 </GoDeeper>
 
@@ -170,7 +172,7 @@ docker diff n-fs`,
       question: 'Which statements accurately describe the OverlayFS directories behind a running container?',
       options: [
         'lowerdir holds immutable read-only image layers shared across every container using that image',
-        'upperdir stores new files, modified copy-up files, and .wh.* whiteout markers for one container',
+        'upperdir stores new files, modified copy-up files, and 0/0 character-device whiteout markers (serialized as .wh.* in tarballs) for one container',
         'merged combines lowerdir and upperdir into the single / folder tree seen inside the container',
         'workdir automatically preserves database tables permanently after docker rm',
       ],

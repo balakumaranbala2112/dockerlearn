@@ -359,6 +359,217 @@ test('cheat sheet Markdown and PDF generators produce non-empty outputs with eve
     for (const cat of selected) {
       assert.ok(extractedText.includes(cat.toUpperCase()), `PDF output missing category "${cat}"`);
     }
+
+    // P3 Gate 1: Glossary integrity across all 74 MDX files (via getGlossaryEntry + aliases)
+    const glossaryMod = await server.ssrLoadModule('/src/data/glossary.ts');
+    assert.ok(Object.keys(glossaryMod.GLOSSARY).length >= 40, 'Expected populated glossary dictionary');
+    const mdxFiles = walkFiles(path.join(ROOT, 'src/content'), '.mdx');
+    const missingGlossary = [];
+    for (const file of mdxFiles) {
+      const text = fs.readFileSync(file, 'utf8');
+      for (const m of text.matchAll(/<GlossaryTerm\s+term=(?:"([^"]+)"|'([^']+)'|\{'([^']+)'\}|\{"([^"]+)"\})/g)) {
+        const key = m[1] ?? m[2] ?? m[3] ?? m[4];
+        if (key && !glossaryMod.getGlossaryEntry(key)) {
+          missingGlossary.push(`${path.basename(file)}:${key}`);
+        }
+      }
+    }
+    assert.deepEqual(
+      missingGlossary,
+      [],
+      `Found unresolved <GlossaryTerm> references: ${missingGlossary.join(', ')}`
+    );
+
+    // P3 Gate 2: Command Reference -> Simulator parity across all 138+ examples
+    const simMod = await server.ssrLoadModule('/src/lib/dockerSim/engine.ts');
+    const cmdMod = await server.ssrLoadModule('/src/data/commands.ts');
+    const cmdExamples = cmdMod.DOCKER_COMMANDS.filter((c) => Boolean(c && c.example));
+    assert.ok(cmdExamples.length >= 120, `Expected >= 120 command examples, got ${cmdExamples.length}`);
+    const parityFailures = [];
+    for (const item of cmdExamples) {
+      const cmd = item.example;
+      const base = simMod.createInitialSimState();
+      const cName = /(?:--name(?:\s+|=))([^\s"']+)/.exec(cmd)?.[1];
+      const cNet = /network\s+create\b.*?([^\s-][^\s]*)\s*$/.exec(cmd)?.[1];
+      const cVol = /volume\s+create\b.*?([^\s-][^\s]*)\s*$/.exec(cmd)?.[1];
+      const seededState = {
+        ...base,
+        networks: [
+          ...base.networks,
+          ...(cNet === 'app-net'
+            ? []
+            : [{ name: 'app-net', driver: 'bridge', subnet: '172.19.0.0/16', internal: false }]),
+        ],
+        volumes:
+          cVol === 'pgdata'
+            ? []
+            : [{ name: 'pgdata', driver: 'local', mountpoint: '/var/lib/docker/volumes/pgdata/_data' }],
+        containers: [
+          {
+            id: '4e9b2f81d1c0a3a89d60f4b7e5f2b311',
+            name: 'web',
+            image: 'nginx:alpine',
+            status: 'Up 1 minute',
+            ports: ['0.0.0.0:8080->80/tcp'],
+            network: 'bridge',
+            volumes: [],
+            env: {},
+            cmd: 'nginx',
+            logs: ['ok'],
+          },
+          {
+            id: '8d1a00249c1b91e20a7b8c1d4e9b2f81',
+            name: 'api',
+            image: 'node:20-alpine',
+            status: 'Up 1 minute',
+            ports: ['0.0.0.0:3000->3000/tcp'],
+            network: 'app-net',
+            volumes: [],
+            env: { NODE_ENV: 'production', PORT: '3000' },
+            cmd: 'node',
+            logs: ['ok'],
+          },
+          {
+            id: '91c8f10ab402123456789abcdef01234',
+            name: 'db',
+            image: 'postgres:16-alpine',
+            status: 'Up 1 minute',
+            ports: [],
+            network: 'app-net',
+            volumes: ['pgdata:/var/lib/postgresql/data'],
+            env: { POSTGRES_USER: 'postgres' },
+            cmd: 'postgres',
+            logs: ['ok'],
+          },
+          {
+            id: 'a7c4e91f02b834567890fedcba123456',
+            name: 'redis',
+            image: 'redis:7-alpine',
+            status: 'Up 1 minute',
+            ports: ['6379/tcp'],
+            network: 'bridge',
+            volumes: [],
+            env: {},
+            cmd: 'redis-server',
+            logs: ['Ready to accept connections tcp'],
+          },
+        ].filter((c) => c.name !== cName),
+      };
+      const res = simMod.executeSimulatedDockerCommand(seededState, cmd);
+      if (res.isError) {
+        parityFailures.push(`${item.id} (${cmd}): ${res.output}`);
+      }
+    }
+    assert.deepEqual(
+      parityFailures,
+      [],
+      `Command Reference examples failed simulator execution:\n${parityFailures.join('\n')}`
+    );
+
+    // P3 Gate 3: Dockerfile Builder exhaustive language x base x option matrix
+    const builderMod = await server.ssrLoadModule('/src/lib/dockerfileBuilder/generator.ts');
+    let matrixCombos = 0;
+    for (const [langKey, langMeta] of Object.entries(builderMod.BUILDER_LANGUAGES)) {
+      for (const baseImage of langMeta.supportedBases) {
+        for (const pkg of langMeta.packageManagers) {
+          for (const fw of langMeta.frameworks) {
+            for (const multiStage of [false, true]) {
+              for (const nonRoot of [false, true]) {
+                for (const healthcheck of [false, true]) {
+                  matrixCombos += 1;
+                  const out = builderMod.generateBuilderOutputs({
+                    language: langKey,
+                    version: langMeta.versions[0],
+                    framework: fw.id,
+                    packageManager: pkg.id,
+                    port: fw.defaultPort,
+                    startCommand: fw.defaultCmd,
+                    baseImage,
+                    multiStage,
+                    nonRoot,
+                    healthcheck,
+                  });
+                  const dfText = out.optimizedLines.map((l) => l.text).join('\n');
+                  assert.ok(dfText.includes('FROM '), `Missing FROM for ${langKey}/${baseImage}`);
+                  assert.ok(dfText.includes('CMD ['), `Missing exec-form CMD for ${langKey}/${baseImage}`);
+
+                  if (nonRoot) {
+                    assert.ok(
+                      /^USER\s+\S+/m.test(dfText),
+                      `Missing USER directive when nonRoot=true (${langKey}/${baseImage}/${pkg.id})`
+                    );
+                  }
+
+                  const stages = dfText.split(/\nFROM\s+/);
+                  const finalStage = stages[stages.length - 1] ?? '';
+                  if (baseImage === 'distroless') {
+                    assert.ok(
+                      !/^RUN\s+/m.test(finalStage),
+                      `Distroless final stage must not execute shell RUN (${langKey}/${pkg.id})`
+                    );
+                    assert.ok(
+                      !/^HEALTHCHECK\s+/m.test(finalStage),
+                      `Distroless stage must omit shell HEALTHCHECK (${langKey})`
+                    );
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    assert.ok(matrixCombos >= 100, `Expected >= 100 builder combinations verified, ran ${matrixCombos}`);
+
+    // P3 Gate 4: Chapter Final Tests & Challenges AST Validators integrity
+    const quizMod = await server.ssrLoadModule('/src/data/quizzes/chapterTests.ts');
+    assert.equal(quizMod.CHAPTER_FINAL_TESTS.length, 9, 'Expected 9 chapter final tests');
+    for (const chTest of quizMod.CHAPTER_FINAL_TESTS) {
+      assert.ok(chTest.questions.length >= 6, `Expected >= 6 questions in Ch ${chTest.chapterNumber} test`);
+      for (const q of chTest.questions) {
+        const qType = q.type ?? 'multiple-choice';
+        assert.ok(q.question && q.explanation, `Missing prompt/explanation in Ch ${chTest.chapterNumber}`);
+        if (qType === 'multiple-choice') {
+          assert.ok(q.correctIndex >= 0 && q.correctIndex < q.options.length);
+        } else if (qType === 'multi-select') {
+          assert.ok(q.correctIndices.length >= 1 && q.correctIndices.every((i) => i >= 0 && i < q.options.length));
+        } else if (qType === 'order-steps') {
+          const sorted = [...q.correctOrder].sort((a, b) => a - b);
+          assert.equal(sorted.length, q.steps.length);
+          assert.ok(sorted.every((v, i) => v === i));
+        } else if (qType === 'fill-command') {
+          assert.ok(q.template.includes('____') && q.answer);
+        } else if (qType === 'spot-bug') {
+          assert.ok(q.buggyLineIndex >= 0 && q.buggyLineIndex < q.lines.length);
+        }
+      }
+    }
+
+    const valMod = await server.ssrLoadModule('/src/lib/challengeValidators.ts');
+    assert.equal(valMod.verifyChallenge01('docker run -d --name web-portal -p 8080:3000 nginx').passed, false);
+    assert.equal(valMod.verifyChallenge01('docker run -d --name web-portal -p 127.0.0.1:8080:80 nginx').passed, true);
+    assert.equal(valMod.verifyChallenge02('CMD node dist/server.js').passed, false);
+    assert.equal(valMod.verifyChallenge02('CMD ["node", "dist/server.js"]').passed, true);
+    assert.equal(
+      valMod.verifyChallenge03('services:\n  api:\n    environment:\n      MONGO_URI: mongodb://localhost:27017/mydb\n  mongo:\n    image: mongo:7').passed,
+      false
+    );
+    assert.equal(
+      valMod.verifyChallenge03('services:\n  api:\n    environment:\n      MONGO_URI: mongodb://mongo:27017/mydb\n  mongo:\n    image: mongo:7').passed,
+      true
+    );
+    assert.equal(valMod.verifyChallenge04('FROM node:22\nCOPY . .\nRUN npm ci').passed, false);
+    assert.equal(valMod.verifyChallenge04('FROM node:22\nCOPY package*.json ./\nRUN npm ci\nCOPY server.js ./').passed, true);
+    assert.equal(valMod.verifyChallenge05('FROM node:22\nENV DB_PASSWORD=prod_secret_991\nCOPY . .').passed, false);
+    assert.equal(valMod.verifyChallenge05('FROM node:22\nENV DB_PASSWORD_FILE=/run/secrets/db_pw\nCOPY . .').passed, true);
+    assert.equal(
+      valMod.verifyChallenge06('services:\n  api:\n    depends_on:\n      - db\n  db:\n    healthcheck:\n      test: ["CMD-SHELL", "pg_isready"]').passed,
+      false
+    );
+    assert.equal(
+      valMod.verifyChallenge06('services:\n  api:\n    depends_on:\n      db:\n        condition: service_healthy\n  db:\n    healthcheck:\n      test: ["CMD-SHELL", "pg_isready"]').passed,
+      true
+    );
   } finally {
     await server.close();
   }

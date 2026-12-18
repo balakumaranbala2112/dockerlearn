@@ -66,13 +66,37 @@ export function CacheSimulatorPage() {
     setSteps(copy);
   };
 
+  const seenCopyIdx = steps.findIndex(
+    (s) => s.instruction.startsWith('COPY package') || s.instruction === 'COPY . .'
+  );
+  const seenSrcIdx = steps.findIndex(
+    (s) => s.instruction.startsWith('COPY src') || s.instruction === 'COPY . .'
+  );
+  const hasIgnoreAll = steps.every((s) => s.instruction !== 'COPY . .');
+
   let cascadeInvalidated = false;
   let totalRebuildSec = 0;
 
-  const evaluated = steps.map((step) => {
+  const evaluated = steps.map((step, idx) => {
+    const missingManifestOrder =
+      step.instruction === 'RUN npm ci' && (seenCopyIdx === -1 || idx < seenCopyIdx);
+    const missingSourceOrder =
+      step.instruction === 'RUN npm run build' && (seenSrcIdx === -1 || idx < seenSrcIdx);
+
+    if (missingManifestOrder || missingSourceOrder) {
+      return {
+        ...step,
+        status: 'error' as const,
+        errorReason: missingManifestOrder
+          ? 'Build error: package.json has not been copied into /app yet.'
+          : 'Build error: source files have not been copied into /app yet.',
+      };
+    }
+
     const directlyChanged =
       (editedEvent === 'source' && step.dependsOn === 'source') ||
-      (editedEvent === 'deps' && (step.dependsOn === 'deps' || step.instruction === 'COPY . .'));
+      (editedEvent === 'deps' && (step.dependsOn === 'deps' || step.instruction === 'COPY . .')) ||
+      (editedEvent === 'readme' && !hasIgnoreAll && step.instruction === 'COPY . .');
 
     let status: 'hit' | 'changed' | 'cascade' = 'hit';
     if (directlyChanged) {
@@ -86,10 +110,11 @@ export function CacheSimulatorPage() {
       totalRebuildSec += step.seconds;
     }
 
-    return { ...step, status };
+    return { ...step, status, errorReason: undefined };
   });
 
   const hitCount = evaluated.filter((s) => s.status === 'hit').length;
+  const errorCount = evaluated.filter((s) => s.status === 'error').length;
 
   return (
     <PageContainer>
@@ -101,10 +126,13 @@ export function CacheSimulatorPage() {
           <ArrowLeft className="h-3.5 w-3.5" />
           Back to Interactive Tools
         </Link>
-        <div>
+        <div className="flex flex-wrap items-center gap-2">
           <Badge variant="brand" className="font-mono">
             BuildKit Cache Visualizer
           </Badge>
+          <span className="rounded-full bg-surface px-2.5 py-0.5 font-mono text-xs text-muted-foreground">
+            Simulated Browser Sandbox
+          </span>
         </div>
         <h1 className="font-display text-2xl font-bold tracking-tight sm:text-3xl">
           Dockerfile Layer Cache Simulator
@@ -130,7 +158,13 @@ export function CacheSimulatorPage() {
                 [
                   { id: 'source', label: 'Edit src/server.ts (daily code edit)', sub: 'Invalidates steps referencing source code' },
                   { id: 'deps', label: 'Update package.json (new library)', sub: 'Invalidates manifest copy + install steps' },
-                  { id: 'readme', label: 'Edit README.md (.dockerignore excluded)', sub: 'All layers remain CACHED' },
+                  {
+                    id: 'readme',
+                    label: 'Edit README.md',
+                    sub: hasIgnoreAll
+                      ? 'Excluded cleanly by .dockerignore -> all cached'
+                      : 'COPY . . pulls README.md in unless ignored -> busts cache!',
+                  },
                 ] as const
               ).map((ev) => (
                 <button
@@ -191,7 +225,9 @@ export function CacheSimulatorPage() {
                 {totalRebuildSec.toFixed(1)}s
               </div>
               <div className="text-xs text-prose">
-                {hitCount} / {steps.length} layers reused from cache
+                {errorCount > 0
+                  ? `${errorCount} invalid order error(s) detected`
+                  : `${hitCount} / ${steps.length} layers reused from cache`}
               </div>
             </CardContent>
           </Card>
@@ -215,7 +251,8 @@ export function CacheSimulatorPage() {
                     'flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center',
                     step.status === 'hit' && 'bg-success-subtle/15',
                     step.status === 'changed' && 'bg-warning-subtle/30',
-                    step.status === 'cascade' && 'bg-danger-subtle/20'
+                    step.status === 'cascade' && 'bg-danger-subtle/20',
+                    step.status === 'error' && 'bg-danger-subtle/40'
                   )}
                 >
                   <div className="min-w-0 flex-1 space-y-1">
@@ -225,7 +262,9 @@ export function CacheSimulatorPage() {
                         {step.instruction}
                       </code>
                     </div>
-                    <p className="text-xs text-muted-foreground">{step.note}</p>
+                    <p className={cn('text-xs', step.status === 'error' ? 'font-medium text-danger' : 'text-muted-foreground')}>
+                      {step.errorReason ?? step.note}
+                    </p>
                   </div>
 
                   <div className="flex shrink-0 items-center gap-2">
@@ -235,10 +274,12 @@ export function CacheSimulatorPage() {
                         'font-mono text-xs gap-1',
                         step.status === 'hit' && 'border-success/50 text-success',
                         step.status === 'changed' && 'border-warning/60 text-warning',
-                        step.status === 'cascade' && 'border-danger/60 text-danger'
+                        (step.status === 'cascade' || step.status === 'error') && 'border-danger/60 text-danger'
                       )}
                     >
-                      {step.status === 'hit' ? (
+                      {step.status === 'error' ? (
+                        <>BUILD ERROR</>
+                      ) : step.status === 'hit' ? (
                         <>
                           <CheckCircle2 className="h-3 w-3" />
                           CACHED (0s)

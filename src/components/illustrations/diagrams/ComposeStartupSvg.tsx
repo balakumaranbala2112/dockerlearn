@@ -12,6 +12,12 @@ const DETAILS: Record<string, HotspotDetails> = {
     description: 'Compose creates networks and named volumes first so every container joins the right DNS namespace at boot.',
     cliCommand: 'docker compose up -d',
   },
+  volume: {
+    title: 'pgdata (Named Volume)',
+    subtitle: 'Host-Managed Persistent Storage',
+    description: 'Mounted into /var/lib/postgresql/data so database tables survive docker compose down and container upgrades.',
+    cliCommand: 'docker volume ls',
+  },
   db: {
     title: 'db (Postgres + HEALTHCHECK)',
     subtitle: 'pg_isready -U postgres',

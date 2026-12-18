@@ -46,10 +46,12 @@ export const sections = [
 
   db:
     image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: \${POSTGRES_PASSWORD:-dev}
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -65,13 +67,14 @@ volumes:
 
   <CodeBlock
     language="yaml"
-    filename="compose.override.yaml (Auto-Loaded Locally)"
-    code={`# Automatically merged when you run plain "docker compose up"
+    filename="compose.override.yaml (Merged by compose up; Watch With --watch)"
+    code={`# Merged automatically by "docker compose up" (add "--watch" or run "docker compose watch" to activate file sync)
 services:
   api:
     build:
       context: ./api
       target: dev
+    command: ["node", "--watch", "src/server.js"]
     ports:
       - "3000:3000"
     environment:
@@ -219,6 +222,13 @@ services:
     note: 'Always specify -f explicitly in CI/CD so compose.override.yaml never merges in prod.',
     code: `docker compose -f compose.yaml -f compose.prod.yaml up -d`,
   }}
+/>
+
+<PlaygroundCallout
+  title="Explore Compose Profiles, Include & Live Watch"
+  description="See modular compose.yaml patterns, profiles, and develop.watch hot-syncing in the Compose Field Guide."
+  to="/guides"
+  buttonLabel="Open Compose Field Guide"
 />
 
 <RecapCard

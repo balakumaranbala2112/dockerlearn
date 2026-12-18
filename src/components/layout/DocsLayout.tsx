@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronRight, PanelLeft } from 'lucide-react';
+import { ChevronDown, ChevronRight, PanelLeft } from 'lucide-react';
 import { ChapterSidebar } from '@/components/navigation/ChapterSidebar';
 import { MobileDocsDrawer } from '@/components/navigation/MobileDocsDrawer';
 import { TableOfContents, type TocSection } from '@/components/navigation/TableOfContents';
@@ -27,10 +27,12 @@ export function DocsLayout({
   children,
 }: DocsLayoutProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [compactTocOpen, setCompactTocOpen] = useState(false);
   const [readingProgress, setReadingProgress] = useState(0);
   const chapterTheme = getChapterTheme(chapterNumber);
 
   useEffect(() => {
+    setCompactTocOpen(false);
     const updateScroll = () => {
       const scrollTop = window.scrollY;
       const docHeight = document.documentElement.scrollHeight - window.innerHeight;
@@ -99,6 +101,35 @@ export function DocsLayout({
         {/* Center Content (~68ch comfortable reading column) */}
         <div className="min-w-0 flex-1 overflow-x-clip">
           <div className="mx-auto w-full max-w-[46rem] px-5 py-8 sm:px-8 lg:py-12">
+            {/* Compact On-This-Page drawer for viewports below xl (1280px) */}
+            {tocSections.length > 0 && (
+              <div className="mb-6 xl:hidden">
+                <button
+                  type="button"
+                  onClick={() => setCompactTocOpen((o) => !o)}
+                  aria-expanded={compactTocOpen}
+                  className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl bg-surface/80 px-4 py-2 text-xs font-semibold text-foreground hover:bg-surface transition-colors cursor-pointer"
+                >
+                  <span>On this page ({readingProgress}% read)</span>
+                  <ChevronDown
+                    className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${
+                      compactTocOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+                {compactTocOpen && (
+                  <div className="mt-2 rounded-xl bg-surface/60 px-2 py-1">
+                    <TableOfContents
+                      lessonId={currentLessonId}
+                      chapterNumber={chapterNumber}
+                      sections={tocSections}
+                      keyConcepts={keyConcepts}
+                      readingProgress={readingProgress}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
             {children}
           </div>
         </div>

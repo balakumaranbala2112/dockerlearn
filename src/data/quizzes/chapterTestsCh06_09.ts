@@ -101,7 +101,7 @@ export const CHAPTER_TESTS_06_09: ChapterFinalTest[] = [
       {
         type: 'multiple-choice',
         topicId: 'lesson-45',
-        question: 'Why does `docker system prune --volumes` require extreme caution?',
+        question: 'Why does `docker system prune -a --volumes` require extreme caution?',
         options: [
           'It restarts every running container on the host',
           'It deletes every named volume not currently attached to a running container, wiping stopped database volumes!',
@@ -109,7 +109,7 @@ export const CHAPTER_TESTS_06_09: ChapterFinalTest[] = [
           'It converts bind mounts into tmpfs mounts',
         ],
         correctIndex: 1,
-        explanation: 'If a database container is stopped during maintenance, `--volumes` treats its data volume as unused and permanently deletes it.',
+        explanation: 'Since Docker Engine v23, `--volumes` without `-a` only prunes anonymous volumes, whereas passing `-a --volumes` deletes unused named volumes too, wiping stopped database volumes!',
       },
       {
         type: 'multiple-choice',
@@ -191,8 +191,8 @@ export const CHAPTER_TESTS_06_09: ChapterFinalTest[] = [
           'Load `.env`, merge `compose.yaml` + overrides, and compute service hashes',
           'Pull/build missing images and start dependent application containers',
         ],
-        correctOrder: [2, 3, 0, 1],
-        explanation: 'Compose first parses/merges YAML + env, ensures images/networks/volumes exist, and starts containers honoring dependency order.',
+        correctOrder: [2, 0, 1, 3],
+        explanation: 'Compose parses/merges YAML + env first, provisions shared networks and named volumes, pulls/builds images and starts dependencies (polling healthchecks), and then starts dependent application containers.',
       },
       {
         type: 'multiple-choice',

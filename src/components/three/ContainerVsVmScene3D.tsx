@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Canvas } from '@react-three/fiber';
-import { OrbitControls, RoundedBox } from '@react-three/drei';
+import { Html, OrbitControls, RoundedBox } from '@react-three/drei';
 import { useThemeStore } from '@/stores/useThemeStore';
 
 type FocusSide = 'vm' | 'container';
@@ -70,6 +70,11 @@ export function ContainerVsVmScene3D() {
             </RoundedBox>
             <RoundedBox args={[2.7, 0.34, 2.0]} radius={0.05} position={[0, -0.08, 0]}>
               <meshStandardMaterial color={focus === 'vm' ? '#c2410c' : vmBaseColor} />
+              <Html position={[0, 0, 1.08]} center style={{ pointerEvents: 'none', whiteSpace: 'nowrap' }}>
+                <span className="rounded bg-background/90 px-2 py-0.5 font-mono text-xs font-semibold text-foreground shadow-xs">
+                  Hypervisor + Guest OSes
+                </span>
+              </Html>
             </RoundedBox>
             {/* Two Heavy Guest OS + App Towers */}
             {[-0.68, 0.68].map((xOffset, idx) => (
@@ -89,12 +94,20 @@ export function ContainerVsVmScene3D() {
             <RoundedBox args={[2.8, 0.36, 2.0]} radius={0.05} position={[0, -0.5, 0]}>
               <meshStandardMaterial color={hardwareColor} />
             </RoundedBox>
-            <RoundedBox args={[2.8, 0.36, 2.0]} radius={0.05} position={[0, -0.08, 0]}>
+            <RoundedBox args={[2.8, 0.24, 2.0]} radius={0.05} position={[0, -0.14, 0]}>
               <meshStandardMaterial color={focus === 'container' ? '#c2410c' : containerEngineColor} />
+              <Html position={[0, 0, 1.08]} center style={{ pointerEvents: 'none', whiteSpace: 'nowrap' }}>
+                <span className="rounded bg-background/90 px-2 py-0.5 font-mono text-xs font-semibold text-foreground shadow-xs">
+                  Shared Host Kernel
+                </span>
+              </Html>
+            </RoundedBox>
+            <RoundedBox args={[2.8, 0.14, 2.0]} radius={0.04} position={[0, 0.08, 0]}>
+              <meshStandardMaterial color={vmBaseColor} />
             </RoundedBox>
             {/* Three Compact Containers Sharing Host Kernel */}
             {[-0.88, 0, 0.88].map((xOffset, idx) => (
-              <RoundedBox key={idx} args={[0.76, 0.62, 1.45]} radius={0.06} position={[xOffset, 0.5, 0]}>
+              <RoundedBox key={idx} args={[0.76, 0.62, 1.45]} radius={0.06} position={[xOffset, 0.56, 0]}>
                 <meshStandardMaterial color={appColor} />
               </RoundedBox>
             ))}

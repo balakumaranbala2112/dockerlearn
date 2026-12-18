@@ -108,25 +108,26 @@ export function DockerArchitectureSvg({
   };
 
   return (
-    <div
-      onMouseEnter={() => setIsPausedByInteraction(true)}
-      onMouseLeave={() => setIsPausedByInteraction(false)}
-      onFocusCapture={() => setIsPausedByInteraction(true)}
-      onBlurCapture={handleBlurCapture}
-    >
-      {isCompact ? (
-        <CompactVerticalDiagram
-          ariaLabel="Docker Engine architecture"
-          nodes={[
-            { id: 'cli', label: 'Docker CLI', sublabel: 'docker run', icon: 'terminal', arrowLabel: 'REST', fill: 'var(--ch-01-subtle)', stroke: 'var(--ch-01)', accent: 'var(--ch-01)', active: step === 0, onClick: () => setSelected('cli') },
-            { id: 'daemon', label: 'dockerd Daemon', sublabel: 'Engine Control Plane', icon: 'server', arrowLabel: 'HTTPS / gRPC', fill: 'var(--ch-02-subtle)', stroke: 'var(--ch-02)', accent: 'var(--ch-02)', active: step === 1, onClick: () => setSelected('daemon') },
-            { id: 'registry', label: 'Docker Registry', sublabel: 'Pull / Push Blobs', icon: 'registry', locked: true, arrowLabel: 'gRPC', fill: 'var(--ch-03-subtle)', stroke: 'var(--ch-03)', accent: 'var(--ch-03)', active: step === 1, onClick: () => setSelected('registry') },
-            { id: 'containerd', label: 'containerd + shim', sublabel: 'Snapshots & Stdio', icon: 'layers', arrowLabel: 'OCI bundle', fill: 'var(--ch-04-subtle)', stroke: 'var(--ch-04)', accent: 'var(--ch-04)', active: step === 2, onClick: () => setSelected('containerd') },
-            { id: 'container', label: 'Container (PID 1)', sublabel: 'runc exits after fork', icon: 'container', dashed: true, fill: 'var(--brand-subtle)', stroke: 'var(--brand)', accent: 'var(--brand)', active: step >= 3, onClick: () => setSelected('container') },
-          ]}
-        />
-      ) : (
-      <svg viewBox="0 0 980 356" className="h-auto w-full select-none" role="img" aria-label="Docker Engine horizontal architecture">
+    <div>
+      <div
+        onMouseEnter={() => setIsPausedByInteraction(true)}
+        onMouseLeave={() => setIsPausedByInteraction(false)}
+        onFocusCapture={() => setIsPausedByInteraction(true)}
+        onBlurCapture={handleBlurCapture}
+      >
+        {isCompact ? (
+          <CompactVerticalDiagram
+            ariaLabel="Docker Engine architecture"
+            nodes={[
+              { id: 'cli', label: 'Docker CLI', sublabel: 'docker run', icon: 'terminal', arrowLabel: 'REST (/var/run/docker.sock)', fill: 'var(--ch-01-subtle)', stroke: 'var(--ch-01)', accent: 'var(--ch-01)', active: step === 0, onClick: () => setSelected('cli') },
+              { id: 'daemon', label: 'dockerd Daemon', sublabel: 'Pulls Registry Blobs via HTTPS', icon: 'server', arrowLabel: 'gRPC', fill: 'var(--ch-02-subtle)', stroke: 'var(--ch-02)', accent: 'var(--ch-02)', active: step === 1, onClick: () => setSelected('daemon') },
+              { id: 'containerd', label: 'containerd + shim', sublabel: 'OverlayFS Snapshots & Stdio', icon: 'layers', arrowLabel: 'OCI bundle', fill: 'var(--ch-04-subtle)', stroke: 'var(--ch-04)', accent: 'var(--ch-04)', active: step === 2, onClick: () => setSelected('containerd') },
+              { id: 'runc', label: 'runc (OCI Runtime)', sublabel: 'Namespaces + cgroups -> exits', icon: 'cpu', arrowLabel: 'exec PID 1', fill: 'var(--surface-elevated)', stroke: 'var(--ch-08)', accent: 'var(--ch-08)', active: step === 3, onClick: () => setSelected('runc') },
+              { id: 'container', label: 'Container (PID 1)', sublabel: 'Thin writable lid on host kernel', icon: 'container', dashed: true, fill: 'var(--brand-subtle)', stroke: 'var(--brand)', accent: 'var(--brand)', active: step >= 4, onClick: () => setSelected('container') },
+            ]}
+          />
+        ) : (
+        <svg viewBox="0 0 980 356" className="h-auto w-full select-none" role="img" aria-label="Docker Engine horizontal architecture">
         <SvgArrowDefs />
 
         {/* Registry above Daemon */}
@@ -153,7 +154,7 @@ export function DockerArchitectureSvg({
           fillOpacity={0.28}
         />
 
-        <Arrow x1={375} y1={142} x2={375} y2={88} label="HTTPS pull" active={step === 1} animatePacket={step === 1 || playing} color="var(--ch-03)" />
+        <Arrow x1={375} y1={88} x2={375} y2={142} label="HTTPS pull" active={step === 1} animatePacket={step === 1 || playing} color="var(--ch-03)" />
 
         {/* Horizontal Execution Pipeline */}
         <Layer
@@ -218,18 +219,32 @@ export function DockerArchitectureSvg({
 
         {/* External brackets & annotations underneath */}
         <Bracket x={260} y={264} length={480} orientation="bottom" color="var(--muted-foreground)" label="Daemon & OCI Control Plane" sublabel="containerd-shim stays alive if dockerd restarts" />
-        <Label
-          fromX={880}
-          fromY={238}
-          toX={880}
-          toY={276}
-          title="runc exits after fork"
-          subtitle="Click any shape for CLI flags"
-          align="center"
-          color="var(--brand)"
-        />
-      </svg>
-      )}
+        <g
+          role="button"
+          tabIndex={0}
+          onClick={() => setSelected('runc')}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              setSelected('runc');
+            }
+          }}
+          style={{ cursor: 'pointer' }}
+        >
+          <Label
+            fromX={880}
+            fromY={238}
+            toX={880}
+            toY={276}
+            title="runc exits after fork"
+            subtitle="Inspect runc (OCI runtime)"
+            align="center"
+            color="var(--brand)"
+          />
+        </g>
+        </svg>
+        )}
+      </div>
 
       <FloatingNodeCallout node={selected ? NODES[selected] : null} onClose={() => setSelected(null)} />
       <StepControls
@@ -237,7 +252,10 @@ export function DockerArchitectureSvg({
         currentStep={step}
         onSelectStep={setStep}
         isPlaying={playing}
-        onTogglePlay={() => setPlaying((p) => !p)}
+        onTogglePlay={() => {
+          setIsPausedByInteraction(false);
+          setPlaying((p) => !p);
+        }}
         onReset={() => {
           setPlaying(false);
           setStep(0);

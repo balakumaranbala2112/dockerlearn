@@ -117,8 +117,10 @@ docker run -d \\
     image: mongo:7
     volumes:
       - mongo_data:/data/db
+      - mongo_config:/data/configdb
 volumes:
-  mongo_data:`,
+  mongo_data:
+  mongo_config:`,
   }}
   python={{
     filename: 'Python DB (Volume) + App (Bind)',
@@ -131,6 +133,8 @@ volumes:
       - ./app:/app/app
   db:
     image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: dev
     volumes:
       - pgdata:/var/lib/postgresql/data
 volumes:
@@ -145,11 +149,20 @@ volumes:
     build: .
   db:
     image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: dev
     volumes:
       - pgdata:/var/lib/postgresql/data
 volumes:
   pgdata:`,
   }}
+/>
+
+<PlaygroundCallout
+  title="See Live Writes Persist Across Container Removal"
+  description="Test named volumes, host bind mounts, and tmpfs mounts side by side in the interactive Storage Visualizer."
+  to="/tools/visualizer?mode=volume"
+  buttonLabel="Try Storage Visualizer"
 />
 
 <RecapCard

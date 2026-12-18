@@ -1,7 +1,8 @@
 import * as React from 'react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ChevronDown, ChevronRight, Microscope } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
+import { useLearningStore } from '@/stores/useLearningStore';
 import { cn } from '@/lib/utils';
 
 interface GoDeeperProps {
@@ -19,7 +20,12 @@ export function GoDeeper({
   children,
   defaultOpen = false,
 }: GoDeeperProps) {
-  const [open, setOpen] = useState(defaultOpen);
+  const readingDepth = useLearningStore((s) => s.readingDepth);
+  const [open, setOpen] = useState(defaultOpen || readingDepth === 'internals');
+
+  useEffect(() => {
+    setOpen(defaultOpen || readingDepth === 'internals');
+  }, [readingDepth, defaultOpen]);
 
   return (
     <section

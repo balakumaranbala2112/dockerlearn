@@ -62,10 +62,10 @@ export function HealthcheckLifecycleSvg() {
         <CompactVerticalDiagram
           ariaLabel="Container healthcheck lifecycle"
           nodes={[
-            { id: 'starting', label: 'starting', sublabel: '--start-period grace window', icon: 'clock', arrowLabel: 'probe', fill: 'var(--warning-subtle)', stroke: 'var(--warning)', accent: 'var(--warning)', active: step === 0, onClick: () => setSelected('starting') },
+            { id: 'starting', label: 'starting', sublabel: 'Probes run; grace ignores fails', icon: 'clock', arrowLabel: 'probes run', fill: 'var(--warning-subtle)', stroke: 'var(--warning)', accent: 'var(--warning)', active: step === 0, onClick: () => setSelected('starting') },
             { id: 'probe', label: 'Probe Command', sublabel: 'interval 15s · timeout 3s', icon: 'terminal', arrowLabel: 'exit 0 / err', fill: 'var(--ch-02-subtle)', stroke: 'var(--ch-02)', accent: 'var(--ch-02)', active: step === 1, onClick: () => setSelected('probe') },
-            { id: 'healthy', label: 'healthy', sublabel: 'Ready for Compose & traffic', icon: 'shield', fill: 'var(--success-subtle)', stroke: 'var(--success)', accent: 'var(--success)', active: step === 2, onClick: () => setSelected('healthy') },
-            { id: 'unhealthy', label: 'unhealthy', sublabel: '3 failed probes (--retries=3)', icon: 'branch', fill: 'var(--danger-subtle)', stroke: 'var(--danger)', accent: 'var(--danger)', active: step === 3, onClick: () => setSelected('unhealthy') },
+            { id: 'healthy', label: 'healthy', sublabel: 'Ready for Compose & traffic', icon: 'shield', hideNextArrow: true, fill: 'var(--success-subtle)', stroke: 'var(--success)', accent: 'var(--success)', active: step === 2, onClick: () => setSelected('healthy') },
+            { id: 'unhealthy', label: 'unhealthy', sublabel: '3 failed probes (recovers on exit 0)', icon: 'branch', fill: 'var(--danger-subtle)', stroke: 'var(--danger)', accent: 'var(--danger)', active: step === 3, onClick: () => setSelected('unhealthy') },
           ]}
         />
       ) : (
@@ -78,7 +78,7 @@ export function HealthcheckLifecycleSvg() {
           width={215}
           height={86}
           label="starting"
-          sublabel="--start-period=10s"
+          sublabel="start-period ignores fails"
           fill="var(--warning-subtle)"
           stroke="var(--warning)"
           accent="var(--warning)"
@@ -86,7 +86,7 @@ export function HealthcheckLifecycleSvg() {
           active={step === 0}
           onClick={() => setSelected('starting')}
         />
-        <Arrow x1={239} y1={137} x2={304} y2={137} label="grace ends" active={step >= 1} animatePacket={step === 1 || playing} />
+        <Arrow x1={239} y1={137} x2={304} y2={137} label="probes run" active={step >= 1} animatePacket={step === 1 || playing} />
 
         <Layer
           x={308}
@@ -118,6 +118,28 @@ export function HealthcheckLifecycleSvg() {
           icon="shield"
           active={step === 2}
           onClick={() => setSelected('healthy')}
+        />
+
+        {/* Ongoing healthy <-> unhealthy transition loop */}
+        <Arrow
+          x1={795}
+          y1={104}
+          x2={795}
+          y2={164}
+          label="3 fails -> unhealthy"
+          curveOffset={-28}
+          color="var(--danger)"
+          active={step >= 2}
+        />
+        <Arrow
+          x1={860}
+          y1={164}
+          x2={860}
+          y2={104}
+          label="exit 0 recovers"
+          curveOffset={-28}
+          color="var(--success)"
+          active={step >= 2}
         />
 
         {/* Branch 2: Unhealthy (lower right) */}

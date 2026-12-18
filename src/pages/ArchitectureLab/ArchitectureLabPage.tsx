@@ -15,6 +15,8 @@ import { cn } from '@/lib/utils';
 
 type LabFilter = 'featured' | 'illustrated' | 'all';
 
+const CHAPTER_FILTERS = ['all', '01', '02', '03', '04', '05', '06', '07', '08', '09'] as const;
+
 const FEATURED_LAB_IDS = [
   'docker-architecture',
   'docker-image-layers',
@@ -30,6 +32,7 @@ const FEATURED_LAB_IDS = [
   'multi-stage-build',
   'compose-startup',
   'healthcheck-lifecycle',
+  'docker-security',
   'cicd-docker-pipeline',
 ];
 
@@ -37,6 +40,7 @@ export function ArchitectureLabPage() {
   useDocumentTitle('Visual Architecture Lab | DockerLearn');
   const [searchParams, setSearchParams] = useSearchParams();
   const [filter, setFilter] = useState<LabFilter>('featured');
+  const [chapterFilter, setChapterFilter] = useState<(typeof CHAPTER_FILTERS)[number]>('all');
 
   const featuredDiagrams = useMemo(
     () =>
@@ -50,10 +54,17 @@ export function ArchitectureLabPage() {
   const activeDiagram = getDiagramById(activeId) ?? featuredDiagrams[0] ?? ARCHITECTURE_DIAGRAMS[0];
 
   const visibleDiagrams = useMemo(() => {
-    if (filter === 'illustrated') return CUSTOM_ILLUSTRATED_DIAGRAMS;
-    if (filter === 'all') return ARCHITECTURE_DIAGRAMS;
-    return featuredDiagrams;
-  }, [featuredDiagrams, filter]);
+    const base =
+      filter === 'illustrated'
+        ? CUSTOM_ILLUSTRATED_DIAGRAMS
+        : filter === 'all'
+          ? ARCHITECTURE_DIAGRAMS
+          : featuredDiagrams;
+    if (chapterFilter === 'all') return base;
+    return ARCHITECTURE_DIAGRAMS.filter((d) =>
+      d.chapterLabel.includes(`Chapter ${chapterFilter}`)
+    );
+  }, [chapterFilter, featuredDiagrams, filter]);
 
   const handleSelectDiagram = (id: string) => {
     setSearchParams({ diagram: id });
@@ -88,7 +99,7 @@ export function ArchitectureLabPage() {
       </div>
 
       {/* Filter Pills (No Borders) */}
-      <div className="mb-6 flex flex-wrap items-center gap-2">
+      <div className="mb-4 flex flex-wrap items-center gap-2">
         {(
           [
             { id: 'featured', label: `Core Architectures (${featuredDiagrams.length})` },
@@ -99,15 +110,37 @@ export function ArchitectureLabPage() {
           <button
             key={tab.id}
             type="button"
-            onClick={() => setFilter(tab.id)}
+            onClick={() => {
+              setFilter(tab.id);
+              setChapterFilter('all');
+            }}
             className={cn(
-              'min-h-[40px] rounded-full px-4 py-1.5 text-xs font-semibold transition-colors cursor-pointer',
-              filter === tab.id
+              'min-h-[40px] rounded-full px-4 py-1.5 text-[13px] font-semibold transition-colors cursor-pointer',
+              chapterFilter === 'all' && filter === tab.id
                 ? 'bg-brand text-brand-foreground'
                 : 'bg-surface text-muted-foreground hover:bg-accent hover:text-foreground'
             )}
           >
             {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Chapter Filter Pills */}
+      <div className="mb-6 flex flex-wrap items-center gap-1.5" aria-label="Filter diagrams by chapter">
+        {CHAPTER_FILTERS.map((ch) => (
+          <button
+            key={ch}
+            type="button"
+            onClick={() => setChapterFilter(ch)}
+            className={cn(
+              'min-h-[34px] rounded-full px-3 py-1 font-mono text-[13px] font-medium transition-colors cursor-pointer',
+              chapterFilter === ch
+                ? 'bg-foreground text-background'
+                : 'bg-surface/80 text-muted-foreground hover:bg-accent hover:text-foreground'
+            )}
+          >
+            {ch === 'all' ? 'All Chapters' : `Ch ${ch}`}
           </button>
         ))}
       </div>

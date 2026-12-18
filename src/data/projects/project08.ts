@@ -8,6 +8,7 @@ export const PROJECT_08: GuidedProject = {
   summary:
     'Harden an EC2 Ubuntu server, configure Docker log rotation, connect securely using SSH contexts, pull prebuilt registry images cleanly, wire TLS reverse proxying, and ship safe updates.',
   estimatedMinutes: 35,
+  prerequisites: ['Project 06: Docker Compose', 'Ch 08 & 09: Security + Production'],
   relatedDoc: '/docs/production-docker/docker-deployment-on-aws-ec2',
   steps: [
     {

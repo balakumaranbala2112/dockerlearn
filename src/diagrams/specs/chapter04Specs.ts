@@ -11,9 +11,9 @@ export const chapter04Specs: FlowDiagramDefinition[] = [
     summary: 'Follows the exact steps when `docker run` allocates OverlayFS, namespaces, cgroups, veth pairs, and PID 1.',
     nodes: [
       { id: 'rootfs', label: '1. Mount OverlayFS', sublabel: 'lowerdir + upperdir', category: 'storage', description: 'Assembles the container’s merged root filesystem.' },
-      { id: 'ns', label: '2. Clone Namespaces', sublabel: 'PID · NET · MNT · UTS', category: 'kernel', description: 'Creates isolated views of processes, mounts, and networking.' },
-      { id: 'cg', label: '3. Apply cgroups & veth', sublabel: 'RAM/CPU Caps + Bridge Link', category: 'network', description: 'Attaches memory/CPU limits and wires network pair.' },
-      { id: 'pid1', label: '4. Exec PID 1', sublabel: 'ENTRYPOINT + CMD', category: 'app', description: 'Replaces shim child with your application process.' },
+      { id: 'cg', label: '2. Apply cgroups Caps', sublabel: 'RAM & CPU Budgets', category: 'kernel', description: 'Sets cgroups resource limits before container startup.' },
+      { id: 'ns', label: '3. Clone Namespaces & veth', sublabel: 'PID · NET · MNT + eth0', category: 'network', description: 'Creates isolated views of processes, mounts, and wires virtual networking.' },
+      { id: 'pid1', label: '4. Exec PID 1', sublabel: 'ENTRYPOINT + CMD', category: 'app', description: 'Uses pivot_root and execve to start your app, while runc exits.' },
     ],
   }),
   compileDiagramSpec({

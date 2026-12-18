@@ -8,6 +8,7 @@ export const PROJECT_04: GuidedProject = {
   summary:
     'Wire an API container and a MongoDB database container over a custom bridge network using automatic container-name DNS and persistent volume storage.',
   estimatedMinutes: 25,
+  prerequisites: ['Project 02: Dockerizing Node.js', 'Ch 05 & 06: Bridge DNS + Volumes'],
   relatedDoc: '/docs/docker-volumes-and-storage/mongodb-persistent-storage',
   steps: [
     {

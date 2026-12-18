@@ -18,6 +18,7 @@ export interface ActiveRunContainer {
   containerPort: number;
   memoryLimit: string;
   cpuLimit: string;
+  stopped?: boolean;
 }
 
 export interface RunSceneCanvasProps {
@@ -44,7 +45,7 @@ export function RunSceneCanvas({
   const isCompact = useIsCompactDiagram();
   const prefersReduced = useReducedMotion();
 
-  const hasPortMapping = Boolean(container && container.hostPort !== null);
+  const hasPortMapping = Boolean(container && !container.stopped && container.hostPort !== null);
   const browserUrl = container?.hostPort ? `localhost:${container.hostPort}` : 'no host port';
 
   if (isCompact) {
@@ -136,10 +137,10 @@ export function RunSceneCanvas({
               y={278}
               width={316}
               height={452}
-              title={`Container: ${container.name}`}
-              subtitle={container.image}
-              stroke="var(--brand)"
-              titleColor="var(--brand)"
+              title={container.stopped ? `Container: ${container.name} (Stopped)` : `Container: ${container.name}`}
+              subtitle={container.stopped ? 'Exited (0) · upperdir preserved' : container.image}
+              stroke={container.stopped ? 'var(--warning)' : 'var(--brand)'}
+              titleColor={container.stopped ? 'var(--warning)' : 'var(--brand)'}
               fill="var(--surface-elevated)"
               fillOpacity={0.5}
             />
@@ -421,10 +422,10 @@ export function RunSceneCanvas({
             y={46}
             width={476}
             height={386}
-            title={`Container: ${container.name}`}
-            subtitle={`Image: ${container.image}`}
-            stroke="var(--brand)"
-            titleColor="var(--brand)"
+            title={container.stopped ? `Container: ${container.name} (Stopped)` : `Container: ${container.name}`}
+            subtitle={container.stopped ? 'Exited (0) · upperdir kept until docker rm' : `Image: ${container.image}`}
+            stroke={container.stopped ? 'var(--warning)' : 'var(--brand)'}
+            titleColor={container.stopped ? 'var(--warning)' : 'var(--brand)'}
             fill="var(--surface-elevated)"
             fillOpacity={0.55}
           />

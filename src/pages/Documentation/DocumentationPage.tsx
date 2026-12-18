@@ -154,6 +154,7 @@ export function DocumentationPage() {
         chapterSlug={chapter.slug}
         firstChapterLessonSlug={chapter.lessons[0].slug}
         level={chapter.level}
+        prerequisites={chapter.prerequisites}
         rawMdx={rawMdx}
         hasStackVariants={hasStackVariants}
       />

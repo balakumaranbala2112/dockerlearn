@@ -106,7 +106,7 @@ CMD ["node", "server.js"]`}
       ['127', 'Not Found', 'Typo in CMD/ENTRYPOINT or binary missing from PATH'],
       ['137', '128 + 9 (SIGKILL)', 'Ignored docker stop timeout, ran docker kill, or hit OOM RAM limit'],
       ['139', '128 + 11 (SIGSEGV)', 'Memory crash (segmentation fault) in native compiled binary'],
-      ['143', '128 + 15 (SIGTERM)', 'Process exited immediately via default SIGTERM handler'],
+      ['143', '128 + 15 (SIGTERM)', 'Terminated by SIGTERM via explicit signal handler (or PID 2 forwarded by tini/--init), rather than PID 1 default ignore'],
     ]}
   />
 </div>
@@ -169,6 +169,13 @@ defer stop()
 <-ctx.Done()
 srv.Shutdown(context.Background())`,
   }}
+/>
+
+<PlaygroundCallout
+  title="Diagnose Exit Codes 127, 137 & 143 Step by Step"
+  description="Keep the Container Troubleshooting Playbook handy for inspecting OOM kills, shell-form signal bugs, and live daemon events."
+  to="/guides"
+  buttonLabel="Open Troubleshooting Guide"
 />
 
 <RecapCard

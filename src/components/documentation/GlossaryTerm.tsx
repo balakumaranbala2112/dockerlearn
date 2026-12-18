@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { BookOpen } from 'lucide-react';
 import { getGlossaryEntry } from '@/data/glossary';
 
@@ -10,7 +10,22 @@ interface GlossaryTermProps {
 export function GlossaryTerm({ term, children }: GlossaryTermProps) {
   const entry = getGlossaryEntry(term);
   const [open, setOpen] = useState(false);
+  const [shiftX, setShiftX] = useState(0);
   const containerRef = useRef<HTMLSpanElement>(null);
+  const tooltipRef = useRef<HTMLSpanElement>(null);
+
+  useLayoutEffect(() => {
+    if (!open || !tooltipRef.current) {
+      setShiftX(0);
+      return;
+    }
+    const rect = tooltipRef.current.getBoundingClientRect();
+    const pad = 12;
+    let delta = 0;
+    if (rect.left < pad) delta = pad - rect.left;
+    else if (rect.right > window.innerWidth - pad) delta = window.innerWidth - pad - rect.right;
+    setShiftX(delta);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -54,8 +69,10 @@ export function GlossaryTerm({ term, children }: GlossaryTermProps) {
 
       {open && (
         <span
+          ref={tooltipRef}
           role="tooltip"
-          className="absolute bottom-full left-1/2 z-30 mb-2 w-72 max-w-[85vw] -translate-x-1/2 rounded-xl border border-border bg-popover p-3.5 text-left shadow-lg"
+          style={shiftX !== 0 ? { transform: `translateX(calc(-50% + ${shiftX}px))` } : undefined}
+          className="absolute bottom-full left-1/2 z-30 mb-2 w-72 max-w-[calc(100vw-24px)] -translate-x-1/2 rounded-xl border border-border bg-popover p-3.5 text-left shadow-lg"
         >
           <span className="flex items-center justify-between gap-2 pb-1.5">
             <span className="flex items-center gap-1.5 font-display text-xs font-bold text-brand">

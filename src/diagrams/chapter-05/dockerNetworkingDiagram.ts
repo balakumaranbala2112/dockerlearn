@@ -3,14 +3,14 @@ import type { FlowDiagramDefinition } from '@/components/diagrams/engine/types';
 
 export const dockerNetworkingDiagram: FlowDiagramDefinition = compileDiagramSpec({
   id: 'docker-networking',
-  title: 'User-Defined Bridge & Docker DNS Resolution',
-  chapterLabel: 'Chapter 05 · Topic 36 & 42',
+  title: 'Container Network Model (CNM) & Traffic Path',
+  chapterLabel: 'Chapter 05 · Topic 36',
   lessonUrl: '/docs/docker-networking/docker-networking-architecture',
   layout: 'left-to-right',
   summary:
-    'Traces external port mapping via iptables DNAT and internal container-to-container discovery via embedded DNS (127.0.0.11).',
+    'Traces how CNM sandboxes, veth pairs, Linux bridges, iptables NAT, and embedded DNS wire containers onto host networks.',
   explanation:
-    'On a user-defined bridge network, Docker attaches each container via a virtual Ethernet (veth) pair to a Linux bridge and runs an embedded DNS resolver at 127.0.0.11 so containers reach each other by name instead of fragile IP addresses.',
+    'Docker implements the Container Network Model (CNM): each container gets an isolated network namespace (sandbox) wired via a virtual Ethernet (veth) pair into a software bridge or host driver, with iptables NAT for host port publishing and 127.0.0.11 DNS for internal service discovery.',
   nodes: [
     {
       id: 'external',

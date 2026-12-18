@@ -8,6 +8,7 @@ export const PROJECT_02: GuidedProject = {
   summary:
     'Turn a Node.js API into a portable container image with .dockerignore, layer caching for dependencies, non-root execution, and clean port publishing.',
   estimatedMinutes: 20,
+  prerequisites: ['Project 01: First Nginx Container'],
   relatedDoc: '/docs/docker-images/image-layer-caching',
   steps: [
     {

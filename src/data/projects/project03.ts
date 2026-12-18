@@ -8,6 +8,7 @@ export const PROJECT_03: GuidedProject = {
   summary:
     'Compile Vite/React JSX bundles inside a temporary Node builder stage and copy only static HTML/JS/CSS into a lean Nginx server with SPA fallback routing.',
   estimatedMinutes: 20,
+  prerequisites: ['Project 02: Dockerizing Node.js'],
   relatedDoc: '/docs/docker-images/multi-stage-build-architecture',
   steps: [
     {

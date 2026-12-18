@@ -16,13 +16,14 @@ import {
 } from 'lucide-react';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { Progress } from '@/components/ui/progress';
+import { useLearningStore } from '@/stores/useLearningStore';
 import {
   ALL_LESSONS,
   CHAPTERS,
   TOTAL_LESSONS,
   getLessonUrl,
 } from '@/data/curriculum/chapters';
-import { useLearningStore } from '@/stores/useLearningStore';
+import { computeEarnedBadges } from '@/data/quizzes/badges';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { cn } from '@/lib/utils';
 
@@ -41,11 +42,23 @@ export function ProgressPage() {
     quizProgress,
     chapterTestProgress,
     completedLabIds,
+    completedChallengeIds,
+    xp,
+    streakDays,
     toggleBookmark,
     exportProgressJson,
     importProgressJson,
     resetProgress,
   } = useLearningStore();
+
+  const badges = computeEarnedBadges({
+    completedLessonIds,
+    chapterTestProgress,
+    xp,
+    streakDays,
+  });
+  const chapterBadges = badges.filter((b) => Boolean(b.chapterNumber));
+  const earnedBadgeCount = chapterBadges.filter((b) => b.tier !== 'locked').length;
 
   const overallPercent = Math.round((completedLessonIds.length / TOTAL_LESSONS) * 100);
   const bookmarkedLessons = ALL_LESSONS.filter((l) => bookmarkedLessonIds.includes(l.id));
@@ -262,7 +275,7 @@ export function ProgressPage() {
             {passedTestsCount} / {CHAPTERS.length}
           </div>
           <p className="text-xs text-muted-foreground">
-            {completedLabIds.length} practical project steps saved locally
+            {completedLabIds.length} / 8 guided projects &amp; {completedChallengeIds.length} / 6 challenges saved locally
           </p>
         </div>
 
@@ -324,6 +337,41 @@ export function ProgressPage() {
             ))}
           </div>
         )}
+      </div>
+
+      {/* Chapter Badges */}
+      <div className="mb-10 space-y-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="type-h2 text-foreground">Chapter Badges</h2>
+          <span className="font-mono text-xs text-muted-foreground">
+            {earnedBadgeCount} / {chapterBadges.length} unlocked
+          </span>
+        </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-3">
+          {chapterBadges.map((badge) => (
+            <div
+              key={badge.id}
+              className={cn(
+                'rounded-2xl p-4 space-y-1.5',
+                badge.tier === 'gold'
+                  ? 'bg-success-subtle/75 text-foreground'
+                  : badge.tier === 'earned'
+                  ? 'bg-brand-subtle/60 text-foreground'
+                  : 'bg-surface/65 text-muted-foreground'
+              )}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-display text-sm font-bold text-foreground">
+                  {badge.chapterNumber}. {badge.title}
+                </span>
+                <span className="font-mono text-xs font-semibold uppercase">
+                  {badge.tier === 'gold' ? 'Gold' : badge.tier === 'earned' ? 'Earned' : 'Locked'}
+                </span>
+              </div>
+              <p className="text-xs leading-relaxed text-prose">{badge.hint}</p>
+            </div>
+          ))}
+        </div>
       </div>
 
       {/* Chapter Breakdown & Final Tests */}

@@ -21,6 +21,7 @@ export interface ChapterMeta {
   shortTitle: string;
   description: string;
   level: DifficultyLevel;
+  prerequisites?: string[];
   lessons: LessonMeta[];
 }
 

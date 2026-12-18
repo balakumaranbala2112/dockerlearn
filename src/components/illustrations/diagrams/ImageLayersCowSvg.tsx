@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
-import { Bracket, Label, Layer, SvgArrowDefs } from '../primitives';
+import { Arrow, Bracket, Label, Layer, SvgArrowDefs } from '../primitives';
 import { StepControls } from '../StepControls';
 import { FloatingNodeCallout, type HotspotDetails } from '../FloatingNodeCallout';
 import { useIsCompactDiagram } from '../useIllustrationLayout';
@@ -112,6 +112,7 @@ export function ImageLayersCowSvg() {
       {isCompact ? (
         <CompactVerticalDiagram
           ariaLabel="Docker image layers and Copy-on-Write"
+          hideArrows
           nodes={[
             {
               id: 'upper',
@@ -202,7 +203,7 @@ export function ImageLayersCowSvg() {
                 mode === 'write'
                   ? 'Modified: /app/config.json (copied up)'
                   : mode === 'delete'
-                  ? 'Whiteout: /app/.wh.config.json'
+                  ? 'Whiteout 0/0 char dev: /app/config.json'
                   : 'Empty until container writes a file'
               }
               sizeLabel={mode === 'read' ? '0 B' : '12 KB'}
@@ -214,6 +215,32 @@ export function ImageLayersCowSvg() {
               onClick={() => setSelected('upper')}
             />
           </motion.g>
+
+          {mode === 'write' && (
+            <Arrow
+              x1={178}
+              y1={142}
+              x2={178}
+              y2={58}
+              curveOffset={-46}
+              label="copy-up"
+              animatePacket
+              color="var(--brand)"
+            />
+          )}
+          {mode === 'delete' && (
+            <Arrow
+              x1={178}
+              y1={142}
+              x2={178}
+              y2={58}
+              curveOffset={-46}
+              label="0/0 hide"
+              dashed
+              animatePacket
+              color="var(--danger)"
+            />
+          )}
 
           {/* Soft Flat Read-Only Image Layers */}
           <Layer

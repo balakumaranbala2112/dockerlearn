@@ -139,7 +139,8 @@ docker run -d --name api --network app-net -e DB_HOST=db myorg/py-api:1.0`,
     language: 'bash',
     note: 'Isolate backend networks with --internal so databases never reach the internet.',
     code: `docker network create --internal backend-net
-docker run -d --name db --network backend-net postgres:16-alpine`,
+docker run -d --name db --network backend-net -e POSTGRES_PASSWORD=dev postgres:16-alpine
+docker run -d --name api --network backend-net -e DB_HOST=db myorg/go-api:1.0`,
   }}
 />
 

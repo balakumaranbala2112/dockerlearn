@@ -12,10 +12,10 @@ const DETAILS: Record<string, HotspotDetails> = {
     description: 'Each merge produces an immutable Git commit SHA used to tag the exact built artifact.',
   },
   build: {
-    title: 'BuildKit Multi-Stage + Registry Cache',
-    subtitle: 'docker buildx build --cache-from type=gha',
-    description: 'Reuses dependency layers across ephemeral CI runners so builds finish in seconds.',
-    cliCommand: 'docker buildx build --push -t ghcr.io/org/app:sha-9f4c21a .',
+    title: 'BuildKit Multi-Stage Build (--load / cache)',
+    subtitle: 'docker buildx build --cache-from type=gha --load',
+    description: 'Builds the local scanned candidate image first using CI layer caches before running CVE gates.',
+    cliCommand: 'docker buildx build --load -t ghcr.io/org/app:sha-9f4c21a .',
   },
   scan: {
     title: 'Trivy CVE Scan + Cosign Signature',
@@ -93,7 +93,7 @@ export function CicdPipelineSvg() {
           active={step === 0}
           onClick={() => setSelected('git')}
         />
-        <Arrow x1={160} y1={119} x2={198} y2={119} active={step >= 0} animatePacket={step === 0 || playing} />
+        <Arrow x1={160} y1={119} x2={198} y2={119} label="build" active={step >= 0} animatePacket={step === 0 || playing} />
 
         <Layer
           x={202}
@@ -101,7 +101,7 @@ export function CicdPipelineSvg() {
           width={176}
           height={86}
           label="BuildKit CI"
-          sublabel="Multi-stage + cache"
+          sublabel="Build candidate (--load)"
           fill="var(--ch-02-subtle)"
           stroke="var(--ch-02)"
           accent="var(--ch-02)"
@@ -109,12 +109,12 @@ export function CicdPipelineSvg() {
           active={step === 0}
           onClick={() => setSelected('build')}
         />
-        <Arrow x1={378} y1={119} x2={416} y2={119} active={step >= 1} animatePacket={step === 1 || playing} />
+        <Arrow x1={378} y1={119} x2={416} y2={119} label="scan" active={step >= 1} animatePacket={step === 1 || playing} />
 
         <Layer
           x={420}
           y={76}
-          width={170}
+          width={166}
           height={86}
           label="Scan & Sign"
           sublabel="Trivy + Cosign"
@@ -126,24 +126,24 @@ export function CicdPipelineSvg() {
           active={step === 1}
           onClick={() => setSelected('scan')}
         />
-        <Arrow x1={590} y1={119} x2={628} y2={119} active={step >= 2} animatePacket={step === 2 || playing} />
+        <Arrow x1={586} y1={119} x2={624} y2={119} label="push" active={step >= 2} animatePacket={step === 2 || playing} />
 
         <Registry
-          x={632}
+          x={628}
           y={76}
-          width={154}
+          width={148}
           height={86}
           title="Registry"
           subtitle="Immutable tag"
           active={step === 2}
           onClick={() => setSelected('registry')}
         />
-        <Arrow x1={786} y1={119} x2={824} y2={119} active={step >= 3} animatePacket={step === 3 || playing} />
+        <Arrow x1={776} y1={119} x2={812} y2={119} label="pull" active={step >= 3} animatePacket={step === 3 || playing} />
 
         <Layer
-          x={828}
+          x={816}
           y={76}
-          width={134}
+          width={148}
           height={86}
           label="Prod Swap"
           sublabel="Health-gated"

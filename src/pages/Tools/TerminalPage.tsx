@@ -1,9 +1,10 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ExternalLink, Terminal } from 'lucide-react';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { SimulatedDockerTerminal } from '@/components/tools/SimulatedDockerTerminal';
 import { createInitialSimState, type SimState } from '@/lib/dockerSim/engine';
+import { useDockerSimStore } from '@/stores/useDockerSimStore';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 
 const VERIFIED_PLAYGROUNDS = [
@@ -37,53 +38,74 @@ function buildInitialStateForCommand(cmd?: string): SimState {
   const base = createInitialSimState();
   if (!cmd) return base;
 
+  const conflictContainerName = /(?:--name(?:\s+|=))([^\s"']+)/.exec(cmd)?.[1];
+  const conflictNetworkCreate = /network\s+create\b.*?([^\s-][^\s]*)\s*$/.exec(cmd)?.[1];
+  const conflictVolumeCreate = /volume\s+create\b.*?([^\s-][^\s]*)\s*$/.exec(cmd)?.[1];
+
+  const extraNetworks = [
+    { name: 'app-net', driver: 'bridge' as const, subnet: '172.19.0.0/16', internal: false },
+  ].filter((n) => n.name !== conflictNetworkCreate);
+
+  const preVolumes = [
+    { name: 'pgdata', driver: 'local' as const, mountpoint: '/var/lib/docker/volumes/pgdata/_data' },
+  ].filter((v) => v.name !== conflictVolumeCreate);
+
+  const preContainers: SimState['containers'] = [
+    {
+      id: '4e9b2f81d1c0a3a89d60f4b7e5f2b311',
+      name: 'web',
+      image: 'nginx:alpine',
+      status: 'Up 1 minute',
+      ports: ['0.0.0.0:8080->80/tcp'],
+      network: 'bridge',
+      volumes: [],
+      env: {},
+      cmd: 'nginx -g "daemon off;"',
+      logs: ['172.17.0.1 - "GET / HTTP/1.1" 200 615', '172.17.0.1 - "GET /health HTTP/1.1" 200 2'],
+    },
+    {
+      id: '8d1a00249c1b91e20a7b8c1d4e9b2f81',
+      name: 'api',
+      image: 'node:20-alpine',
+      status: 'Up 1 minute',
+      ports: ['0.0.0.0:3000->3000/tcp'],
+      network: 'app-net',
+      volumes: [],
+      env: { NODE_ENV: 'production', PORT: '3000' },
+      cmd: 'node dist/server.js',
+      logs: ['[api] Listening on :3000 inside app-net', '[api] Connected cleanly to db:5432'],
+    },
+    {
+      id: '91c8f10ab402123456789abcdef01234',
+      name: 'db',
+      image: 'postgres:16-alpine',
+      status: 'Up 1 minute',
+      ports: [],
+      network: 'app-net',
+      volumes: ['pgdata:/var/lib/postgresql/data'],
+      env: { POSTGRES_USER: 'postgres' },
+      cmd: 'postgres',
+      logs: ['database system is ready to accept connections'],
+    },
+    {
+      id: 'a7c4e91f02b834567890fedcba123456',
+      name: 'redis',
+      image: 'redis:7-alpine',
+      status: 'Up 1 minute',
+      ports: ['6379/tcp'],
+      network: 'bridge',
+      volumes: [],
+      env: {},
+      cmd: 'redis-server',
+      logs: ['Ready to accept connections tcp'],
+    },
+  ];
+
   return {
     ...base,
-    networks: [
-      ...base.networks,
-      { name: 'app-net', driver: 'bridge', subnet: '172.19.0.0/16', internal: false },
-    ],
-    volumes: [
-      { name: 'pgdata', driver: 'local', mountpoint: '/var/lib/docker/volumes/pgdata/_data' },
-    ],
-    containers: [
-      {
-        id: '4e9b2f81d1c0a3a89d60f4b7e5f2b311',
-        name: 'web',
-        image: 'nginx:alpine',
-        status: 'Up 1 minute',
-        ports: ['0.0.0.0:8080->80/tcp'],
-        network: 'bridge',
-        volumes: [],
-        env: {},
-        cmd: 'nginx -g "daemon off;"',
-        logs: ['172.17.0.1 - "GET / HTTP/1.1" 200 615', '172.17.0.1 - "GET /health HTTP/1.1" 200 2'],
-      },
-      {
-        id: '8d1a00249c1b91e20a7b8c1d4e9b2f81',
-        name: 'api',
-        image: 'node:20-alpine',
-        status: 'Up 1 minute',
-        ports: ['0.0.0.0:3000->3000/tcp'],
-        network: 'app-net',
-        volumes: [],
-        env: { NODE_ENV: 'production', PORT: '3000' },
-        cmd: 'node dist/server.js',
-        logs: ['[api] Listening on :3000 inside app-net', '[api] Connected cleanly to db:5432'],
-      },
-      {
-        id: '91c8f10ab402123456789abcdef01234',
-        name: 'db',
-        image: 'postgres:16-alpine',
-        status: 'Up 1 minute',
-        ports: [],
-        network: 'app-net',
-        volumes: ['pgdata:/var/lib/postgresql/data'],
-        env: { POSTGRES_USER: 'postgres' },
-        cmd: 'postgres',
-        logs: ['database system is ready to accept connections'],
-      },
-    ],
+    networks: [...base.networks, ...extraNetworks],
+    volumes: preVolumes,
+    containers: preContainers.filter((c) => c.name !== conflictContainerName),
   };
 }
 
@@ -91,8 +113,17 @@ export function TerminalPage() {
   useDocumentTitle('Simulated Docker Terminal - DockerLearn');
   const [searchParams] = useSearchParams();
   const cmdParam = searchParams.get('cmd')?.trim() || undefined;
+  const { simState, events, setSimState, resetSim } = useDockerSimStore();
+  const [seededForParam, setSeededForParam] = useState<string | undefined>(undefined);
 
   const seededState = useMemo(() => buildInitialStateForCommand(cmdParam), [cmdParam]);
+
+  useEffect(() => {
+    if (cmdParam && seededForParam !== cmdParam) {
+      resetSim(seededState);
+      setSeededForParam(cmdParam);
+    }
+  }, [cmdParam, seededForParam, seededState, resetSim]);
 
   return (
     <PageContainer className="py-10 sm:py-14">
@@ -135,7 +166,30 @@ export function TerminalPage() {
           </p>
         </header>
 
-        <SimulatedDockerTerminal initialState={seededState} initialCommand={cmdParam} />
+        <SimulatedDockerTerminal
+          state={simState}
+          onStateChange={(next) => setSimState(next, next.commandHistory.at(-1) ?? 'terminal')}
+          initialCommand={cmdParam && seededForParam === cmdParam ? cmdParam : undefined}
+        />
+
+        {events.length > 0 && (
+          <section className="space-y-3 rounded-2xl bg-surface/65 p-5" aria-label="Engine events log">
+            <h2 className="font-mono text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              Recent Shared Engine Events ({events.length})
+            </h2>
+            <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {[...events].reverse().slice(0, 4).map((ev) => (
+                <li
+                  key={ev.id}
+                  className="flex items-center justify-between gap-2 rounded-xl bg-background/80 px-3 py-2 text-xs"
+                >
+                  <span className="truncate font-medium text-foreground">{ev.summary}</span>
+                  <span className="shrink-0 font-mono text-xs text-primary">{ev.type}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         <section className="space-y-5 rounded-3xl bg-surface/65 p-6 sm:p-8">
           <div className="space-y-1.5">

@@ -402,6 +402,18 @@ export const GLOSSARY: Record<string, GlossaryEntry> = {
     short: 'Pinning a build with a permanent identifier like sha-9f4c21a instead of floating :latest so you always know what code is live and can roll back cleanly.',
     category: 'Production',
   },
+  'layer': {
+    term: 'layer',
+    label: 'Image Layer',
+    short: 'An immutable read-only filesystem snapshot created by each `FROM`, `RUN`, `COPY`, or `ADD` instruction and stacked via OverlayFS.',
+    category: 'Images',
+  },
+  'non-root': {
+    term: 'non-root',
+    label: 'Non-Root Container User',
+    short: 'Running the container process as an unprivileged UID/GID (`USER 10001:10001`) instead of UID `0` to limit blast radius if compromised.',
+    category: 'Security',
+  },
   'cadvisor': {
     term: 'cadvisor',
     label: 'cAdvisor (Container Advisor)',
@@ -410,6 +422,12 @@ export const GLOSSARY: Record<string, GlossaryEntry> = {
   },
 };
 
+const GLOSSARY_ALIASES: Record<string, string> = {
+  multistage: 'multi-stage',
+  dns: 'docker-dns',
+};
+
 export function getGlossaryEntry(term: string): GlossaryEntry | undefined {
-  return GLOSSARY[term.toLowerCase().trim()];
+  const normalized = term.toLowerCase().trim();
+  return GLOSSARY[GLOSSARY_ALIASES[normalized] ?? normalized];
 }

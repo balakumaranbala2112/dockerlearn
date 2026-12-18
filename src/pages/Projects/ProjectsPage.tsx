@@ -16,14 +16,33 @@ import { CodeBlock, TerminalBlock } from '@/components/documentation';
 import { StepInsideVisual } from '@/components/projects/StepInsideVisual';
 import { SimulatedDockerTerminal } from '@/components/tools/SimulatedDockerTerminal';
 import { GUIDED_PROJECTS, type GuidedProject } from '@/data/projects';
+import {
+  createInitialSimState,
+  executeSimulatedDockerCommand,
+  type SimState,
+} from '@/lib/dockerSim/engine';
 import { useLearningStore } from '@/stores/useLearningStore';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
+
+function buildSeededStateUpToStep(steps: GuidedProject['steps'], currentIdx: number): SimState {
+  let state = createInitialSimState();
+  for (let i = 0; i < currentIdx; i += 1) {
+    const s = steps[i];
+    if (s.language === 'bash' && s.commandOrCode.trim().startsWith('docker')) {
+      const normalized = s.commandOrCode.replace(/\$\(pwd\)/g, '/workspace');
+      const res = executeSimulatedDockerCommand(state, normalized);
+      state = res.nextState;
+    }
+  }
+  return state;
+}
 
 export function ProjectsPage() {
   useDocumentTitle('Guided Docker Projects - DockerLearn');
   const [selectedProjectId, setSelectedProjectId] = useState<string>(GUIDED_PROJECTS[0].id);
   const [checkpointPick, setCheckpointPick] = useState<Record<string, number>>({});
   const [showSandbox, setShowSandbox] = useState(false);
+  const [projectSimStates, setProjectSimStates] = useState<Record<string, SimState>>({});
 
   const {
     completedLabIds,
@@ -184,6 +203,12 @@ export function ProjectsPage() {
                 {project.number}. {project.title}
               </h2>
               <p className="text-sm leading-relaxed text-muted-foreground">{project.summary}</p>
+              {project.prerequisites && project.prerequisites.length > 0 && (
+                <p className="text-[13px] leading-relaxed text-muted-foreground">
+                  <span className="font-semibold text-foreground">Helpful first: </span>
+                  {project.prerequisites.join(', ')}
+                </p>
+              )}
             </div>
 
             {/* Step Progress Meter */}
@@ -418,10 +443,14 @@ export function ProjectsPage() {
 
                 {showSandbox && (
                   <SimulatedDockerTerminal
-                    key={`${project.id}-${step.id}`}
+                    key={project.id}
+                    state={projectSimStates[project.id] ?? buildSeededStateUpToStep(project.steps, safeStepIdx)}
+                    onStateChange={(next) =>
+                      setProjectSimStates((prev) => ({ ...prev, [project.id]: next }))
+                    }
                     quickCommands={step.language === 'bash' ? [step.commandOrCode] : ['docker ps', 'docker images']}
                     showTopology={false}
-                    initialBanner={`Sandbox ready for Project ${project.number} Step ${safeStepIdx + 1}.`}
+                    initialBanner={`Sandbox ready for Project ${project.number} (pre-seeded up to Step ${safeStepIdx + 1}).`}
                   />
                 )}
               </div>

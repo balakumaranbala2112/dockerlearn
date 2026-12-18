@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Arrow, Container, Host, Label, Layer, SvgArrowDefs, Volume } from '../primitives';
 import { StepControls } from '../StepControls';
 import { FloatingNodeCallout, type HotspotDetails } from '../FloatingNodeCallout';
@@ -42,6 +42,20 @@ export function StorageMountsSvg() {
   const [step, setStep] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!playing) return;
+    const t = window.setInterval(() => {
+      setStep((s) => {
+        if (s + 1 >= STEPS.length) {
+          setPlaying(false);
+          return s;
+        }
+        return s + 1;
+      });
+    }, 2400);
+    return () => window.clearInterval(t);
+  }, [playing]);
   const containerRemoved = step === 1;
 
   return (

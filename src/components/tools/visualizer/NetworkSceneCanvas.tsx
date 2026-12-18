@@ -528,8 +528,8 @@ export function NetworkSceneCanvas({
                   />
                 )}
 
-                {/* Upward link from Primary Host Port DNAT to published container's bridge */}
-                {nIdx === 0 && activeAction === 'ingress' && publishedContainer && (
+                {/* Upward link from published container bridge to Host NAT when ingress */}
+                {activeAction === 'ingress' && publishedContainer && publishedContainer.networkId === net.name && (
                   <Arrow
                     x1={165}
                     y1={228}
@@ -554,13 +554,15 @@ export function NetworkSceneCanvas({
                     {`Empty subnet. Run: docker run -d --network ${net.name} ...`}
                   </text>
                 ) : (
-                  attached.slice(0, 2).map((c, cIdx) => {
-                    const cw = attached.length === 1 ? nw - 32 : 196;
-                    const cx = nx + 16 + cIdx * (cw + 22);
+                  attached.slice(0, 3).map((c, cIdx) => {
+                    const count = Math.min(attached.length, 3);
+                    const gap = count >= 3 ? 12 : 22;
+                    const cw = count === 1 ? nw - 32 : Math.floor((nw - 32 - gap * (count - 1)) / count);
+                    const cx = nx + 16 + cIdx * (cw + gap);
                     const cy = ny + 124;
                     const isPacketLeg =
                       isPrimarySameNet ||
-                      (activeAction === 'egress' && nIdx === 0 && cIdx === 0) ||
+                      (activeAction === 'egress' && cIdx === 0) ||
                       (activeAction === 'ingress' && publishedContainer?.id === c.id);
 
                     return (

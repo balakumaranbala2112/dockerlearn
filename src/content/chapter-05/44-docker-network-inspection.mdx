@@ -95,7 +95,7 @@ export const sections = [
   id="try-it"
   title="Attach netshoot to Inspect Distroless or Alpine Containers"
   goal="Production images leave out curl, dig, and ss, so temporarily share your target container's network stack with nicolaka/netshoot instead!"
-  command="docker run --rm -it --network container:api nicolaka/netshoot ss -tlnp && dig db"
+  command={`docker run --rm --network container:api nicolaka/netshoot sh -c "ss -tlnp && dig db"`}
   output={`State   Recv-Q  Send-Q   Local Address:Port   Peer Address:Port
 LISTEN  0       511            0.0.0.0:3000        0.0.0.0:*
 

@@ -91,7 +91,7 @@ jobs:
         with:
           images: \${{ env.IMAGE }}
           tags: |
-            type=sha,prefix=sha-
+            type=sha,prefix=sha-,format=long
             type=raw,value=main
 
       - name: Build image for local Trivy scan
@@ -242,6 +242,13 @@ jobs:
     push: true
     tags: ghcr.io/\${{ github.repository }}/go-api:sha-\${{ github.sha }}`,
   }}
+/>
+
+<PlaygroundCallout
+  title="Simulate Registry Push, Pull & Layer Deduplication"
+  description="Watch shared base layers upload once while only changed app layers transfer in the interactive Registry Visualizer."
+  to="/tools/visualizer?mode=registry"
+  buttonLabel="Try Registry Visualizer"
 />
 
 <RecapCard

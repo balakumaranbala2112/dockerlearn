@@ -94,17 +94,21 @@ root      4142  4120  0 10:14 ?        00:00:00  \\_ nginx: master process nginx
   summary="How OverlayFS mount, clone(), pivot_root(), seccomp-bpf, and docker create work"
 >
   <p>
-    Under the hood, <GlossaryTerm term="runc" /> reads the container&apos;s OCI{' '}
-    <code>config.json</code> and invokes <code>mount -t overlay</code> for the rootfs, writes{' '}
+    Under the hood, <code>containerd</code> prepares the OverlayFS snapshotter mount for the rootfs
+    and <code>dockerd</code> (<code>libnetwork</code>) provisions the{' '}
+    <GlossaryTerm term="veth-pair" /> during <code>docker start</code>. Then{' '}
+    <GlossaryTerm term="runc" /> reads the container&apos;s OCI <code>config.json</code>, writes{' '}
     <code>memory.max</code> and <code>cpu.max</code> into <code>/sys/fs/cgroup</code>, calls{' '}
-    <code>clone(CLONE_NEWPID | CLONE_NEWNET | CLONE_NEWNS | CLONE_NEWUTS | CLONE_NEWIPC)</code>,
-    wires the <GlossaryTerm term="veth-pair" />, switches root with <code>pivot_root()</code>, loads
-    a <GlossaryTerm term="seccomp" /> filter, and runs <code>execve()</code> on your command.
+    <code>
+      clone(CLONE_NEWPID | CLONE_NEWNET | CLONE_NEWNS | CLONE_NEWUTS | CLONE_NEWIPC | CLONE_NEWCGROUP)
+    </code>
+    , switches root with <code>pivot_root()</code>, loads a <GlossaryTerm term="seccomp" />{' '}
+    filter, and runs <code>execve()</code> on your command.
   </p>
   <p>
     You can even split preparation from launch: <code>docker create --name job alpine echo hi</code>{' '}
-    creates the writable layer and config JSON (leaving status as <code>created</code> with zero
-    running processes) until you run <code>docker start -a job</code>.
+    allocates the container writable layer and config JSON (with no running process or network
+    endpoint allocated yet) until you run <code>docker start -a job</code>.
   </p>
 </GoDeeper>
 
@@ -130,7 +134,7 @@ root      4142  4120  0 10:14 ?        00:00:00  \\_ nginx: master process nginx
   node={{
     filename: 'Two-Step Node Boot',
     language: 'bash',
-    note: 'Create prepares OverlayFS and veth0; start forks Node as PID 1.',
+    note: 'docker create allocates OverlayFS and metadata; docker start wires veth0 and forks Node as PID 1.',
     code: `docker create --name api -p 3000:3000 myorg/node-api:1.0
 docker start api`,
   }}

@@ -13,6 +13,7 @@ export interface CompactDiagramNode {
   locked?: boolean;
   icon?: PrimitiveIconKind;
   arrowLabel?: string;
+  hideNextArrow?: boolean;
   active?: boolean;
   onClick?: () => void;
 }
@@ -24,9 +25,11 @@ export interface CompactDiagramNode {
 export function CompactVerticalDiagram({
   nodes,
   ariaLabel,
+  hideArrows = false,
 }: {
   nodes: CompactDiagramNode[];
   ariaLabel: string;
+  hideArrows?: boolean;
 }) {
   const cardW = 312;
   const cardH = 74;
@@ -122,7 +125,7 @@ export function CompactVerticalDiagram({
               )}
             </g>
 
-            {!isLast && (
+            {!isLast && !hideArrows && !node.hideNextArrow && (
               <Arrow
                 x1={170}
                 y1={y + cardH + 2}

@@ -57,25 +57,23 @@ export const sections = [
 .gitignore
 .vscode
 .idea
-*.swp
+**/*.swp
 
 # Local dependencies & build outputs (installed cleanly inside Linux image)
-node_modules
 **/node_modules
 dist
 build
 coverage
 .next
-__pycache__
-*.pyc
-.venv
+**/__pycache__
+**/*.pyc
+**/.venv
 
 # Local secrets (NEVER bake into images)
-.env
-.env.*
-*.pem
-*.key
-.npmrc
+**/.env*
+**/*.pem
+**/*.key
+**/.npmrc
 
 # Docs & Dockerfiles themselves
 README.md
@@ -127,7 +125,7 @@ docker-compose*.yml`}
   id="try-it"
   title="Verify Exactly Which Files Enter Your Build Context"
   goal="Run a quick diagnostic build that prints every file Docker can see inside the build context."
-  command={`docker build --no-cache -f - . << 'EOF'
+  command={`docker build --no-cache --progress=plain -f - . << 'EOF'
 FROM alpine:3.20
 WORKDIR /ctx
 COPY . .
@@ -174,13 +172,13 @@ npm-debug.log*`,
     filename: '.dockerignore (Python)',
     language: 'text',
     note: 'Skips virtual environments, bytecode caches, and local test caches.',
-    code: `.venv
-venv
-__pycache__
-*.pyc
+    code: `**/.venv
+**/venv
+**/__pycache__
+**/*.pyc
 .pytest_cache
 .git
-.env*`,
+**/.env*`,
   }}
   go={{
     filename: '.dockerignore (Go)',

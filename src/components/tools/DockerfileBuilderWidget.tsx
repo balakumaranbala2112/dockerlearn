@@ -213,9 +213,14 @@ export function DockerfileBuilderWidget({
             <select
               id="builder-base"
               value={config.baseImage}
-              onChange={(e) =>
-                setConfig((p) => ({ ...p, baseImage: e.target.value as BaseImageStyle }))
-              }
+              onChange={(e) => {
+                const nextBase = e.target.value as BaseImageStyle;
+                setConfig((p) => ({
+                  ...p,
+                  baseImage: nextBase,
+                  multiStage: nextBase === 'distroless' ? true : p.multiStage,
+                }));
+              }}
               className="h-9 w-full rounded-md border border-border bg-background px-2.5 text-sm text-foreground"
             >
               {langMeta.supportedBases.map((b) => (
@@ -262,11 +267,12 @@ export function DockerfileBuilderWidget({
             <label className="flex items-center gap-2 text-xs font-medium text-foreground cursor-pointer">
               <input
                 type="checkbox"
-                checked={config.multiStage}
+                checked={config.multiStage || config.baseImage === 'distroless'}
+                disabled={config.baseImage === 'distroless'}
                 onChange={(e) => setConfig((p) => ({ ...p, multiStage: e.target.checked }))}
                 className="h-4 w-4 accent-brand"
               />
-              Multi-stage build
+              Multi-stage build {config.baseImage === 'distroless' ? '(required for distroless)' : ''}
             </label>
             <label className="flex items-center gap-2 text-xs font-medium text-foreground cursor-pointer">
               <input

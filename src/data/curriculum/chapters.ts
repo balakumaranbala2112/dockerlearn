@@ -646,6 +646,16 @@ const RAW_CURRICULUM: RawChapter[] = [
   },
 ];
 
+export const CHAPTER_PREREQUISITES: Record<string, string[]> = {
+  '03': ['Ch 02: Docker Fundamentals'],
+  '04': ['Ch 02: Container Lifecycle', 'Ch 03: Docker Images'],
+  '05': ['Ch 04: Docker Containers'],
+  '06': ['Ch 04: Container Filesystem'],
+  '07': ['Ch 03: Images', 'Ch 05: Networking', 'Ch 06: Volumes'],
+  '08': ['Ch 03: Image Layers', 'Ch 04: Container Isolation'],
+  '09': ['Ch 05: Networking', 'Ch 07: Docker Compose', 'Ch 08: Security'],
+};
+
 export const CHAPTERS: ChapterMeta[] = RAW_CURRICULUM.map((chapter) => ({
   id: `chapter-${chapter.number}`,
   number: chapter.number,
@@ -654,6 +664,7 @@ export const CHAPTERS: ChapterMeta[] = RAW_CURRICULUM.map((chapter) => ({
   shortTitle: chapter.shortTitle,
   description: chapter.description,
   level: chapter.level,
+  prerequisites: CHAPTER_PREREQUISITES[chapter.number],
   lessons: chapter.topics.map((topic) => {
     const slug = slugify(topic.title);
     return {

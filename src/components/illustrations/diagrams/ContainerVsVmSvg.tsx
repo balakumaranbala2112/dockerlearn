@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Bracket, Container, Host, Label, Layer, SvgArrowDefs } from '../primitives';
 import { StepControls } from '../StepControls';
 import { FloatingNodeCallout, type HotspotDetails } from '../FloatingNodeCallout';
@@ -42,15 +42,29 @@ export function ContainerVsVmSvg() {
   const [playing, setPlaying] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!playing) return;
+    const t = window.setInterval(() => {
+      setStep((s) => {
+        if (s + 1 >= STEPS.length) {
+          setPlaying(false);
+          return s;
+        }
+        return s + 1;
+      });
+    }, 2400);
+    return () => window.clearInterval(t);
+  }, [playing]);
+
   return (
     <div>
       {isCompact ? (
         <CompactVerticalDiagram
           ariaLabel="Virtual Machines vs Docker Containers comparison"
           nodes={[
-            { id: 'vm-guest', label: 'VMs: Guest OS per App', sublabel: '3 separate kernels (~6 GB)', icon: 'host', arrowLabel: 'vs', fill: 'var(--danger-subtle)', stroke: 'var(--danger)', accent: 'var(--danger)', active: step === 0, onClick: () => setSelected('guestos') },
-            { id: 'vm-hyp', label: 'Hypervisor Layer', sublabel: 'Hardware virtualization', icon: 'cpu', fill: 'var(--ch-02-subtle)', stroke: 'var(--ch-02)', accent: 'var(--ch-02)', onClick: () => setSelected('hypervisor') },
-            { id: 'ct-apps', label: 'Containers: Apps A/B/C', sublabel: 'Isolated PIDs (~90 MB total)', icon: 'container', dashed: true, fill: 'var(--brand-subtle)', stroke: 'var(--brand)', accent: 'var(--brand)', active: step >= 1, onClick: () => setSelected('crates') },
+            { id: 'vm-guest', label: 'VMs: Guest OS per App', sublabel: '3 separate kernels (~6 GB)', icon: 'host', arrowLabel: 'runs atop', fill: 'var(--danger-subtle)', stroke: 'var(--danger)', accent: 'var(--danger)', active: step === 0, onClick: () => setSelected('guestos') },
+            { id: 'vm-hyp', label: 'Hypervisor Layer', sublabel: 'Hardware virtualization', icon: 'cpu', hideNextArrow: true, fill: 'var(--ch-02-subtle)', stroke: 'var(--ch-02)', accent: 'var(--ch-02)', onClick: () => setSelected('hypervisor') },
+            { id: 'ct-apps', label: 'Containers: Apps A/B/C', sublabel: 'Isolated PIDs (~90 MB total)', icon: 'container', arrowLabel: 'direct syscalls', dashed: true, fill: 'var(--brand-subtle)', stroke: 'var(--brand)', accent: 'var(--brand)', active: step >= 1, onClick: () => setSelected('crates') },
             { id: 'ct-kernel', label: 'Shared Host Kernel', sublabel: 'No Guest OS boot', icon: 'cpu', locked: true, fill: 'var(--success-subtle)', stroke: 'var(--success)', accent: 'var(--success)', active: step >= 1, onClick: () => setSelected('hostkernel') },
           ]}
         />
@@ -62,16 +76,16 @@ export function ContainerVsVmSvg() {
           Virtual Machines (Separate Houses)
         </text>
 
-        <Host x={115} y={48} width={330} height={310} title="Physical Server" subtitle="~6 GB RAM base">
+        <Host x={112} y={48} width={346} height={310} title="Physical Server" subtitle="~6 GB RAM base">
           {/* 3 VM Columns inside Host */}
           {[0, 1, 2].map((i) => {
-            const cx = 132 + i * 102;
+            const cx = 126 + i * 108;
             return (
               <g key={i}>
                 <Layer
                   x={cx}
                   y={96}
-                  width={92}
+                  width={100}
                   height={48}
                   label={`App ${String.fromCharCode(65 + i)}`}
                   fill="var(--surface-elevated)"
@@ -81,34 +95,36 @@ export function ContainerVsVmSvg() {
                 <Layer
                   x={cx}
                   y={152}
-                  width={92}
+                  width={100}
                   height={62}
                   label="Guest OS"
                   sublabel="2 GB"
                   fill="var(--danger-subtle)"
                   stroke="var(--danger)"
                   accent="var(--danger)"
+                  active={step === 0}
                   onClick={() => setSelected('guestos')}
                 />
               </g>
             );
           })}
           <Layer
-            x={132}
+            x={126}
             y={226}
-            width={296}
+            width={318}
             height={52}
             label="Hypervisor (KVM / ESXi)"
             sublabel="Virtualizes CPU, RAM & Disk"
             fill="var(--ch-02-subtle)"
             stroke="var(--ch-02)"
             accent="var(--ch-02)"
+            active={step === 0}
             onClick={() => setSelected('hypervisor')}
           />
           <Layer
-            x={132}
+            x={126}
             y={290}
-            width={296}
+            width={318}
             height={48}
             label="Physical Hardware"
             fill="var(--surface-elevated)"
@@ -116,22 +132,22 @@ export function ContainerVsVmSvg() {
           />
         </Host>
 
-        <Bracket x={100} y={96} length={118} orientation="left" color="var(--danger)" label="30-60s" sublabel="Full OS boot" />
+        <Bracket x={98} y={96} length={118} orientation="left" color="var(--danger)" label="30-60s" sublabel="Full OS boot" />
 
         {/* Right: Container Architecture */}
-        <text x="530" y="30" fill="var(--foreground)" fontSize="18" fontWeight="700" fontFamily="var(--font-diagram)">
+        <text x="515" y="30" fill="var(--foreground)" fontSize="18" fontWeight="700" fontFamily="var(--font-diagram)">
           Docker Containers (Apartments on One Foundation)
         </text>
 
-        <Host x={525} y={48} width={340} height={310} title="Linux Host" subtitle="~90 MB total">
+        <Host x={510} y={48} width={356} height={310} title="Linux Host" subtitle="~90 MB total">
           {[0, 1, 2].map((i) => {
-            const cx = 542 + i * 104;
+            const cx = 526 + i * 110;
             return (
               <Container
                 key={i}
                 x={cx}
-                y={96}
-                width={96}
+                y={94}
+                width={102}
                 height={118}
                 title={`App ${String.fromCharCode(65 + i)}`}
                 subtitle="Libs only"
@@ -142,24 +158,14 @@ export function ContainerVsVmSvg() {
             );
           })}
 
+          {/* Engine is out-of-band setup badge; apps syscall straight to kernel */}
           <Layer
-            x={542}
-            y={226}
-            width={306}
+            x={526}
+            y={224}
+            width={324}
             height={52}
-            label="dockerd · containerd · runc"
-            sublabel="Namespaces & cgroups isolation"
-            fill="var(--ch-04-subtle)"
-            stroke="var(--ch-04)"
-            accent="var(--ch-04)"
-            onClick={() => setSelected('crates')}
-          />
-          <Layer
-            x={542}
-            y={290}
-            width={306}
-            height={48}
             label="Shared Host Linux Kernel"
+            sublabel="Apps make native syscalls directly (dockerd/runc set up NS & cgroups)"
             fill="var(--success-subtle)"
             stroke="var(--success)"
             accent="var(--success)"
@@ -167,12 +173,21 @@ export function ContainerVsVmSvg() {
             active={step >= 1}
             onClick={() => setSelected('hostkernel')}
           />
+          <Layer
+            x={526}
+            y={288}
+            width={324}
+            height={50}
+            label="Physical Hardware"
+            fill="var(--surface-elevated)"
+            stroke="var(--border)"
+          />
         </Host>
 
         <Label
-          fromX={865}
+          fromX={868}
           fromY={154}
-          toX={892}
+          toX={894}
           toY={154}
           title="< 500 ms"
           subtitle="Instant fork"

@@ -89,6 +89,13 @@ const INTERACTIVE_TOOLS = [
     keywords: 'projects labs nginx mern ec2 mongo compose',
   },
   {
+    id: 'tool-guides',
+    title: 'Docker Field Guides',
+    subtitle: 'Operational playbooks for runtimes, exit codes, multi-arch Buildx, BuildKit, and signing',
+    to: '/guides',
+    keywords: 'guides playbooks colima orbstack exit 137 buildx multiarch bake cosign rootless',
+  },
+  {
     id: 'tool-glossary',
     title: 'Docker Glossary',
     subtitle: 'Plain-English container definitions',

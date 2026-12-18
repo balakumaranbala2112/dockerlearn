@@ -66,8 +66,11 @@ export const sections = [
   <p>
     Watch out for one classic surprise: standard tools like <code>free -m</code> or <code>top</code>{' '}
     inside a container read <code>/proc/meminfo</code>, which namespaces do <em>not</em> filter, so
-    they still show the server&apos;s full RAM! Modern runtimes (Java, Go <code>GOMEMLIMIT</code>,
-    .NET) specifically check <code>/sys/fs/cgroup/memory.max</code> instead.
+    they still show the server&apos;s full RAM! Container-aware runtimes such as the{' '}
+    <strong>JVM (Java)</strong> and <strong>.NET</strong> automatically read{' '}
+    <code>/sys/fs/cgroup/memory.max</code> to size heaps, whereas standard <strong>Go</strong> does{' '}
+    not check cgroup limits by default unless you pass <code>-e GOMEMLIMIT=...</code> (or use an
+    auto-limit package like <code>automemlimit</code>).
   </p>
 </ConceptExplanation>
 
@@ -165,7 +168,7 @@ lrwxrwxrwx 1 root root 0 pid -> 'pid:[4026532715]'`}
       ],
       correctIndex: 3,
       explanation:
-        'Standard Linux tools like free -m read unfiltered /proc/meminfo, whereas modern runtimes (JVM, Go GOMEMLIMIT, .NET) check /sys/fs/cgroup/memory.max.',
+        'Standard Linux tools like free -m read unfiltered /proc/meminfo, whereas container-aware runtimes like JVM and .NET automatically read /sys/fs/cgroup/memory.max (and Go can be tuned to match via -e GOMEMLIMIT=...).',
     },
     {
       type: 'spot-bug',

@@ -87,8 +87,10 @@ No pending migrations to apply.`}
         condition: service_healthy
   db:
     image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: dev
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
       interval: 5s
       timeout: 3s
       retries: 5`,
@@ -122,11 +124,20 @@ No pending migrations to apply.`}
         condition: service_healthy
   db:
     image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: dev
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
       interval: 5s
       retries: 5`,
   }}
+/>
+
+<PlaygroundCallout
+  title="Animate Compose Network, Volume & Service Startup"
+  description="Watch networks, volumes, healthchecks, and service containers spin up in dependency order in the Compose Visualizer."
+  to="/tools/visualizer?mode=compose"
+  buttonLabel="Try Compose Visualizer"
 />
 
 <RecapCard

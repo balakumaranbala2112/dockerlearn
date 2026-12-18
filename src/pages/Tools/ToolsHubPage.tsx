@@ -70,6 +70,13 @@ const PRACTICE_AND_REFERENCE: PlaygroundTool[] = [
     tag: '8 projects',
   },
   {
+    title: 'Docker Field Guides',
+    to: '/guides',
+    purpose: 'Operational playbooks for runtimes, exit codes, Buildx multi-arch, BuildKit secrets, and signing.',
+    icon: BookOpen,
+    tag: '6 playbooks',
+  },
+  {
     title: 'Docker Glossary',
     to: '/glossary',
     purpose: 'Clear, beginner-friendly definitions for image layers, namespaces, cgroups, and mounts.',

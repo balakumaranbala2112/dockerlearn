@@ -46,8 +46,8 @@ export const sections = [
     rows={[
       ['Full Debian / Ubuntu (`python:3.12`)', '~350 MB – 1 GB', 'glibc + bash + compilers', 'Heavy builder stages or legacy tools'],
       ['Debian Slim (`python:3.12-slim`)', '~45 – 130 MB', 'glibc + minimal core tools', 'Python, Node.js, and apps needing standard glibc'],
-      ['Alpine (`node:22-alpine`)', '~7 – 55 MB', 'musl libc + tiny busybox shell', 'Node.js, Go, or static tools comfortable on musl'],
-      ['Distroless (`gcr.io/distroless/...`)', '~2 – 50 MB', 'glibc runtime only (no shell!)', 'Security-hardened Go, Java, Node, and Python production'],
+      ['Alpine OS / Node Alpine (`alpine:3.20` vs `node:22-alpine`)', '~8 MB (base OS) / ~135 MB (Node)', 'musl libc + tiny busybox shell', 'Minimal tools (~8 MB) or Node/Go builds on musl'],
+      ['Distroless (`gcr.io/distroless/...`)', '~2 – 50 MB', 'Static (~2 MB) or glibc runtime only (no shell!)', 'Security-hardened Go, Java, Node, and Python production'],
       ['Scratch (`FROM scratch`)', '0 MB base', 'Nothing (empty root)', 'Single static Go or Rust binaries'],
     ]}
   />

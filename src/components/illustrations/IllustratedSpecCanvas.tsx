@@ -173,7 +173,7 @@ export function IllustratedSpecCanvas({
                 </text>
                 {tone.locked && <Lock x={cardW - 14} y={y + 14} color={tone.accent} size={15} />}
               </g>
-              {idx < raw.length - 1 && (
+              {idx < raw.length - 1 && definition.layout !== 'grid' && definition.layout !== 'split-compare' && (
                 <Arrow x1={170} y1={y + cardH} x2={170} y2={y + cardH + gap - 4} active={!dimmed} color="var(--brand)" />
               )}
             </g>
@@ -203,8 +203,8 @@ export function IllustratedSpecCanvas({
           length={Math.max(40, stackH - 8)}
           orientation="left"
           color="var(--muted-foreground)"
-          label="Architecture"
-          sublabel="Top to bottom"
+          label="Layer Stack"
+          sublabel={definition.title.includes('Cache') || definition.title.includes('Dockerfile') ? 'Top to bottom' : 'Inspect any slab'}
         />
 
         {raw.map((node, idx) => {
@@ -369,13 +369,28 @@ export function IllustratedSpecCanvas({
   const renderSplitCompare = () => {
     const leftNodes = definition.nodes.filter((n) => n.data.lane === 'left');
     const rightNodes = definition.nodes.filter((n) => n.data.lane !== 'left');
+    const isProblemVsSolution = leftNodes.some((n) => n.data.category === 'problem');
+    const titleParts = definition.title.split(/\s+vs\s+/i);
+    const leftHeading = isProblemVsSolution
+      ? 'Legacy / Issue'
+      : (titleParts[0]?.trim() || 'Option A').slice(0, 32);
+    const rightHeading = isProblemVsSolution
+      ? 'Docker Pattern'
+      : (titleParts[1]?.trim() || 'Option B').slice(0, 32);
+    const leftAccent = isProblemVsSolution ? 'var(--danger)' : 'var(--ch-02)';
+    const rightAccent = isProblemVsSolution ? 'var(--success)' : 'var(--brand)';
+
     const maxRows = Math.max(leftNodes.length, rightNodes.length, 1);
     const slabW = 310;
-    const slabH = 74;
+    const slabH = 82;
     const gapY = 18;
     const startY = 58;
     const colH = maxRows * slabH + Math.max(0, maxRows - 1) * gapY;
     const viewH = Math.max(220, startY + colH + 34);
+
+    const nodePositions = new Map<string, { x: number; y: number; side: 'left' | 'right' }>();
+    leftNodes.forEach((n, i) => nodePositions.set(n.id, { x: 64, y: startY + i * (slabH + gapY), side: 'left' }));
+    rightNodes.forEach((n, i) => nodePositions.set(n.id, { x: 486, y: startY + i * (slabH + gapY), side: 'right' }));
 
     const renderLane = (nodes: ArchNode[], x: number, isLeft: boolean) =>
       nodes.map((node, i) => {
@@ -383,7 +398,8 @@ export function IllustratedSpecCanvas({
         const tone = CATEGORY_TONES[node.data.category];
         const highlighted = isActive(node.id);
         const dimmed = isDimmed(node.id);
-        const lines = wrapLines(node.data.label, 24, 2);
+        const lines = wrapLines(node.data.label, 26, 2);
+        const sub = node.data.sublabel ? wrapLines(node.data.sublabel, 30, 1)[0] : '';
 
         return (
           <g
@@ -406,15 +422,15 @@ export function IllustratedSpecCanvas({
             <WhaleFreeIcon
               kind={CATEGORY_ICON[node.data.category]}
               x={x + 19}
-              y={y + slabH / 2 - 9}
-              color={isLeft ? 'var(--danger)' : 'var(--success)'}
+              y={y + (sub ? 22 : slabH / 2 - 9)}
+              color={isLeft ? leftAccent : rightAccent}
               size={18}
             />
             {lines.map((line, li) => (
               <text
                 key={`${node.id}-sp-${li}`}
                 x={x + 48}
-                y={y + (lines.length === 1 ? 42 : 31 + li * 19)}
+                y={y + (lines.length === 1 ? (sub ? 34 : 46) : 28 + li * 19)}
                 fill="var(--foreground)"
                 fontSize="15.5"
                 fontWeight="700"
@@ -423,6 +439,17 @@ export function IllustratedSpecCanvas({
                 {line}
               </text>
             ))}
+            {sub && (
+              <text
+                x={x + 48}
+                y={y + (lines.length === 1 ? 58 : 68)}
+                fill="var(--muted-foreground)"
+                fontSize="13.5"
+                fontFamily="var(--font-diagram)"
+              >
+                {sub}
+              </text>
+            )}
           </g>
         );
       });
@@ -430,15 +457,42 @@ export function IllustratedSpecCanvas({
     return (
       <svg viewBox={`0 0 860 ${viewH}`} className="h-auto w-full select-none" role="img" aria-label={definition.title}>
         <SvgArrowDefs />
-        <text x="64" y="34" fill="var(--danger)" fontSize="14.5" fontWeight="700" fontFamily="var(--font-mono)">
-          Legacy / Issue
+        <text x="64" y="34" fill={leftAccent} fontSize="14.5" fontWeight="700" fontFamily="var(--font-mono)">
+          {leftHeading}
         </text>
-        <Bracket x={46} y={startY + 4} length={Math.max(40, colH - 8)} orientation="left" color="var(--danger)" />
+        <Bracket x={46} y={startY + 4} length={Math.max(40, colH - 8)} orientation="left" color={leftAccent} />
 
-        <text x="486" y="34" fill="var(--success)" fontSize="14.5" fontWeight="700" fontFamily="var(--font-mono)">
-          Docker Pattern
+        <text x="486" y="34" fill={rightAccent} fontSize="14.5" fontWeight="700" fontFamily="var(--font-mono)">
+          {rightHeading}
         </text>
-        <Bracket x={814} y={startY + 4} length={Math.max(40, colH - 8)} orientation="right" color="var(--success)" />
+        <Bracket x={814} y={startY + 4} length={Math.max(40, colH - 8)} orientation="right" color={rightAccent} />
+
+        {definition.edges
+          .filter((e) => {
+            const s = nodePositions.get(e.source);
+            const t = nodePositions.get(e.target);
+            return s && t && s.side !== t.side;
+          })
+          .map((edge) => {
+            const s = nodePositions.get(edge.source)!;
+            const t = nodePositions.get(edge.target)!;
+            const sx = s.side === 'left' ? s.x + slabW : s.x;
+            const tx = t.side === 'left' ? t.x + slabW : t.x - 4;
+            const sy = s.y + slabH / 2;
+            const ty = t.y + slabH / 2;
+            const active = activeEdgeSet.size === 0 || activeEdgeSet.has(edge.id);
+            return (
+              <Arrow
+                key={edge.id}
+                x1={sx}
+                y1={sy}
+                x2={tx}
+                y2={ty}
+                active={active}
+                color={rightAccent}
+              />
+            );
+          })}
 
         {/* Subtle VS emblem in center whitespace */}
         <SketchEllipse cx={430} cy={startY + colH / 2} width={42} height={42} fill="var(--surface)" stroke="var(--muted-foreground)" strokeWidth={1.6} />
@@ -458,17 +512,17 @@ export function IllustratedSpecCanvas({
     const count = rawNodes.length;
     const perRow = count <= 3 ? Math.max(count, 1) : count <= 6 ? 3 : 4;
     const gapX = perRow === 4 ? 44 : 68;
-    const cardW = perRow === 1 ? 340 : perRow === 2 ? 320 : perRow === 3 ? 236 : 178;
-    const cardH = 92;
-    const rowGap = 62;
+    const cardW = perRow === 1 ? 340 : perRow === 2 ? 320 : perRow === 3 ? 236 : 186;
+    const cardH = 104;
+    const rowGap = 76;
     const totalW = perRow * cardW + (perRow - 1) * gapX;
     const viewW = Math.max(880, totalW + 48);
     const offsetX = Math.round((viewW - totalW) / 2);
-    const startY = 34;
+    const startY = 46;
     const rows = Math.ceil(count / perRow);
-    const viewH = startY + rows * (cardH + rowGap) + 8;
+    const viewH = startY + rows * (cardH + rowGap) + 22;
 
-    const coords = new Map<string, { x: number; y: number; w: number; h: number }>();
+    const coords = new Map<string, { x: number; y: number; w: number; h: number; row: number; col: number }>();
     rawNodes.forEach((n, idx) => {
       const row = Math.floor(idx / perRow);
       const col = idx % perRow;
@@ -477,6 +531,8 @@ export function IllustratedSpecCanvas({
         y: startY + row * (cardH + rowGap),
         w: cardW,
         h: cardH,
+        row,
+        col,
       });
     });
 
@@ -484,33 +540,75 @@ export function IllustratedSpecCanvas({
       <svg viewBox={`0 0 ${viewW} ${viewH}`} className="h-auto w-full select-none" role="img" aria-label={definition.title}>
         <SvgArrowDefs />
 
-        {definition.edges.map((edge) => {
+        {definition.edges.map((edge, edgeIdx) => {
           const src = coords.get(edge.source);
           const tgt = coords.get(edge.target);
           if (!src || !tgt) return null;
           const active = activeEdgeSet.size === 0 || activeEdgeSet.has(edge.id);
 
-          let pathD = '';
-          if (Math.abs(src.y - tgt.y) < 12 && tgt.x > src.x) {
-            pathD = `M ${src.x + src.w} ${src.y + src.h / 2} L ${tgt.x - 5} ${tgt.y + tgt.h / 2}`;
-          } else {
-            const x1 = src.x + src.w / 2;
-            const y1 = src.y + src.h;
-            const x2 = tgt.x + tgt.w / 2;
-            const y2 = tgt.y - 5;
-            const midY = (y1 + y2) / 2;
-            pathD = `M ${x1} ${y1} C ${x1} ${midY}, ${x2} ${midY}, ${x2} ${y2}`;
+          const isSameRow = src.row === tgt.row;
+          const isAdjacentForward = isSameRow && tgt.col === src.col + 1;
+
+          if (isAdjacentForward) {
+            return (
+              <Arrow
+                key={edge.id}
+                x1={src.x + src.w}
+                y1={src.y + src.h / 2}
+                x2={tgt.x - 5}
+                y2={tgt.y + tgt.h / 2}
+                label={edge.label}
+                active={active}
+                animatePacket={isPlaying || activeEdgeSet.has(edge.id)}
+                color="var(--brand)"
+              />
+            );
           }
+
+          if (isSameRow) {
+            // Arc above (skip forward) or below (backward cycle) on same row
+            const arcAbove = tgt.col > src.col;
+            const sx = src.x + src.w / 2;
+            const sy = arcAbove ? src.y : src.y + src.h;
+            const tx = tgt.x + tgt.w / 2;
+            const ty = arcAbove ? tgt.y - 5 : tgt.y + tgt.h + 5;
+            const mx = (sx + tx) / 2;
+            const offset = arcAbove ? -42 - (edgeIdx % 2) * 14 : 46 + (edgeIdx % 2) * 14;
+            const cy = sy + offset;
+            const pathD = `M ${sx} ${sy} Q ${mx.toFixed(1)} ${cy.toFixed(1)} ${tx} ${ty}`;
+            return (
+              <Arrow
+                key={edge.id}
+                d={pathD}
+                x1={mx}
+                y1={cy}
+                x2={tx}
+                y2={ty}
+                label={edge.label}
+                active={active}
+                animatePacket={isPlaying || activeEdgeSet.has(edge.id)}
+                color="var(--brand)"
+              />
+            );
+          }
+
+          // Cross-row (forward or backward): smooth vertical S-curve matching edge direction
+          const goingDown = tgt.row > src.row;
+          const sx = src.x + src.w / 2;
+          const sy = goingDown ? src.y + src.h : src.y;
+          const tx = tgt.x + tgt.w / 2;
+          const ty = goingDown ? tgt.y - 5 : tgt.y + tgt.h + 5;
+          const midY = (sy + ty) / 2;
+          const pathD = `M ${sx} ${sy} C ${sx} ${midY}, ${tx} ${midY}, ${tx} ${ty}`;
 
           return (
             <Arrow
               key={edge.id}
               d={pathD}
-              x1={src.x + src.w}
-              y1={src.y + src.h / 2}
-              x2={tgt.x - 5}
-              y2={tgt.y + tgt.h / 2}
-              label={Math.abs(src.y - tgt.y) < 12 ? edge.label : undefined}
+              x1={tx}
+              y1={midY}
+              x2={tx}
+              y2={ty}
               active={active}
               animatePacket={isPlaying || activeEdgeSet.has(edge.id)}
               color="var(--brand)"
@@ -523,7 +621,10 @@ export function IllustratedSpecCanvas({
           const tone = CATEGORY_TONES[node.data.category];
           const highlighted = isActive(node.id);
           const dimmed = isDimmed(node.id);
-          const lines = wrapLines(node.data.label, box.w > 240 ? 25 : box.w > 200 ? 19 : 14, 2);
+          const lines = wrapLines(node.data.label, box.w > 240 ? 28 : box.w > 200 ? 23 : 19, 2);
+          const sub = node.data.sublabel
+            ? wrapLines(node.data.sublabel, box.w > 240 ? 30 : box.w > 200 ? 25 : 21, 1)[0]
+            : '';
 
           return (
             <g
@@ -553,12 +654,12 @@ export function IllustratedSpecCanvas({
                 dashed={tone.dashed}
               />
 
-              <WhaleFreeIcon kind={CATEGORY_ICON[node.data.category]} x={box.x + 16} y={box.y + 16} color={tone.accent} size={17} />
+              <WhaleFreeIcon kind={CATEGORY_ICON[node.data.category]} x={box.x + 14} y={box.y + 14} color={tone.accent} size={17} />
 
               {/* Category Pill Text */}
               <text
-                x={box.x + 42}
-                y={box.y + 29}
+                x={box.x + 38}
+                y={box.y + 27}
                 fill={tone.accent}
                 fontSize="13.5"
                 fontWeight="600"
@@ -572,16 +673,27 @@ export function IllustratedSpecCanvas({
               {lines.map((line, li) => (
                 <text
                   key={`${node.id}-hf-${li}`}
-                  x={box.x + 16}
-                  y={box.y + 58 + li * 19}
+                  x={box.x + 14}
+                  y={box.y + 52 + li * 18}
                   fill="var(--foreground)"
-                  fontSize="15.5"
+                  fontSize="15"
                   fontWeight="700"
                   fontFamily="var(--font-diagram)"
                 >
                   {line}
                 </text>
               ))}
+              {sub && (
+                <text
+                  x={box.x + 14}
+                  y={box.y + (lines.length > 1 ? 92 : 76)}
+                  fill="var(--muted-foreground)"
+                  fontSize="13"
+                  fontFamily="var(--font-diagram)"
+                >
+                  {sub}
+                </text>
+              )}
             </g>
           );
         })}

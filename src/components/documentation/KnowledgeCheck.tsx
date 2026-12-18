@@ -213,11 +213,15 @@ export function KnowledgeCheck({
                         <button
                           key={`${optIdx}-${option}`}
                           type="button"
-                          onClick={() => commitAnswers({ ...selectedAnswers, [qIdx]: optIdx })}
+                          disabled={isAnswered}
+                          onClick={() => {
+                            if (!isAnswered) commitAnswers({ ...selectedAnswers, [qIdx]: optIdx });
+                          }}
                           className={cn(
-                            'flex w-full items-center justify-between gap-3 rounded-lg border px-4 py-3 text-left text-sm transition-colors cursor-pointer',
+                            'flex w-full items-center justify-between gap-3 rounded-lg border px-4 py-3 text-left text-sm transition-colors',
                             !isAnswered &&
-                              'border-border bg-background text-prose hover:border-foreground/30 hover:bg-surface',
+                              'cursor-pointer border-border bg-background text-prose hover:border-foreground/30 hover:bg-surface',
+                            isAnswered && 'cursor-default',
                             isAnswered &&
                               isThisCorrect &&
                               'border-success/50 bg-success-subtle/60 text-foreground font-medium',
@@ -581,10 +585,14 @@ function SpotBugBlock({
             <button
               key={`${idx}-${line}`}
               type="button"
-              onClick={() => onSelectLine(idx)}
+              disabled={isAnswered}
+              onClick={() => {
+                if (!isAnswered) onSelectLine(idx);
+              }}
               className={cn(
-                'flex w-full items-center gap-3 px-3 py-1.5 text-left transition-colors cursor-pointer',
-                !isAnswered && 'hover:bg-accent/70 text-foreground',
+                'flex w-full items-center gap-3 px-3 py-1.5 text-left transition-colors',
+                !isAnswered && 'cursor-pointer hover:bg-accent/70 text-foreground',
+                isAnswered && 'cursor-default',
                 isAnswered && isThisBug && 'bg-success-subtle/60 text-foreground font-semibold',
                 isAnswered && isThisChosen && !isThisBug && 'bg-danger-subtle/60 text-foreground',
                 isAnswered && !isThisBug && !isThisChosen && 'text-muted-foreground opacity-75'
@@ -607,7 +615,7 @@ function SpotBugBlock({
       {isAnswered && q.fixHint && (
         <p className="text-xs text-muted-foreground">
           <span className="font-semibold text-foreground">Fix: </span>
-          {q.fixHint}
+          <FormattedInlineText text={q.fixHint} />
         </p>
       )}
     </div>

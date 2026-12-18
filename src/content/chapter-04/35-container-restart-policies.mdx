@@ -33,7 +33,7 @@ export const sections = [
     highlightColumn={3}
     rows={[
       ['no (default)', 'No', 'No', 'Stays stopped'],
-      ['on-failure[:max]', 'No', 'Yes (up to max tries)', 'Only restarts if it had not stopped cleanly'],
+      ['on-failure[:max]', 'No', 'Yes (up to max tries)', 'Stays stopped (honors manual docker stop)'],
       ['always', 'Yes', 'Yes (forever)', 'Starts back up anyway!'],
       ['unless-stopped', 'Yes', 'Yes (forever)', 'Stays stopped (honors your docker stop)'],
     ]}
@@ -142,11 +142,11 @@ docker inspect --format='{{.RestartCount}}' gateway`,
 <KnowledgeCheck
   questions={[
     {
-      question: 'You manually run docker stop billing-api before rebooting your Linux server for updates. Which restart policy keeps billing-api stopped after the server boots back up?',
+      question: 'You want billing-api to recover automatically after crashes AND server reboots, yet stay stopped after a manual docker stop maintenance reboot. Which restart policy fits?',
       options: [
         'always',
         'unless-stopped',
-        'on-failure:0',
+        'always combined with --rm',
         'Both always and unless-stopped wake it back up after reboot.',
       ],
       correctIndex: 1,

@@ -25,8 +25,10 @@ export const sections = [
   </p>
   <p>
     In reality, your code quietly leans on things around it: the exact Node.js or Python version,
-    command-line tools installed on your laptop, hidden environment variables, and even how your
-    operating system handles file names.
+    command-line tools installed on your laptop, compiled C libraries (such as <code>glibc</code>{' '}
+    or <code>libvips</code>), CPU architecture differences (such as Apple Silicon <code>arm64</code>{' '}
+    versus cloud server <code>amd64</code>), and even whether your OS treats filenames like{' '}
+    <code>User.ts</code> and <code>user.ts</code> as identical or separate.
   </p>
 </ConceptExplanation>
 
@@ -90,7 +92,7 @@ export const sections = [
 
 
 <StackExamples
-  title="Locking the Runtime + OS Across Machines"
+  title="Preview (Chapter 03): Locking the Runtime + OS Across Machines"
   node={{
     filename: 'Dockerfile (Node.js)',
     language: 'dockerfile',

@@ -79,6 +79,11 @@ const CheatSheetPage = lazy(() =>
     default: m.CheatSheetPage,
   }))
 );
+const FieldGuidesPage = lazy(() =>
+  import('@/pages/Guides/FieldGuidesPage').then((m) => ({
+    default: m.FieldGuidesPage,
+  }))
+);
 
 function RouteLoadingFallback() {
   return (
@@ -125,6 +130,7 @@ function AppShellRoutes() {
                   <Route path="/tools/cache-simulator" element={<CacheSimulatorPage />} />
                   <Route path="/tools/builders" element={<VisualBuildersPage />} />
                   <Route path="/challenges" element={<ChallengesPage />} />
+                  <Route path="/guides" element={<FieldGuidesPage />} />
                   <Route path="/glossary" element={<GlossaryPage />} />
                   <Route path="/cheatsheet" element={<CheatSheetPage />} />
                   <Route path="/cheat-sheet" element={<Navigate to="/cheatsheet" replace />} />

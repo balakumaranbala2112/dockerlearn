@@ -7,34 +7,34 @@ import { CompactVerticalDiagram } from '../CompactVerticalDiagram';
 
 const DETAILS: Record<string, HotspotDetails> = {
   context: {
-    title: 'Build Context Folder',
-    subtitle: 'Streamed via gRPC to BuildKit',
-    description: 'Everything inside your project directory except paths excluded by .dockerignore.',
-    cliCommand: 'docker build -t api:1.0 .',
+    title: 'Project Folder + Dockerfile',
+    subtitle: 'Local Build Workspace (.)',
+    description: 'Contains source code, manifests, and your Dockerfile instructions on disk before upload.',
+    cliCommand: 'docker build -t api:1.4.0 .',
   },
   ignore: {
     title: '.dockerignore Filter',
-    subtitle: 'Drops .git, node_modules, .env',
-    description: 'Prevents uploading hundreds of megabytes of local artifacts and stops secrets from leaking into COPY layers.',
+    subtitle: 'Drops .git, node_modules, .env Locally',
+    description: 'Excludes heavy or secret files BEFORE streaming context bytes to the builder daemon.',
   },
   buildkit: {
-    title: 'BuildKit Step Executor',
-    subtitle: 'Checks Content Hash & Cache',
-    description: 'Runs FROM, COPY, and RUN in sequence. Unchanged steps reuse cached snapshots; one edit invalidates layers below it.',
+    title: 'Context Stream -> BuildKit DAG',
+    subtitle: 'Cache HIT vs Cache MISS',
+    description: 'Transfers the filtered context via gRPC, evaluates instructions in parallel, and reuses unchanged layer snapshots.',
   },
   image: {
     title: 'Tagged OCI Image',
     subtitle: 'Locked Immutable Stack',
-    description: 'Final read-only layer stack stored locally with config JSON and SHA256 digest.',
+    description: 'Commits final read-only layer diffs with config JSON and SHA256 digest.',
     cliCommand: 'docker images',
   },
 };
 
 const STEPS = [
-  { title: '1. Select Build Context', description: 'docker build packages the project folder (excluding .dockerignore rules) for the daemon.' },
-  { title: '2. Filter with .dockerignore', description: 'BuildKit skips node_modules, .git, and secrets so transfers finish in milliseconds.' },
-  { title: '3. Resolve Layer Cache', description: 'Each Dockerfile line checks cache: unchanged base and dependency layers return CACHED immediately.' },
-  { title: '4. Commit Immutable Image', description: 'New diffs lock into read-only layers and receive the image tag (e.g. api:1.4.0).' },
+  { title: '1. Read Project + Dockerfile', description: 'docker build starts at the project folder and reads instructions from Dockerfile.' },
+  { title: '2. Filter Locally via .dockerignore', description: 'BuildKit strips node_modules, .git, and secrets locally before transferring any build context.' },
+  { title: '3. Stream Context & Check Cache', description: 'Filtered files stream to BuildKit, which matches unchanged base and dependency hashes as CACHED.' },
+  { title: '4. Commit Immutable Image', description: 'Only changed diffs execute and lock into tagged read-only image layers (api:1.4.0).' },
 ];
 
 export function BuildPipelineSvg() {
@@ -63,9 +63,9 @@ export function BuildPipelineSvg() {
         <CompactVerticalDiagram
           ariaLabel="Docker build pipeline"
           nodes={[
-            { id: 'context', label: 'Build Context', sublabel: 'Local project folder', sizeLabel: '1.2 MB', icon: 'package', arrowLabel: 'filter', fill: 'var(--ch-01-subtle)', stroke: 'var(--ch-01)', accent: 'var(--ch-01)', active: step === 0, onClick: () => setSelected('context') },
-            { id: 'ignore', label: '.dockerignore', sublabel: 'Drops .git & node_modules', icon: 'shield', arrowLabel: 'DAG', fill: 'var(--ch-08-subtle)', stroke: 'var(--ch-08)', accent: 'var(--ch-08)', active: step === 1, onClick: () => setSelected('ignore') },
-            { id: 'buildkit', label: 'BuildKit Builder', sublabel: 'Layer cache HIT / MISS', icon: 'cpu', arrowLabel: 'commit', fill: 'var(--ch-02-subtle)', stroke: 'var(--ch-02)', accent: 'var(--ch-02)', active: step === 2, onClick: () => setSelected('buildkit') },
+            { id: 'context', label: 'Project + Dockerfile', sublabel: 'Source files + build recipe', icon: 'package', arrowLabel: 'filter locally', fill: 'var(--ch-01-subtle)', stroke: 'var(--ch-01)', accent: 'var(--ch-01)', active: step === 0, onClick: () => setSelected('context') },
+            { id: 'ignore', label: '.dockerignore Filter', sublabel: 'Drops .git & node_modules', sizeLabel: 'Before stream', icon: 'shield', arrowLabel: 'stream filtered', fill: 'var(--ch-08-subtle)', stroke: 'var(--ch-08)', accent: 'var(--ch-08)', active: step === 1, onClick: () => setSelected('ignore') },
+            { id: 'buildkit', label: 'BuildKit LLB DAG', sublabel: 'Checks layer cache HIT/MISS', icon: 'cpu', arrowLabel: 'commit layers', fill: 'var(--ch-02-subtle)', stroke: 'var(--ch-02)', accent: 'var(--ch-02)', active: step === 2, onClick: () => setSelected('buildkit') },
             { id: 'image', label: 'api:1.4.0 Image', sublabel: 'Immutable OCI stack', sizeLabel: '44 MB', icon: 'layers', locked: true, fill: 'var(--ch-03-subtle)', stroke: 'var(--ch-03)', accent: 'var(--ch-03)', active: step === 3, onClick: () => setSelected('image') },
           ]}
         />
@@ -74,13 +74,12 @@ export function BuildPipelineSvg() {
         <SvgArrowDefs />
 
         <Layer
-          x={24}
+          x={20}
           y={76}
-          width={190}
+          width={205}
           height={90}
-          label="Build Context"
-          sublabel="Local Project Folder"
-          sizeLabel="1.2 MB"
+          label="Project + Dockerfile"
+          sublabel="Local Folder & Recipe"
           fill="var(--ch-01-subtle)"
           stroke="var(--ch-01)"
           accent="var(--ch-01)"
@@ -88,10 +87,10 @@ export function BuildPipelineSvg() {
           active={step === 0}
           onClick={() => setSelected('context')}
         />
-        <Arrow x1={214} y1={121} x2={266} y2={121} label="stream" active={step >= 1} animatePacket={step === 1 || playing} />
+        <Arrow x1={225} y1={121} x2={275} y2={121} label="filter" active={step >= 1} animatePacket={step === 1 || playing} />
 
         <Layer
-          x={270}
+          x={279}
           y={76}
           width={190}
           height={90}
@@ -104,14 +103,14 @@ export function BuildPipelineSvg() {
           active={step === 1}
           onClick={() => setSelected('ignore')}
         />
-        <Arrow x1={460} y1={121} x2={510} y2={121} label="DAG" active={step >= 2} animatePacket={step === 2 || playing} />
+        <Arrow x1={469} y1={121} x2={520} y2={121} label="stream" active={step >= 2} animatePacket={step === 2 || playing} />
 
         <Layer
-          x={514}
+          x={524}
           y={76}
           width={205}
           height={90}
-          label="BuildKit Builder"
+          label="BuildKit LLB DAG"
           sublabel="Cache HIT vs MISS"
           fill="var(--ch-02-subtle)"
           stroke="var(--ch-02)"
@@ -120,12 +119,12 @@ export function BuildPipelineSvg() {
           active={step === 2}
           onClick={() => setSelected('buildkit')}
         />
-        <Arrow x1={719} y1={121} x2={768} y2={121} label="commit" active={step >= 3} animatePacket={step === 3 || playing} />
+        <Arrow x1={729} y1={121} x2={778} y2={121} label="commit" active={step >= 3} animatePacket={step === 3 || playing} />
 
         <Layer
-          x={772}
+          x={782}
           y={76}
-          width={184}
+          width={178}
           height={90}
           label="api:1.4.0 Image"
           sublabel="Immutable Layers"
@@ -139,8 +138,8 @@ export function BuildPipelineSvg() {
           onClick={() => setSelected('image')}
         />
 
-        <Label fromX={365} fromY={166} toX={365} toY={216} title="Keep context small" subtitle="Avoid sending 500 MB node_modules" align="center" color="var(--ch-08)" />
-        <Label fromX={616} fromY={166} toX={616} toY={216} title="COPY package*.json first" subtitle="Preserves npm ci cache across edits" align="center" color="var(--ch-02)" />
+        <Label fromX={374} fromY={166} toX={374} toY={216} title="Filters before network upload" subtitle="Avoids shipping 500 MB node_modules" align="center" color="var(--ch-08)" />
+        <Label fromX={626} fromY={166} toX={626} toY={216} title="COPY package*.json first" subtitle="Preserves npm ci cache across edits" align="center" color="var(--ch-02)" />
       </svg>
       )}
 

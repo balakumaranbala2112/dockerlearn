@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Arrow, Container, Host, Layer, SvgArrowDefs } from '../primitives';
 import { StepControls } from '../StepControls';
 import { FloatingNodeCallout, type HotspotDetails } from '../FloatingNodeCallout';
@@ -44,11 +44,26 @@ export function NetworkModesSvg() {
   const [playing, setPlaying] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!playing) return;
+    const t = window.setInterval(() => {
+      setStep((s) => {
+        if (s + 1 >= STEPS.length) {
+          setPlaying(false);
+          return s;
+        }
+        return s + 1;
+      });
+    }, 2400);
+    return () => window.clearInterval(t);
+  }, [playing]);
+
   return (
     <div>
       {isCompact ? (
         <CompactVerticalDiagram
           ariaLabel="Bridge, Host, None and Overlay networks"
+          hideArrows
           nodes={[
             { id: 'bridge', label: 'Bridge Mode', sublabel: 'veth0 + NAT + 127.0.0.11 DNS', icon: 'network', fill: 'var(--ch-05-subtle)', stroke: 'var(--ch-05)', accent: 'var(--ch-05)', active: step === 0, onClick: () => setSelected('bridge') },
             { id: 'host', label: 'Host Mode', sublabel: 'Shares host eth0 (no NAT)', icon: 'host', fill: 'var(--ch-01-subtle)', stroke: 'var(--ch-01)', accent: 'var(--ch-01)', active: step === 1, onClick: () => setSelected('host') },
@@ -74,10 +89,10 @@ export function NetworkModesSvg() {
           <Layer x={366} y={216} width={246} height={74} label="Shared Host NIC (eth0)" sublabel="No virtual bridge overhead" fill="var(--surface-elevated)" stroke="var(--ch-09)" accent="var(--ch-09)" icon="host" onClick={() => setSelected('host')} />
         </Host>
 
-        {/* None & Overlay Mode (Right column) */}
-        <Host x={664} y={20} width={296} height={295} title="None & Overlay" subtitle="Air-gap / Mesh">
-          <Layer x={688} y={66} width={248} height={92} label="None (--network none)" sublabel="Loopback 127.0.0.1 only" fill="var(--ch-08-subtle)" stroke="var(--ch-08)" accent="var(--ch-08)" icon="shield" locked active={step === 2} onClick={() => setSelected('none')} />
-          <Layer x={688} y={190} width={248} height={100} label="Overlay (Multi-Host)" sublabel="VXLAN encrypted mesh" fill="var(--ch-03-subtle)" stroke="var(--ch-03)" accent="var(--ch-03)" icon="cloud" active={step === 2} onClick={() => setSelected('overlay')} />
+        {/* None & Overlay Multi-Host Zone (Right column) */}
+        <Host x={664} y={20} width={296} height={295} title="None & Overlay" subtitle="Air-gap / Multi-host">
+          <Layer x={688} y={66} width={248} height={84} label="None (--network none)" sublabel="Loopback 127.0.0.1 only" fill="var(--ch-08-subtle)" stroke="var(--ch-08)" accent="var(--ch-08)" icon="shield" locked active={step === 2} onClick={() => setSelected('none')} />
+          <Layer x={688} y={176} width={248} height={114} label="Overlay (Multi-Host Mesh)" sublabel="Host A <- VXLAN Tunnel -> Host B" fill="var(--ch-03-subtle)" stroke="var(--ch-03)" accent="var(--ch-03)" icon="cloud" active={step === 2} onClick={() => setSelected('overlay')} />
         </Host>
       </svg>
       )}

@@ -71,15 +71,21 @@ export function VisualizerPage() {
         </div>
 
         <header className="max-w-3xl space-y-3">
-          <p className="text-xs font-semibold uppercase tracking-wider text-primary">
-            Flagship Interactive Visualizer
-          </p>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <p className="text-xs font-semibold uppercase tracking-wider text-primary">
+              Flagship Interactive Visualizer
+            </p>
+            <span className="rounded-full bg-surface px-2.5 py-0.5 font-mono text-xs text-muted-foreground">
+              Simulated Browser Sandbox
+            </span>
+          </div>
           <h1 className="font-display text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
             Watch docker build and docker run work step by step
           </h1>
           <p className="text-base leading-relaxed text-muted-foreground">
             Switch between image assembly (BuildKit context transfer, layer caching, and file trees)
             and container startup (OverlayFS upperdir Copy-on-Write, namespaces, networking, and volumes).
+            No local Docker daemon required; all actions below run in an interactive simulation.
           </p>
         </header>
 

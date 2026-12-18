@@ -8,6 +8,7 @@ export const PROJECT_07: GuidedProject = {
   summary:
     'Shrink production backend images dramatically by isolating TypeScript compilers, C toolchains, and devDependencies in Stage 1 while copying minimal artifacts into a hardened non-root Stage 2.',
   estimatedMinutes: 25,
+  prerequisites: ['Project 02: Node.js Dockerfile', 'Ch 03: Multi-stage Builds'],
   relatedDoc: '/docs/production-docker/multi-stage-production-build',
   steps: [
     {

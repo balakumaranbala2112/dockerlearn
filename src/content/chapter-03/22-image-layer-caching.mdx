@@ -102,9 +102,11 @@ CMD ["python", "-m", "src.main"]`}
     contents and file permissions of every copied file.
   </p>
   <p>
-    Because cloud CI runners (like GitHub Actions) start with an empty disk on every job, pass
-    BuildKit remote cache flags such as <code>--cache-from type=gha</code> and{' '}
-    <code>--cache-to type=gha,mode=max</code> so CI rebuilds stay fast too.
+    Because cloud CI runners (like GitHub Actions) start with an empty disk on every job, use{' '}
+    <code>docker buildx build</code> (with <code>docker/setup-buildx-action</code> / a{' '}
+    <code>docker-container</code> builder driver) and pass remote cache flags such as{' '}
+    <code>--cache-from type=gha</code> and <code>--cache-to type=gha,mode=max</code> so CI
+    rebuilds stay fast too.
   </p>
 </GoDeeper>
 
@@ -208,13 +210,13 @@ CMD ["/server"]`,
     },
     {
       type: 'fill-command',
-      question: 'Complete the docker build flag to import a remote BuildKit layer cache stored in GitHub Actions:',
-      template: 'docker build ____ type=gha -t acme/api:latest .',
+      question: 'Complete the Buildx command flag to import a remote layer cache stored in GitHub Actions (with a Buildx docker-container builder):',
+      template: 'docker buildx build ____ type=gha -t acme/api:latest .',
       answer: '--cache-from',
       placeholder: 'flag',
       hint: 'Reads external cache metadata before building',
       explanation:
-        'Passing --cache-from type=gha lets ephemeral CI runners reuse cached layers across builds instead of rebuilding from scratch on an empty disk.',
+        'Passing --cache-from type=gha to docker buildx build lets ephemeral CI runners reuse cached layers across builds instead of rebuilding from scratch (type=gha requires the Buildx docker-container driver).',
     },
     {
       type: 'multi-select',

@@ -60,8 +60,8 @@ export const sections = [
       },
       {
         name: 'Hypervisor',
-        mechanism: 'VMware · KVM · VirtualBox',
-        role: 'The traffic controller that slices physical hardware into isolated virtual machines.',
+        mechanism: 'VMware ESXi · KVM · VirtualBox',
+        role: 'The virtualization layer that slices physical hardware into isolated virtual machines.',
       },
       {
         name: 'Guest OS (1, 2, 3...)',
@@ -83,14 +83,15 @@ export const sections = [
   summary="Bare-metal cloud hypervisors vs desktop VMs"
 >
   <p>
-    <strong>Type-1 (bare-metal) hypervisors</strong> like Linux <code>KVM</code>, VMware ESXi,
-    and AWS Nitro run directly on physical hardware with low overhead. Cloud servers like AWS EC2
-    instances are Type-1 VMs.
+    <strong>Type-1 (bare-metal) hypervisors</strong> like VMware ESXi and AWS Nitro run directly on
+    physical server hardware, while Linux <code>KVM</code> turns the Linux kernel itself into a
+    Type-1 hypervisor. Cloud servers like AWS EC2 instances run on Type-1 virtualization.
   </p>
   <p>
-    <strong>Type-2 (hosted) hypervisors</strong> like VirtualBox run as regular apps inside your
-    laptop’s Windows or macOS desktop, which adds an extra OS layer underneath. Hardware CPU flags
-    (<code>Intel VT-x</code> / <code>AMD-V</code>) let the hypervisor run guest OS kernels safely.
+    <strong>Type-2 (hosted) hypervisors</strong> like VirtualBox and VMware Workstation run as regular
+    apps inside your laptop’s Windows or macOS desktop, which adds an extra OS layer underneath.
+    Hardware CPU extensions (<code>Intel VT-x</code>, <code>AMD-V</code>, and ARM <code>EL2</code>{' '}
+    virtualization) let the hypervisor execute guest OS kernels safely.
   </p>
 </GoDeeper>
 

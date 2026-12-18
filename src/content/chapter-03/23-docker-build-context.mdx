@@ -9,33 +9,37 @@ export const sections = [
   { id: 'knowledge-check', label: 'Knowledge Check' },
 ];
 
-<StoryHook id="the-problem" title="Story: Why Did docker build ~ Freeze Trying to Send 40 GB?">
+<StoryHook id="the-problem" title="Story: Why Did docker build ~ Hang Transferring 14 GB?">
   <p>
     A developer drops a quick test <code>Dockerfile</code> in their home directory (<code>~</code>)
-    and runs <code>docker build .</code>. Suddenly the terminal hangs with:{' '}
-    <code>Sending build context to Docker daemon 14.2 GB...</code>!
+    and runs <code>docker build .</code>. Suddenly BuildKit prints:{' '}
+    <code>=&gt; [internal] load build context =&gt; transferring context: 14.2 GB...</code> and
+    crawls for minutes!
   </p>
   <p>
     What just happened? The little dot <code>.</code> at the end of <code>docker build .</code> does{' '}
-    <em>not</em> mean &ldquo;here is my Dockerfile.&rdquo; It tells Docker to package up that{' '}
-    <strong>entire folder</strong> and ship it as the <GlossaryTerm term="build-context" />, including
+    <em>not</em> mean &ldquo;here is my Dockerfile.&rdquo; It points BuildKit at that{' '}
+    <strong>entire folder</strong> as your <GlossaryTerm term="build-context" />, scanning
     Downloads, Photos, and every subdirectory!
   </p>
 </StoryHook>
 
 <ConceptExplanation
   id="what-is-build-context"
-  title="Why the CLI Ships a Workspace Folder to the Builder"
+  title="Why the CLI Streams a Workspace Folder to BuildKit"
 >
   <p>
-    Remember from Chapter 2 that Docker splits the <GlossaryTerm term="cli" /> from the engine (
-    <GlossaryTerm term="daemon">dockerd</GlossaryTerm> or remote builder). Because the builder might
-    live inside a VM or on a remote cloud server, it cannot read random folders off your laptop disk.
+    Remember from Chapter 2 that Docker splits the <GlossaryTerm term="cli" /> from the builder
+    daemon (<GlossaryTerm term="daemon">dockerd</GlossaryTerm> or a remote Buildx runner). Because
+    the builder cannot read arbitrary parent directories off your host disk, you grant it access to
+    one explicit folder.
   </p>
   <p>
-    So when you run <code>docker build -t myapp .</code>, the CLI zips up the folder you passed at
-    the end (<code>.</code>) and sends it to the builder. Every <code>COPY</code> instruction inside
-    your Dockerfile can only read paths located inside that sent workspace.
+    When you run <code>docker build -t myapp .</code>, BuildKit inspects the folder you passed at
+    the end (<code>.</code>) and transfers only the files needed by <code>COPY</code> /{' '}
+    <code>ADD</code> instructions (after applying <code>.dockerignore</code>). Older legacy builds
+    with <code>DOCKER_BUILDKIT=0</code> even compressed and uploaded the entire workspace tarball up
+    front before running step 1.
   </p>
 </ConceptExplanation>
 

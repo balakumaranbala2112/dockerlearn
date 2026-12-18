@@ -5,6 +5,7 @@ import {
   type ActiveFileTransfer,
   type VolumeWriteTarget,
 } from './VolumeSceneCanvas';
+import { useDockerSimStore } from '@/stores/useDockerSimStore';
 
 const INITIAL_VOL_FILES = ['seed.sql'];
 const INITIAL_BIND_FILES = ['index.ts', 'app.css'];
@@ -20,7 +21,8 @@ const QUICK_COMMANDS = [
 ];
 
 export function VolumeVisualizer() {
-  const [containerRunning, setContainerRunning] = useState(true);
+  const [containerState, setContainerState] = useState<'running' | 'stopped' | 'removed'>('running');
+  const containerRunning = containerState === 'running';
   const [containerName, setContainerName] = useState('api');
   const [volumeName] = useState('pgdata');
   const [volumeFiles, setVolumeFiles] = useState<string[]>([...INITIAL_VOL_FILES]);
@@ -53,7 +55,7 @@ export function VolumeVisualizer() {
     if (!cmd) return;
 
     if (cmd === 'reset' || cmd === 'clear') {
-      setContainerRunning(true);
+      setContainerState('running');
       setContainerName('api');
       setVolumeFiles([...INITIAL_VOL_FILES]);
       setBindFiles([...INITIAL_BIND_FILES]);
@@ -66,13 +68,34 @@ export function VolumeVisualizer() {
       return;
     }
 
-    if (cmd.startsWith('docker rm') || cmd.startsWith('docker stop')) {
-      const actionWord = cmd.startsWith('docker stop') ? 'Stopped' : 'Removed';
-      setContainerRunning(false);
+    if (cmd.startsWith('docker stop')) {
+      setContainerState('stopped');
+      useDockerSimStore.getState().runCommand(cmd);
       setTmpfsFiles([]);
       setTransfer(null);
       setActiveTarget('none');
-      const msg = `${actionWord} "${containerName}": tmpfs RAM wiped immediately, while named volume "${volumeName}" and bind mount "./src" kept every saved file.`;
+      const msg = `Stopped "${containerName}" (Exited): tmpfs RAM cleared on stop, while named volume "${volumeName}" and bind mount "./src" stay safely on disk.`;
+      setWhatHappened(msg);
+      setTerminalLog((prev) => [...prev.slice(-5), `$ ${cmd}`, msg]);
+      return;
+    }
+
+    if (cmd.startsWith('docker rm')) {
+      setContainerState('removed');
+      useDockerSimStore.getState().runCommand(cmd);
+      setTmpfsFiles([]);
+      setTransfer(null);
+      setActiveTarget('none');
+      const msg = `Removed "${containerName}" via docker rm: tmpfs RAM and writable upperdir gone, while named volume "${volumeName}" and bind mount "./src" preserved every saved file.`;
+      setWhatHappened(msg);
+      setTerminalLog((prev) => [...prev.slice(-5), `$ ${cmd}`, msg]);
+      return;
+    }
+
+    if (cmd.startsWith('docker start')) {
+      setContainerState('running');
+      setActiveTarget('volume');
+      const msg = `Restarted "${containerName}" cleanly with existing "${volumeName}" and "./src" still mounted.`;
       setWhatHappened(msg);
       setTerminalLog((prev) => [...prev.slice(-5), `$ ${cmd}`, msg]);
       return;
@@ -82,7 +105,8 @@ export function VolumeVisualizer() {
       const matchName = cmd.match(/--name\s+(\S+)/);
       const nextName = matchName ? matchName[1] : 'api-new';
       setContainerName(nextName);
-      setContainerRunning(true);
+      setContainerState('running');
+      useDockerSimStore.getState().runCommand(cmd);
       setTmpfsFiles([]);
       setActiveTarget('volume');
       const msg = `Started "${nextName}" and re-attached existing "${volumeName}" (${volumeFiles.length} file(s)) and "./src" (${bindFiles.length} file(s)). tmpfs started empty.`;
@@ -228,6 +252,7 @@ export function VolumeVisualizer() {
       {/* RoughJS Storage Canvas */}
       <VolumeSceneCanvas
         containerRunning={containerRunning}
+        containerState={containerState}
         containerName={containerName}
         volumeName={volumeName}
         volumeFiles={volumeFiles}

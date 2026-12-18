@@ -166,11 +166,14 @@ deleted: sha256:41f8e2...
 Total reclaimed space: 1.84GB`}
 />
 
-<WarningCallout title="Never Schedule docker system prune --volumes in Production Cron">
+<WarningCallout title="Never Schedule docker system prune -a --volumes in Production Cron">
   <p>
-    Adding <code>--volumes</code> deletes any named volume not currently attached to a running
-    container. If your database happens to be stopped for a quick upgrade when cron runs,{' '}
-    <code>--volumes</code> wipes your database permanently!
+    Since Docker Engine v23, <code>docker system prune --volumes</code> deletes unused{' '}
+    <strong>anonymous</strong> volumes only, whereas adding <code>-a</code> (
+    <code>docker system prune -a --volumes</code>) removes every stopped unused image AND every
+    named volume not currently attached to a running container. If your database happens to be
+    stopped for a quick upgrade when cron runs, <code>-a --volumes</code> wipes your database
+    permanently!
   </p>
 </WarningCallout>
 
@@ -178,8 +181,9 @@ Total reclaimed space: 1.84GB`}
   <p>
     <code>Exit 0</code> means clean exit; <code>Exit 137</code> (<code>128 + 9</code>) means{' '}
     <code>SIGKILL</code> from either timeout past <code>stop_grace_period</code> or{' '}
-    <code>OOMKilled=true</code>; <code>Exit 143</code> (<code>128 + 15</code>) means termination via
-    default <code>SIGTERM</code>. Also note that bare <code>docker compose up -d</code> stops the
+    <code>OOMKilled=true</code>; <code>Exit 143</code> (<code>128 + 15</code>) means termination via{' '}
+    <code>SIGTERM</code> without returning <code>exit(0)</code>. Also note that bare{' '}
+    <code>docker compose up -d</code> stops the
     old container before starting the new one (a brief 2–10s blip). For true zero downtime, pair
     blue/green upstream overlaps in Caddy/Traefik/Nginx or rolling orchestrators like ECS or
     Kubernetes.

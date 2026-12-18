@@ -80,32 +80,17 @@ POSTGRES_PASSWORD=local-dev-only`}
 
 <div id="precedence-rules" className="scroll-mt-20">
   <StepByStep
-    title="Precedence Order (Highest Wins)"
+    title="Two Precedence Ladders (YAML Interpolation vs Container Runtime)"
     steps={[
       {
-        title: '1. Terminal Shell Environment (Highest for YAML Interpolation)',
+        title: 'Ladder 1 (YAML ${VAR} Interpolation): Shell > --env-file > .env',
         description:
-          'Running API_PORT=4000 docker compose up overrides any API_PORT defined inside .env.',
+          'When Compose parses compose.yaml placeholders like ${API_PORT}, an exported terminal shell variable overrides --env-file overrides the project .env file. Note: .env does NOT inject keys directly into container processes unless referenced via environment: or env_file:.',
       },
       {
-        title: '2. Service environment: Block in compose.yaml',
+        title: 'Ladder 2 (Inside Container Runtime): compose run -e > environment: > env_file: > Dockerfile ENV',
         description:
-          'Inside a container, keys listed under environment: override identical keys from env_file:.',
-      },
-      {
-        title: '3. Service env_file: List (Later Files Win)',
-        description:
-          'Files under env_file: inject variables straight into the container in top-to-bottom order.',
-      },
-      {
-        title: '4. Default .env File (or --env-file Flag)',
-        description:
-          'Supplies defaults when interpolating ${VAR} placeholders across compose.yaml.',
-      },
-      {
-        title: '5. Dockerfile ENV Defaults (Lowest)',
-        description:
-          'Image-baked defaults apply only if none of the Compose settings override them.',
+          'Once injected into the running container, one-off compose run -e flags override static keys in service environment:, which overrides files listed in env_file: (where later files win), which overrides baked Dockerfile ENV defaults.',
       },
     ]}
   />
@@ -265,16 +250,16 @@ services:
     },
     {
       type: 'order-steps',
-      question: 'Order these environment sources from HIGHEST precedence (1) to LOWEST precedence (4):',
+      question: 'Order these runtime container environment sources from HIGHEST priority (1) to LOWEST priority (4) inside a started container:',
       steps: [
         'Service `env_file:` list in `compose.yaml`',
-        'Terminal shell environment (for `${VAR}` interpolation)',
+        'One-off `docker compose run -e KEY=val` CLI flag',
         'Dockerfile `ENV` defaults',
         'Service `environment:` block in `compose.yaml`',
       ],
       correctOrder: [1, 3, 0, 2],
       explanation:
-        'Shell environment variables beat `.env` during interpolation; inside a container, `environment:` overrides `env_file:`, and Dockerfile `ENV` defaults apply only if nothing overrides them.',
+        'At container runtime, compose run -e wins first, followed by service environment:, then env_file:, and finally Dockerfile ENV defaults.',
     },
   ]}
 />

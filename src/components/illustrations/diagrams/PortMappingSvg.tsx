@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Arrow, Container, Host, Label, Layer, SvgArrowDefs } from '../primitives';
 import { StepControls } from '../StepControls';
 import { FloatingNodeCallout, type HotspotDetails } from '../FloatingNodeCallout';
@@ -13,13 +13,13 @@ const MODES: Record<PortMode, { flag: string; bindAddr: string; reach: string; s
     flag: '-p 8080:80',
     bindAddr: '0.0.0.0:8080',
     reach: 'All host NICs (LAN + localhost)',
-    summary: 'Publishes container port 80 on every host network interface via iptables DNAT.',
+    summary: 'Publishes container port 80 on every host network interface via iptables DNAT (+ docker-proxy fallback).',
   },
   localhost: {
     flag: '-p 127.0.0.1:8080:80',
     bindAddr: '127.0.0.1:8080',
-    reach: 'Local host loopback only',
-    summary: 'Restricts host port 8080 strictly to loopback so external traffic must enter through a reverse proxy.',
+    reach: 'Loopback only (blocked from external LAN)',
+    summary: 'Binds host port 8080 strictly to loopback so external network callers are refused.',
   },
   random: {
     flag: '-P (Publish EXPOSE)',
@@ -31,14 +31,14 @@ const MODES: Record<PortMode, { flag: string; bindAddr: string; reach: string; s
 
 const DETAILS: Record<string, HotspotDetails> = {
   client: {
-    title: 'Browser / API Caller',
+    title: 'External Caller vs Same-Host Loopback',
     subtitle: 'Targets Host IP & Published Port',
-    description: 'Callers never connect straight to container IPs (172.17.0.x); they hit the host port mapped by -p.',
+    description: 'Callers never connect straight to container IPs (172.17.0.x); with -p 127.0.0.1:8080:80 only local processes on the same host can connect.',
   },
   nat: {
-    title: 'Host iptables DNAT + docker0 Bridge',
+    title: 'Host iptables DNAT (+ docker-proxy) + docker0',
     subtitle: 'Destination NAT Rewrite',
-    description: 'Linux kernel PREROUTING/DOCKER chain rewrites packet destination from host port to 172.17.0.2:80.',
+    description: 'Linux netfilter PREROUTING/DOCKER DNAT rewrites incoming external packets to 172.17.0.2:80; docker-proxy handles loopback userland forwarding when needed.',
     cliCommand: 'docker port web',
   },
   container: {
@@ -51,7 +51,7 @@ const DETAILS: Record<string, HotspotDetails> = {
 
 const STEPS = [
   { title: '1. EXPOSE alone publishes zero ports', description: 'Dockerfile EXPOSE documents the port, while runtime -p HOST:CONTAINER creates the real host listener.' },
-  { title: '2. iptables rewrites destination (DNAT)', description: 'Incoming packets hitting the host port are rewritten by Linux netfilter to the container bridge IP.' },
+  { title: '2. iptables DNAT rewrites destination', description: 'Incoming packets hitting the host port are rewritten by Linux netfilter (or docker-proxy on loopback) to the container IP.' },
   { title: '3. veth0 delivers packet to app on 0.0.0.0', description: 'Packets cross the virtual Ethernet pair into the container namespace where the app listens on 0.0.0.0:80.' },
 ];
 
@@ -61,6 +61,20 @@ export function PortMappingSvg() {
   const [step, setStep] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!playing) return;
+    const t = window.setInterval(() => {
+      setStep((s) => {
+        if (s + 1 >= STEPS.length) {
+          setPlaying(false);
+          return s;
+        }
+        return s + 1;
+      });
+    }, 2400);
+    return () => window.clearInterval(t);
+  }, [playing]);
 
   const active = MODES[mode];
 
@@ -88,13 +102,24 @@ export function PortMappingSvg() {
         <CompactVerticalDiagram
           ariaLabel="Port mapping packet flow"
           nodes={[
-            { id: 'client', label: 'External Caller', sublabel: mode === 'random' ? 'Requests :32768' : 'Requests :8080', icon: 'terminal', arrowLabel: 'TCP', fill: 'var(--ch-01-subtle)', stroke: 'var(--ch-01)', accent: 'var(--ch-01)', active: step === 0, onClick: () => setSelected('client') },
-            { id: 'nat', label: 'Host iptables DNAT', sublabel: active.bindAddr, icon: 'network', arrowLabel: 'veth0', fill: 'var(--ch-05-subtle)', stroke: 'var(--ch-05)', accent: 'var(--ch-05)', active: step === 1, onClick: () => setSelected('nat') },
+            {
+              id: 'client',
+              label: mode === 'localhost' ? 'Same-Host Caller (External blocked)' : 'External Caller',
+              sublabel: mode === 'random' ? 'Requests :32768' : mode === 'localhost' ? '127.0.0.1:8080 only' : 'Requests :8080',
+              icon: 'terminal',
+              arrowLabel: mode === 'localhost' ? 'loopback TCP' : 'TCP',
+              fill: 'var(--ch-01-subtle)',
+              stroke: 'var(--ch-01)',
+              accent: 'var(--ch-01)',
+              active: step === 0,
+              onClick: () => setSelected('client'),
+            },
+            { id: 'nat', label: 'iptables DNAT + docker-proxy', sublabel: active.bindAddr, icon: 'network', arrowLabel: 'veth0', fill: 'var(--ch-05-subtle)', stroke: 'var(--ch-05)', accent: 'var(--ch-05)', active: step === 1, onClick: () => setSelected('nat') },
             { id: 'container', label: 'Container 0.0.0.0:80', sublabel: '172.17.0.2 NET ns', icon: 'container', dashed: true, fill: 'var(--brand-subtle)', stroke: 'var(--brand)', accent: 'var(--brand)', active: step === 2, onClick: () => setSelected('container') },
           ]}
         />
       ) : (
-      <svg viewBox="0 0 980 280" className="h-auto w-full select-none" role="img" aria-label="Docker port mapping packet flow">
+      <svg viewBox="0 0 980 318" className="h-auto w-full select-none" role="img" aria-label="Docker port mapping packet flow">
         <SvgArrowDefs />
 
         <Layer
@@ -102,25 +127,35 @@ export function PortMappingSvg() {
           y={94}
           width={184}
           height={88}
-          label="External Caller"
-          sublabel={mode === 'random' ? 'Requests :32768' : 'Requests :8080'}
-          fill="var(--ch-01-subtle)"
-          stroke="var(--ch-01)"
-          accent="var(--ch-01)"
+          label={mode === 'localhost' ? 'External LAN' : 'External Caller'}
+          sublabel={mode === 'random' ? 'Requests :32768' : mode === 'localhost' ? 'Blocked by 127.0.0.1' : 'Requests :8080'}
+          fill={mode === 'localhost' ? 'var(--danger-subtle)' : 'var(--ch-01-subtle)'}
+          stroke={mode === 'localhost' ? 'var(--danger)' : 'var(--ch-01)'}
+          accent={mode === 'localhost' ? 'var(--danger)' : 'var(--ch-01)'}
           icon="terminal"
           active={step === 0}
           onClick={() => setSelected('client')}
         />
-        <Arrow x1={208} y1={138} x2={278} y2={138} label="TCP" active={step >= 0} animatePacket />
+        <Arrow
+          x1={208}
+          y1={138}
+          x2={278}
+          y2={138}
+          label={mode === 'localhost' ? 'Blocked' : 'TCP'}
+          dashed={mode === 'localhost'}
+          color={mode === 'localhost' ? 'var(--danger)' : 'var(--brand)'}
+          active={step >= 0}
+          animatePacket={mode !== 'localhost'}
+        />
 
         <Host x={282} y={24} width={672} height={224} title="Linux Host" subtitle={active.reach}>
           <Layer
-            x={310}
+            x={306}
             y={82}
-            width={240}
+            width={254}
             height={102}
-            label="iptables DNAT + docker0"
-            sublabel={`Listens: ${active.bindAddr}`}
+            label={mode === 'localhost' ? 'Localhost -> docker-proxy' : 'iptables DNAT + docker-proxy'}
+            sublabel={`Bind: ${active.bindAddr}`}
             sizeLabel="NAT"
             fill="var(--ch-05-subtle)"
             stroke="var(--ch-05)"
@@ -130,10 +165,10 @@ export function PortMappingSvg() {
             onClick={() => setSelected('nat')}
           />
 
-          <Arrow x1={550} y1={133} x2={648} y2={133} label="veth0" active={step >= 1} animatePacket color="var(--ch-05)" />
+          <Arrow x1={560} y1={133} x2={652} y2={133} label="veth0" active={step >= 1} animatePacket color="var(--ch-05)" />
 
           <Container
-            x={652}
+            x={656}
             y={76}
             width={272}
             height={114}
@@ -145,7 +180,7 @@ export function PortMappingSvg() {
           />
         </Host>
 
-        <Label fromX={430} fromY={186} toX={430} toY={260} title={active.summary} align="center" color="var(--brand)" />
+        <Label fromX={433} fromY={186} toX={433} toY={268} title={active.summary} align="center" color="var(--brand)" />
       </svg>
       )}
 

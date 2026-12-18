@@ -8,6 +8,7 @@ export const PROJECT_05: GuidedProject = {
   summary:
     'Combine React SPA assets, Express API, and MongoDB behind an Nginx reverse proxy with separate edge and air-gapped internal database subnets.',
   estimatedMinutes: 30,
+  prerequisites: ['Project 03: React SPA', 'Project 04: Node.js + MongoDB'],
   relatedDoc: '/docs/production-docker/dockerized-mern-architecture',
   steps: [
     {
@@ -203,21 +204,21 @@ export const PROJECT_05: GuidedProject = {
     {
       id: 'p5-s7',
       title: 'Start Nginx proxy strictly on edge_net',
-      goal: 'Launch the public proxy container publishing port 80 with read-only config mount.',
+      goal: 'Launch the public proxy container publishing port 80 with read-only config and compiled React dist/ assets.',
       language: 'bash',
       commandOrCode:
-        'docker run -d --name proxy --network edge_net -p 80:80 -v "$(pwd)/nginx.conf":/etc/nginx/conf.d/default.conf:ro nginx:alpine',
+        'docker run -d --name proxy --network edge_net -p 80:80 -v "$(pwd)/nginx.conf":/etc/nginx/conf.d/default.conf:ro -v "$(pwd)/frontend/dist":/usr/share/nginx/html:ro nginx:alpine',
       whatThisDoes:
-        'Exposes ONLY Nginx on port 80 and attaches it solely to `edge_net` with read-only nginx.conf mounted.',
+        'Exposes ONLY Nginx on port 80, attaches it solely to `edge_net`, and mounts both read-only `nginx.conf` and your compiled React `frontend/dist` static bundle (from `npm run build`) into `/usr/share/nginx/html`.',
       expectedOutput: '3b12c904e1a8...',
       whatsHappeningInside: {
         kind: 'tier-isolation',
-        caption: 'Public ingress stops at proxy:80; database subnet stays completely unreachable from Nginx.',
+        caption: 'Public ingress stops at proxy:80 serving React dist/ directly; database subnet stays completely unreachable from Nginx.',
         highlightLabel: 'proxy on edge_net :80',
       },
       commonError: {
-        symptom: 'Nginx crashes on boot with `[emerg] host not found in upstream "api"`.',
-        fix: 'Ensure the `api` container is already started on `edge_net`, OR configure a Nginx `resolver 127.0.0.11 valid=10s;` variable upstream.',
+        symptom: 'Nginx serves "Welcome to nginx!" or 404 for routes because only nginx.conf was mounted without the React build folder.',
+        fix: 'Run `npm run build` in `frontend/` and mount `$(pwd)/frontend/dist:/usr/share/nginx/html:ro` (or bake `COPY --from=builder /app/dist /usr/share/nginx/html` into a multi-stage Dockerfile).',
       },
       checkpoint: {
         question: 'Why mount `nginx.conf` with the `:ro` suffix?',

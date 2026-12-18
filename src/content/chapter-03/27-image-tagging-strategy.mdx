@@ -143,10 +143,18 @@ docker push --all-tags ghcr.io/acme/node-api`,
   go={{
     filename: 'Tag Go Release',
     language: 'bash',
-    note: 'Inspect the immutable @sha256 digest before deploying to production.',
+    note: 'Push first so the registry assigns .RepoDigests, then inspect the immutable @sha256 digest.',
     code: `docker build -t ghcr.io/acme/go-api:sha-9f3a21c .
+docker push ghcr.io/acme/go-api:sha-9f3a21c
 docker inspect --format='{{index .RepoDigests 0}}' ghcr.io/acme/go-api:sha-9f3a21c`,
   }}
+/>
+
+<PlaygroundCallout
+  title="Publish Multi-Arch Images with Buildx & Manifest Lists"
+  description="Learn how to build a single tag supporting both linux/amd64 and linux/arm64 CPUs in the Multi-Arch Buildx Field Guide."
+  to="/guides"
+  buttonLabel="Open Field Guides"
 />
 
 <RecapCard

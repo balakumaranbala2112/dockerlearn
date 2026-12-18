@@ -154,13 +154,13 @@ CMD ["node", "server.js"]`}
   node={{
     filename: 'Dockerfile (Non-Root Node)',
     language: 'dockerfile',
-    note: 'Official node images include the unprivileged node user (UID 1000).',
+    note: 'Install dependencies before switching to the built-in node user (UID 1000) and chown /app cleanly.',
     code: `FROM node:22-alpine
 WORKDIR /app
 COPY --chown=node:node package*.json ./
-USER node
-RUN npm ci --omit=dev
+RUN npm ci --omit=dev && chown -R node:node /app/node_modules
 COPY --chown=node:node . .
+USER node
 CMD ["node", "server.js"]`,
   }}
   python={{
@@ -185,6 +185,13 @@ COPY --from=builder /server /server
 USER 65532:65532
 CMD ["/server"]`,
   }}
+/>
+
+<PlaygroundCallout
+  title="Fix Hardening & Dockerfile Bugs Hands-On"
+  description="Practice removing secrets, fixing non-root builds, and debugging broken configs in Break-It / Fix-It Challenges."
+  to="/challenges"
+  buttonLabel="Try Security Challenges"
 />
 
 <RecapCard

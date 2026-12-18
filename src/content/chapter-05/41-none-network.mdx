@@ -50,8 +50,9 @@ export const sections = [
   id="try-it"
   title="Prove Zero External Network Access"
   goal="List interfaces inside --network none (only lo appears) and watch ping fail immediately with Network is unreachable."
-  command="docker run --rm --network none alpine sh -c 'ip -brief addr && ping -c 1 1.1.1.1 || true'"
-  output={`lo               UNKNOWN        127.0.0.1/8 ::1/128
+  command="docker run --rm --network none alpine sh -c 'ip addr show && ping -c 1 1.1.1.1 || true'"
+  output={`1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN
+    inet 127.0.0.1/8 scope host lo
 PING 1.1.1.1 (1.1.1.1): 56 data bytes
 ping: sendto: Network is unreachable`}
 />
@@ -169,7 +170,7 @@ docker run --rm \\
     {
       type: 'fill-command',
       question: 'Complete the command to launch a completely air-gapped Alpine container with only loopback lo:',
-      template: 'docker run --rm --network ____ alpine ip -brief addr',
+      template: 'docker run --rm --network ____ alpine ip addr show',
       answer: 'none',
       acceptableAnswers: ['none'],
       placeholder: 'network mode',

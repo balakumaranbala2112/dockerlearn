@@ -27,16 +27,17 @@ export const sections = [
 <ConceptExplanation id="two-ideas" title="Two Simple Ideas Behind Every Container">
   <p>
     No matter which container tool you use (Docker, Podman, or Kubernetes), every Linux container
-    rests on just two straightforward questions:
+    rests on just two kernel building blocks:
   </p>
   <ul>
     <li>
-      <strong>1. What can this app see?</strong> Hide other apps, other folders, and other network
-      traffic so the app feels like it owns the whole machine.
+      <strong>1. Visibility walls (<GlossaryTerm term="namespace">Linux namespaces</GlossaryTerm>):</strong>{' '}
+      Hide other apps, other folders, and other network traffic so the app feels like it owns the
+      whole machine.
     </li>
     <li>
-      <strong>2. How much can this app spend?</strong> Put a ceiling on CPU and memory so one
-      buggy app cannot freeze the entire server.
+      <strong>2. Resource budgets (<GlossaryTerm term="cgroup">cgroups</GlossaryTerm>):</strong> Put a
+      ceiling on CPU and memory so one buggy app cannot freeze the entire server.
     </li>
   </ul>
 </ConceptExplanation>

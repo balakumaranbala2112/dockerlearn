@@ -141,6 +141,13 @@ db, err := sql.Open("pgx", dsn)`,
   }}
 />
 
+<PlaygroundCallout
+  title="Test 127.0.0.11 DNS Resolution Across Bridges"
+  description="Create custom bridge networks and inspect container-to-container DNS reachability in the interactive Network Visualizer."
+  to="/tools/visualizer?mode=network"
+  buttonLabel="Try Network Visualizer"
+/>
+
 <RecapCard
   items={[
     'User-defined networks automatically inject nameserver 127.0.0.11 into /etc/resolv.conf.',

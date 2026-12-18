@@ -81,10 +81,10 @@ export const chapter06Specs: FlowDiagramDefinition[] = [
     chapterLabel: 'Chapter 06 · Topic 52',
     lessonUrl: '/docs/docker-volumes-and-storage/database-backup-and-restore',
     layout: 'left-to-right',
-    summary: 'Demonstrates safe logical dumps and tar snapshots using `--volumes-from` or shared named volume mounts.',
+    summary: 'Demonstrates safe online logical dumps (pg_dump) and offline tar snapshots (after stopping the DB) via an Alpine helper container.',
     nodes: [
-      { id: 'vol', label: 'Named Volume (pgdata)', sublabel: 'Live Database State', category: 'storage', description: 'Holds database files safely decoupled from containers.' },
-      { id: 'helper', label: 'Ephemeral Alpine Helper', sublabel: '--rm + :ro Volume + ./backup Bind', category: 'daemon', description: 'Archives or runs pg_dump/mongodump into host backup folder.', cliCommand: 'docker run --rm -v pgdata:/src:ro -v ./backups:/dst alpine tar czf /dst/pg.tar.gz -C /src .' },
+      { id: 'vol', label: 'Named Volume (pgdata)', sublabel: 'Stopped DB (for tar) / Live (pg_dump)', category: 'storage', description: 'Holds database files decoupled from containers; stop the database first before taking raw tar archives.' },
+      { id: 'helper', label: 'Ephemeral Alpine Helper', sublabel: '--rm + :ro Volume + ./backups Bind', category: 'daemon', description: 'Archives quiesced volume files cleanly into host ./backups folder.', cliCommand: 'docker stop pg-db && docker run --rm -v pgdata:/src:ro -v ./backups:/dst alpine tar czf /dst/pg.tar.gz -C /src .' },
       { id: 'offsite', label: 'Host Archive / S3 Bucket', sublabel: 'backup-2026-12-15.tar.gz', category: 'solution', description: 'Off-host backup ready for disaster recovery tests.' },
     ],
   }),

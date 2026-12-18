@@ -135,6 +135,14 @@ export function VisualBuildersPage() {
     .filter((v) => v && !v.startsWith('.') && !v.startsWith('/'))
     .map((v) => v.split(':')[0]);
 
+  const removeService = (svc: ComposeServiceDraft) => {
+    setServices((prev) =>
+      prev
+        .filter((x) => x.id !== svc.id)
+        .map((x) => (x.dependsOn === svc.name ? { ...x, dependsOn: '' } : x))
+    );
+  };
+
   const composeLines: string[] = ['services:'];
   for (const s of services) {
     composeLines.push(`  ${s.name || 'service'}:`);
@@ -146,13 +154,14 @@ export function VisualBuildersPage() {
     if (s.volume.trim()) {
       composeLines.push('    volumes:', `      - ${s.volume.trim()}`);
     }
-    if (s.dependsOn.trim()) {
+    if (s.dependsOn.trim() && services.some((other) => other.name === s.dependsOn.trim())) {
       composeLines.push('    depends_on:', `      - ${s.dependsOn.trim()}`);
     }
-    composeLines.push('    networks:', `      - ${s.network}`);
-    if (s.name === 'api' && services.some((x) => x.network === 'db_net')) {
-      composeLines.push('      - db_net');
-    }
+    const depOnDb =
+      s.dependsOn.trim() &&
+      services.some((other) => other.name === s.dependsOn.trim() && other.network === 'db_net');
+    const nets = depOnDb && s.network !== 'db_net' ? [s.network, 'db_net'] : [s.network];
+    composeLines.push('    networks:', ...nets.map((n) => `      - ${n}`));
   }
   composeLines.push('', 'networks:', '  edge_net:', '  db_net:', '    internal: true');
   if (namedVolumes.length > 0) {
@@ -286,12 +295,24 @@ export function VisualBuildersPage() {
           </Card>
 
           <Card className="lg:col-span-6">
-            <CardHeader className="flex flex-row items-center justify-between bg-surface/60 py-3">
+            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 bg-surface/60 py-3">
               <CardTitle className="text-sm">Generated CLI Command</CardTitle>
-              <Button type="button" size="sm" variant="outline" onClick={() => handleCopy(runTokens.map((t) => t.flag).join(' '))}>
-                {copied ? <Check className="h-3.5 w-3.5 text-success" /> : <Copy className="h-3.5 w-3.5" />}
-                {copied ? 'Copied' : 'Copy One-Line'}
-              </Button>
+              <div className="flex items-center gap-2">
+                <Button asChild size="sm" variant="brand">
+                  <Link
+                    to={`/tools/terminal?cmd=${encodeURIComponent(
+                      runTokens.map((t) => t.flag).join(' ')
+                    )}`}
+                  >
+                    <Terminal className="h-3.5 w-3.5" />
+                    Try in Terminal
+                  </Link>
+                </Button>
+                <Button type="button" size="sm" variant="outline" onClick={() => handleCopy(runTokens.map((t) => t.flag).join(' '))}>
+                  {copied ? <Check className="h-3.5 w-3.5 text-success" /> : <Copy className="h-3.5 w-3.5" />}
+                  {copied ? 'Copied' : 'Copy One-Line'}
+                </Button>
+              </div>
             </CardHeader>
             <CardContent className="space-y-4 pt-4">
               <pre className="overflow-x-auto rounded-lg border border-code-border bg-code-bg p-3.5 font-mono text-xs text-brand">
@@ -353,7 +374,7 @@ export function VisualBuildersPage() {
                         <button
                           type="button"
                           aria-label={`Remove ${svc.name}`}
-                          onClick={() => setServices((p) => p.filter((x) => x.id !== svc.id))}
+                          onClick={() => removeService(svc)}
                           className="rounded border border-border bg-background p-1 text-muted-foreground hover:text-danger cursor-pointer"
                         >
                           <Trash2 className="h-3 w-3" />
@@ -364,11 +385,19 @@ export function VisualBuildersPage() {
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                       <Input
                         value={svc.name}
-                        onChange={(e) =>
+                        onChange={(e) => {
+                          const prevName = svc.name;
+                          const nextName = e.target.value;
                           setServices((p) =>
-                            p.map((x) => (x.id === svc.id ? { ...x, name: e.target.value } : x))
-                          )
-                        }
+                            p.map((x) =>
+                              x.id === svc.id
+                                ? { ...x, name: nextName }
+                                : x.dependsOn === prevName
+                                  ? { ...x, dependsOn: nextName }
+                                  : x
+                            )
+                          );
+                        }}
                         placeholder="Service name"
                         className="h-8 font-mono text-xs"
                       />
@@ -407,6 +436,46 @@ export function VisualBuildersPage() {
                       >
                         <option value="edge_net">edge_net (public bridge)</option>
                         <option value="db_net">db_net (internal: true)</option>
+                      </select>
+                      <Input
+                        value={svc.volume}
+                        onChange={(e) =>
+                          setServices((p) =>
+                            p.map((x) => (x.id === svc.id ? { ...x, volume: e.target.value } : x))
+                          )
+                        }
+                        placeholder="Volume (e.g. pg_data:/data)"
+                        className="h-8 font-mono text-xs"
+                      />
+                      <Input
+                        value={svc.dependsOn}
+                        onChange={(e) =>
+                          setServices((p) =>
+                            p.map((x) => (x.id === svc.id ? { ...x, dependsOn: e.target.value } : x))
+                          )
+                        }
+                        placeholder="depends_on service"
+                        className="h-8 font-mono text-xs"
+                      />
+                      <select
+                        value={svc.restart}
+                        onChange={(e) =>
+                          setServices((p) =>
+                            p.map((x) =>
+                              x.id === svc.id
+                                ? {
+                                    ...x,
+                                    restart: e.target.value as 'unless-stopped' | 'no' | 'on-failure',
+                                  }
+                                : x
+                            )
+                          )
+                        }
+                        className="h-8 rounded-md border border-border bg-background px-2 font-mono text-xs sm:col-span-2"
+                      >
+                        <option value="unless-stopped">restart: unless-stopped</option>
+                        <option value="on-failure">restart: on-failure</option>
+                        <option value="no">restart: no</option>
                       </select>
                     </div>
                   </div>

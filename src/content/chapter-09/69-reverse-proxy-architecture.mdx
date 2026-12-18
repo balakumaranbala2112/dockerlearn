@@ -80,7 +80,8 @@ server {
 }
 
 server {
-    listen 443 ssl http2;
+    listen 443 ssl;
+    http2 on;
     server_name app.example.com;
 
     ssl_certificate     /etc/letsencrypt/live/app.example.com/fullchain.pem;
@@ -261,7 +262,8 @@ strict-transport-security: max-age=31536000`}
         'Click the Nginx line that caches the `api` container IP at startup and causes `502 Bad Gateway` after `api` is recreated:',
       lines: [
         'server {',
-        '    listen 443 ssl http2;',
+        '    listen 443 ssl;',
+        '    http2 on;',
         '    location /api/ {',
         '        proxy_pass http://api:3000;',
         '        proxy_set_header Host $host;',
@@ -269,7 +271,7 @@ strict-transport-security: max-age=31536000`}
         '    }',
         '}',
       ],
-      buggyLineIndex: 3,
+      buggyLineIndex: 4,
       fixHint: 'Add `resolver 127.0.0.11 valid=10s ipv6=off;`, assign `set $api_upstream http://api:3000;`, and pass `$api_upstream` to `proxy_pass`.',
       explanation:
         'A literal hostname in `proxy_pass` is resolved only once when Nginx boots; using a variable with Docker’s DNS resolver (`127.0.0.11`) refreshes the upstream IP dynamically.',

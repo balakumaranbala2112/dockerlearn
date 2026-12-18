@@ -1,5 +1,6 @@
 import { CheckCircle2 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { FormattedInlineText } from '@/lib/formatInlineCode';
 
 interface RecapCardProps {
   id?: string;
@@ -26,7 +27,9 @@ export function RecapCard({
             {items.map((item) => (
               <li key={item} className="flex items-start gap-3">
                 <span className="mt-2.5 h-2 w-2 shrink-0 rounded-full bg-success" />
-                <span className="leading-relaxed">{item}</span>
+                <span className="leading-relaxed">
+                  <FormattedInlineText text={item} />
+                </span>
               </li>
             ))}
           </ul>

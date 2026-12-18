@@ -34,8 +34,9 @@ export const sections = [
   </p>
 </ConceptExplanation>
 
-<div id="visual-architecture" className="scroll-mt-20">
+<div id="visual-architecture" className="scroll-mt-20 space-y-8">
   <LessonDiagram diagramId="service-dependency" />
+  <LessonDiagram diagramId="healthcheck-lifecycle" />
 </div>
 
 <div id="healthcheck-depends-on" className="scroll-mt-20">
@@ -52,7 +53,7 @@ export const sections = [
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U app -d appdb"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U app -d appdb"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -117,9 +118,13 @@ volumes:
   summary="How starting, start_period, and shell-less Distroless probes work"
 >
   <p>
-    During <code>start_period</code> (e.g. 10s above), failing probes don&apos;t count against{' '}
-    <code>retries</code> while the database initializes. Once a probe exits <code>0</code>, status
-    flips from <code>starting</code> to <code>healthy</code>.
+    During <code>start_period</code> (e.g. 10s above), probes still execute at each interval, but
+    failing probes don&apos;t count against <code>retries</code> while the database initializes. Once
+    a probe exits <code>0</code>, status flips from <code>starting</code> to <code>healthy</code>.
+    Note that standard <code>restart: unless-stopped</code> or Swarm <code>service</code> policies do
+    not automatically restart a single standalone <code>docker run</code> / Compose container merely
+    because its health state turns <code>unhealthy</code> (your container stays up with status{' '}
+    <code>unhealthy</code> until orchestrators or external watchdogs act on it).
   </p>
   <p>
     Pick native fast tools already shipped in each image, such as <code>pg_isready</code> (Postgres),{' '}
@@ -142,9 +147,9 @@ volumes:
   python={{
     filename: 'Dockerfile (Python Healthcheck)',
     language: 'dockerfile',
-    note: 'Use stdlib urllib.request inside python:3.12-slim to probe /healthz cleanly.',
+    note: 'Use exec form and stdlib urllib.request inside python:3.12-slim to probe /healthz cleanly.',
     code: `HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --retries=3 \\
-  CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz')" || exit 1`,
+  CMD ["python", "-c", "import sys, urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz').status < 400 else 1)"]`,
   }}
   go={{
     filename: 'Dockerfile (Go Self-Probe Subcommand)',
@@ -153,6 +158,13 @@ volumes:
     code: `HEALTHCHECK --interval=15s --timeout=3s --start-period=5s --retries=3 \\
   CMD ["/server", "-health"]`,
   }}
+/>
+
+<PlaygroundCallout
+  title="Debug a Broken Compose Startup Dependency"
+  description="Fix an API that crashes on boot before PostgreSQL finishes initializing in Break-It / Fix-It Challenge 06."
+  to="/challenges"
+  buttonLabel="Try Compose Challenges"
 />
 
 <RecapCard

@@ -75,7 +75,7 @@ docker network connect private-net api`,
   id="try-it"
   title="Reach a Service Running Directly on Your Host Machine"
   goal="Need a container to reach a database running outside Docker on your host? On Docker Desktop host.docker.internal works automatically; on Linux, pass --add-host=host.docker.internal:host-gateway."
-  command="docker run --rm --add-host=host.docker.internal:host-gateway alpine getent hosts host.docker.internal"
+  command="docker run --rm --add-host=host.docker.internal:host-gateway debian:bookworm-slim getent hosts host.docker.internal"
   output={`172.17.0.1      host.docker.internal`}
 />
 
@@ -120,6 +120,13 @@ docker network connect private-net api`,
   }}
 />
 
+<PlaygroundCallout
+  title="Simulate Multi-Container Bridge Connections Visually"
+  description="Experiment with docker network create and user-defined bridge isolation interactively inside the Network Visualizer."
+  to="/tools/visualizer?mode=network"
+  buttonLabel="Try Network Visualizer"
+/>
+
 <RecapCard
   items={[
     'Containers on a shared user-defined bridge talk straight to internal ports (e.g. db:5432), ignoring host -p port remappings.',
@@ -160,7 +167,7 @@ docker network connect private-net api`,
     {
       type: 'fill-command',
       question: 'Complete the command to map host.docker.internal to the Docker bridge gateway on native Linux:',
-      template: 'docker run --rm --add-host=host.docker.internal:____ alpine getent hosts host.docker.internal',
+      template: 'docker run --rm --add-host=host.docker.internal:____ debian:bookworm-slim getent hosts host.docker.internal',
       answer: 'host-gateway',
       acceptableAnswers: ['host-gateway'],
       placeholder: 'special value',

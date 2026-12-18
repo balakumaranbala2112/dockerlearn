@@ -383,9 +383,18 @@ export function Label({
 }) {
   const anchor = align === 'right' ? 'end' : align === 'center' ? 'middle' : 'start';
   const isVertical = Math.abs(toX - fromX) < 6;
+  const verticalUp = isVertical && toY < fromY;
   const textX = isVertical ? toX : align === 'right' ? toX - 10 : toX + 10;
-  const titleY = isVertical ? toY + 19 : subtitle ? toY - 2 : toY + 5;
-  const subY = isVertical ? toY + 38 : toY + 17;
+  const titleY = verticalUp
+    ? subtitle
+      ? toY - 26
+      : toY - 12
+    : isVertical
+    ? toY + 19
+    : subtitle
+    ? toY - 2
+    : toY + 5;
+  const subY = verticalUp ? toY - 8 : isVertical ? toY + 38 : toY + 17;
 
   return (
     <g>
@@ -531,10 +540,10 @@ export function Layer({
       {sizeLabel && (
         <text
           x={x + width - (locked ? 38 : 16)}
-          y={centerY + 5}
+          y={sublabel ? centerY - 3 : centerY + 5}
           textAnchor="end"
           fill={accent}
-          fontSize="14"
+          fontSize="13.5"
           fontWeight="600"
           fontFamily="var(--font-mono)"
         >
@@ -1084,9 +1093,11 @@ export function Arrow({
   const endHeadPath = hasEndpoints
     ? buildArrowheadPath(headFromX, headFromY, headToX, headToY, 10)
     : '';
+  const bidiFromX = curveOffset !== 0 ? headFromX : x2!;
+  const bidiFromY = curveOffset !== 0 ? headFromY : y2!;
   const startHeadPath =
     bidirectional && hasEndpoints
-      ? buildArrowheadPath(headFromX, headFromY, x1!, y1!, 10)
+      ? buildArrowheadPath(bidiFromX, bidiFromY, x1!, y1!, 10)
       : '';
 
   const strokeColor = active ? color : 'var(--muted-foreground)';
@@ -1121,7 +1132,7 @@ export function Arrow({
         />
       )}
       {!hasEndpoints && d && (
-        <path d={d} fill="none" stroke="none" markerEnd="url(#dl-arrow-head)" />
+        <path d={d} fill="none" stroke="transparent" strokeWidth={1} markerEnd="url(#dl-arrow-head)" />
       )}
       {animatePacket && active && !prefersReduced && pathD && (
         <motion.circle

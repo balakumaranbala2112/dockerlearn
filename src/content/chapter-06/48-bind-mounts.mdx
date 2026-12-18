@@ -51,7 +51,8 @@ docker run -d \\
   --name web-dev \\
   --mount type=bind,src="$(pwd)/src",dst=/app/src \\
   -p 3000:3000 \\
-  node:22-alpine
+  node:22-alpine \\
+  sleep 300
 
 # Mount a single read-only config file cleanly
 docker run -d \\
@@ -154,6 +155,13 @@ docker run -d \\
     volumes:
       - ./:/src`,
   }}
+/>
+
+<PlaygroundCallout
+  title="Compare Bind Mounts vs Named Volumes in the Storage Visualizer"
+  description="Watch host files mirror into a running container in real time and compare mount behavior across restarts."
+  to="/tools/visualizer?mode=volume"
+  buttonLabel="Try Storage Visualizer"
 />
 
 <RecapCard

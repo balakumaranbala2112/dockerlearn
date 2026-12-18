@@ -6,6 +6,7 @@ import {
   type SimContainerNode,
   type SimNetwork,
 } from './NetworkSceneCanvas';
+import { useDockerSimStore } from '@/stores/useDockerSimStore';
 import { cn } from '@/lib/utils';
 
 const INITIAL_NETWORKS: SimNetwork[] = [
@@ -112,6 +113,7 @@ export function NetworkVisualizer() {
         ...prev,
         { id: `net-${netName}`, name: netName, subnet: nextSubnet, driver: 'bridge' },
       ]);
+      useDockerSimStore.getState().runCommand(cmd);
       setActiveAction('idle');
       const msg = `Created bridge network "${netName}" (${nextSubnet}) with embedded DNS 127.0.0.11 inside Docker host.`;
       setWhatHappened(msg);
@@ -195,6 +197,7 @@ export function NetworkVisualizer() {
         containerPort,
       };
       setContainers((prev) => [...prev.filter((c) => c.name !== name), newCt]);
+      useDockerSimStore.getState().runCommand(cmd);
       setActiveAction(hostPort ? 'ingress' : 'same-net-dns');
       setPulseSeq((n) => n + 1);
       const msg = `Attached "${name}" (${ip}) to bridge "${netTarget}" via a veth pair${hostPort ? ` and published :${hostPort}->:${containerPort}` : ''}.`;
@@ -203,38 +206,60 @@ export function NetworkVisualizer() {
       return;
     }
 
-    // 3. docker exec <src> curl http://<target> | https://...
-    if (cmd.includes('curl https://') || cmd.includes('internet')) {
-      setSelectedMode('bridge');
-      setActiveAction('egress');
-      setPulseSeq((n) => n + 1);
-      const msg =
-        'Container api sent packet -> veth0 -> app-net bridge -> NAT MASQUERADE (source IP rewritten to host eth0 192.168.1.50) -> Internet.';
-      setWhatHappened(msg);
-      setTerminalLog((prev) => [...prev.slice(-5), `$ ${cmd}`, msg]);
-      return;
-    }
+    // 3. Structured docker exec <src> curl <url> honoring network membership & none mode
+    const execMatch = cmd.match(/^docker\s+exec\s+(\S+)\s+curl\s+(\S+)/i);
+    if (execMatch) {
+      const [, srcName, targetUrl] = execMatch;
+      const srcCt = containers.find((c) => c.name === srcName);
+      if (!srcCt) {
+        const msg = `Error response from daemon: No such running container "${srcName}".`;
+        setWhatHappened(msg);
+        setTerminalLog((prev) => [...prev.slice(-5), `$ ${cmd}`, msg]);
+        return;
+      }
 
-    if (cmd.includes('ledger') || cmd.includes('billing')) {
-      setSelectedMode('bridge');
-      setActiveAction('cross-net-blocked');
-      setPulseSeq((n) => n + 1);
-      const msg =
-        'Blocked by iptables isolation: "api" (app-net 172.20.0.2) cannot route to "ledger" (billing-net 172.21.0.2) across separate bridges.';
-      setWhatHappened(msg);
-      setTerminalLog((prev) => [...prev.slice(-5), `$ ${cmd}`, msg]);
-      return;
-    }
+      if (srcCt.networkId === 'none') {
+        setSelectedMode('none');
+        setActiveAction('none-mode');
+        setPulseSeq((n) => n + 1);
+        const msg = `Blocked in "${srcName}": --network none removes eth0 and DNS, so ${targetUrl} fails with "Could not resolve host".`;
+        setWhatHappened(msg);
+        setTerminalLog((prev) => [...prev.slice(-5), `$ ${cmd}`, msg]);
+        return;
+      }
 
-    if (cmd.includes('db') || cmd.includes('dns')) {
-      setSelectedMode('bridge');
-      setActiveAction('same-net-dns');
-      setPulseSeq((n) => n + 1);
-      const msg =
-        'Docker DNS 127.0.0.11 resolved "db" -> 172.20.0.3 inside app-net; packet crossed veth0 -> bridge -> veth1 to db:5432.';
-      setWhatHappened(msg);
-      setTerminalLog((prev) => [...prev.slice(-5), `$ ${cmd}`, msg]);
-      return;
+      if (targetUrl.startsWith('https://') || targetUrl.includes('.com') || targetUrl.includes('.org')) {
+        setSelectedMode(srcCt.networkId === 'host' ? 'host' : 'bridge');
+        setActiveAction(srcCt.networkId === 'host' ? 'host-mode' : 'egress');
+        setPulseSeq((n) => n + 1);
+        const msg =
+          srcCt.networkId === 'host'
+            ? `Host-mode container "${srcName}" connected straight out via host NIC eth0 (no NAT).`
+            : `Container "${srcName}" sent packet -> veth0 -> ${srcCt.networkId} -> NAT MASQUERADE (src rewritten to host 192.168.1.50) -> Internet.`;
+        setWhatHappened(msg);
+        setTerminalLog((prev) => [...prev.slice(-5), `$ ${cmd}`, msg]);
+        return;
+      }
+
+      const hostOnly = targetUrl.replace(/^https?:\/\//i, '').split(/[/:]/)[0];
+      const tgtCt = containers.find((c) => c.name === hostOnly);
+      if (tgtCt) {
+        setSelectedMode('bridge');
+        if (srcCt.networkId === tgtCt.networkId) {
+          setActiveAction('same-net-dns');
+          setPulseSeq((n) => n + 1);
+          const msg = `Docker DNS 127.0.0.11 resolved "${tgtCt.name}" -> ${tgtCt.ip} inside ${srcCt.networkId}; packet crossed bridge cleanly.`;
+          setWhatHappened(msg);
+          setTerminalLog((prev) => [...prev.slice(-5), `$ ${cmd}`, msg]);
+        } else {
+          setActiveAction('cross-net-blocked');
+          setPulseSeq((n) => n + 1);
+          const msg = `Blocked by bridge isolation: "${srcCt.name}" (${srcCt.networkId}) cannot reach "${tgtCt.name}" (${tgtCt.networkId}). Connect both to a shared network first.`;
+          setWhatHappened(msg);
+          setTerminalLog((prev) => [...prev.slice(-5), `$ ${cmd}`, msg]);
+        }
+        return;
+      }
     }
 
     if (cmd.startsWith('curl localhost') || cmd.includes('8080')) {

@@ -132,6 +132,11 @@ export function Footer() {
                 </Link>
               </li>
               <li>
+                <Link to="/guides" className="hover:text-foreground transition-colors">
+                  Field Guides
+                </Link>
+              </li>
+              <li>
                 <Link to="/glossary" className="hover:text-foreground transition-colors">
                   Glossary &amp; Cheat Sheet
                 </Link>

@@ -74,7 +74,7 @@ export const sections = [
         title: '4. Stop, Remove Container (Without -v!), and Recreate',
         description:
           'Gracefully stop and remove app-mongo, then launch app-mongo-v2 pointing at the exact same volumes.',
-        code: `docker stop app-mongo && docker rm app-mongo && docker run -d --name app-mongo-v2 --mount type=volume,src=mongo_data,dst=/data/db --mount type=volume,src=mongo_config,dst=/data/configdb mongo:7.0`,
+        code: `docker stop app-mongo && docker rm app-mongo && docker run -d --name app-mongo-v2 -e MONGO_INITDB_ROOT_USERNAME=admin -e MONGO_INITDB_ROOT_PASSWORD=secretpass --mount type=volume,src=mongo_data,dst=/data/db --mount type=volume,src=mongo_config,dst=/data/configdb mongo:7.0 --auth`,
       },
     ]}
   />
@@ -221,7 +221,7 @@ client, err := mongo.Connect(ctx, options.Client().ApplyURI(uri))`,
         'docker run -d --name app-mongo-v2 \\',
         '  --mount type=volume,src=mongo_data,dst=/data/db \\',
         '  --mount type=volume,src=mongo_config,dst=/data/configdb \\',
-        '  mongo:7.0',
+        '  mongo:7.0 --auth',
       ],
       buggyLineIndex: 1,
       fixHint: 'Remove -v (use docker rm app-mongo) so Docker never deletes associated volumes during container replacement.',

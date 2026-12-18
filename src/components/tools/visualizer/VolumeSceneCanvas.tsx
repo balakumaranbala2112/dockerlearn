@@ -21,6 +21,7 @@ export interface ActiveFileTransfer {
 
 export interface VolumeSceneCanvasProps {
   containerRunning: boolean;
+  containerState?: 'running' | 'stopped' | 'removed';
   containerName: string;
   volumeName: string;
   volumeFiles: string[];
@@ -38,6 +39,7 @@ function summarizeFiles(files: string[], fallbackEmpty: string): string {
 
 export function VolumeSceneCanvas({
   containerRunning,
+  containerState,
   containerName,
   volumeName,
   volumeFiles,
@@ -91,7 +93,7 @@ export function VolumeSceneCanvas({
             y={50}
             width={316}
             height={210}
-            title={`Container: ${containerName} (Removed)`}
+            title={`Container: ${containerName} (${containerState === 'stopped' ? 'Stopped' : 'Removed'})`}
             stroke="var(--danger)"
             titleColor="var(--danger)"
             fill="none"
@@ -254,8 +256,8 @@ export function VolumeSceneCanvas({
           y={50}
           width={334}
           height={408}
-          title={`Container: ${containerName} (Removed)`}
-          subtitle="docker rm ran"
+          title={`Container: ${containerName} (${containerState === 'stopped' ? 'Stopped' : 'Removed'})`}
+          subtitle={containerState === 'stopped' ? 'docker stop ran (Exited)' : 'docker rm ran'}
           stroke="var(--danger)"
           titleColor="var(--danger)"
           fill="none"

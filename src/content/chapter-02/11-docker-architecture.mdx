@@ -59,14 +59,14 @@ export const sections = [
         code: 'docker run -d -p 8080:80 nginx:1.27',
       },
       {
-        title: '2. dockerd Coordinates Networking & Images',
+        title: '2. dockerd Coordinates Networking & Pulls Missing Images',
         description:
-          '`dockerd` checks whether `nginx:1.27` is already on disk, wires up port `8080` on your host to port `80` inside the container, and asks `containerd` to launch it.',
+          '`dockerd` resolves `nginx:1.27` (pulling missing blobs from the registry with the default graphdriver image store, or delegating to the containerd image store when enabled), wires host port `8080` to container port `80`, and asks `containerd` to launch it.',
       },
       {
-        title: '3. containerd Preps Files & Hands Off to a Shim',
+        title: '3. containerd Unpacks Snapshots & Spawns a Shim',
         description:
-          '`containerd` pulls any missing image layers, mounts the container’s filesystem, and launches a tiny babysitter process called a shim for that container.',
+          '`containerd` mounts the unpacked read-only image layers plus a thin writable top layer and launches a tiny per-container babysitter process called `containerd-shim`.',
       },
       {
         title: '4. runc Asks the Kernel for Isolation, Then Exits',

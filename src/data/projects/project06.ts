@@ -8,6 +8,7 @@ export const PROJECT_06: GuidedProject = {
   summary:
     'Replace long imperative docker run commands with a single declarative compose.yaml supporting .env configuration, healthchecks, depends_on gating, and one-command lifecycle control.',
   estimatedMinutes: 25,
+  prerequisites: ['Project 04: Node.js + MongoDB'],
   relatedDoc: '/docs/docker-compose/docker-compose-architecture',
   steps: [
     {

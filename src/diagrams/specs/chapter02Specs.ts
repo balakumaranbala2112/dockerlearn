@@ -31,6 +31,11 @@ export const chapter02Specs: FlowDiagramDefinition[] = [
       { id: 'config', label: 'Config JSON', sublabel: 'ENV · CMD · USER · ARCH', category: 'daemon', description: 'Stores default command, environment variables, and CPU architecture.' },
       { id: 'blobs', label: 'Compressed Layer Blobs', sublabel: 'Read-Only Rootfs Diffs', category: 'storage', description: 'Shared across any image using the same base layer SHA-256.' },
     ],
+    edges: [
+      { source: 'tag', target: 'manifest', protocol: 'resolves' },
+      { source: 'manifest', target: 'config', protocol: 'configDigest' },
+      { source: 'manifest', target: 'blobs', protocol: 'layers[]' },
+    ],
   }),
   compileDiagramSpec({
     id: 'container-lifecycle-cycle',

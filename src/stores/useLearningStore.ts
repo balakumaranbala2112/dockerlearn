@@ -7,6 +7,7 @@ export interface RecentLessonEntry {
 }
 
 export type PreferredStack = 'node' | 'python' | 'go';
+export type ReadingDepth = 'beginner' | 'internals';
 
 export interface ProjectStepProgressState {
   currentStep: number;
@@ -51,6 +52,7 @@ interface LearningState {
   quizProgress: Record<string, QuizAttemptState>;
   chapterTestProgress: Record<string, ChapterTestAttemptState>;
   preferredStack: PreferredStack;
+  readingDepth: ReadingDepth;
   completedLabIds: string[];
   completedChallengeIds: string[];
   projectStepProgress: Record<string, ProjectStepProgressState>;
@@ -60,6 +62,7 @@ interface LearningState {
   awardedXpKeys: string[];
   toggleLessonComplete: (lessonId: string) => void;
   setPreferredStack: (stack: PreferredStack) => void;
+  setReadingDepth: (depth: ReadingDepth) => void;
   markLabComplete: (labId: string) => void;
   markChallengeComplete: (challengeId: string) => void;
   setProjectCurrentStep: (projectId: string, stepIndex: number) => void;
@@ -103,6 +106,7 @@ export const useLearningStore = create<LearningState>()(
       quizProgress: {},
       chapterTestProgress: {},
       preferredStack: 'node',
+      readingDepth: 'beginner',
       completedLabIds: [],
       completedChallengeIds: [],
       projectStepProgress: {},
@@ -112,6 +116,7 @@ export const useLearningStore = create<LearningState>()(
       awardedXpKeys: [],
 
       setPreferredStack: (stack) => set({ preferredStack: stack }),
+      setReadingDepth: (depth) => set({ readingDepth: depth }),
 
       markLabComplete: (labId) => {
         if (get().completedLabIds.includes(labId)) return;
@@ -384,9 +389,14 @@ export const useLearningStore = create<LearningState>()(
             quizProgress: s.quizProgress,
             chapterTestProgress: s.chapterTestProgress,
             preferredStack: s.preferredStack,
+            readingDepth: s.readingDepth,
             completedLabIds: s.completedLabIds,
             completedChallengeIds: s.completedChallengeIds,
             projectStepProgress: s.projectStepProgress,
+            xp: s.xp,
+            streakDays: s.streakDays,
+            lastStudyDate: s.lastStudyDate,
+            awardedXpKeys: s.awardedXpKeys,
           },
           null,
           2
@@ -412,6 +422,10 @@ export const useLearningStore = create<LearningState>()(
             parsed.preferredStack === 'node'
               ? parsed.preferredStack
               : get().preferredStack;
+          const depth: ReadingDepth =
+            parsed.readingDepth === 'internals' || parsed.readingDepth === 'beginner'
+              ? parsed.readingDepth
+              : get().readingDepth;
 
           const recent = Array.isArray(parsed.recentlyViewed)
             ? parsed.recentlyViewed.filter(
@@ -436,11 +450,22 @@ export const useLearningStore = create<LearningState>()(
               get().chapterTestProgress
             ),
             preferredStack: stack,
+            readingDepth: depth,
             recentlyViewed: recent,
             projectStepProgress: objRecord<ProjectStepProgressState>(
               parsed.projectStepProgress,
               get().projectStepProgress
             ),
+            xp: typeof parsed.xp === 'number' && parsed.xp >= 0 ? parsed.xp : get().xp,
+            streakDays:
+              typeof parsed.streakDays === 'number' && parsed.streakDays >= 0
+                ? parsed.streakDays
+                : get().streakDays,
+            lastStudyDate:
+              typeof parsed.lastStudyDate === 'string' || parsed.lastStudyDate === null
+                ? parsed.lastStudyDate
+                : get().lastStudyDate,
+            awardedXpKeys: strArray(parsed.awardedXpKeys, get().awardedXpKeys),
           });
           return { ok: true };
         } catch {
@@ -455,6 +480,8 @@ export const useLearningStore = create<LearningState>()(
           recentlyViewed: [],
           quizProgress: {},
           chapterTestProgress: {},
+          completedLabIds: [],
+          completedChallengeIds: [],
           projectStepProgress: {},
           xp: 0,
           streakDays: 0,

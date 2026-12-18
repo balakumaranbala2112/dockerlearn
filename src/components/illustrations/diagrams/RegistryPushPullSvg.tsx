@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Arrow, Label, Layer, Registry, SvgArrowDefs } from '../primitives';
+import { useEffect, useState } from 'react';
+import { Arrow, GroupRegion, Label, Layer, Registry, SvgArrowDefs } from '../primitives';
 import { StepControls } from '../StepControls';
 import { FloatingNodeCallout, type HotspotDetails } from '../FloatingNodeCallout';
 import { useIsCompactDiagram } from '../useIllustrationLayout';
@@ -38,6 +38,20 @@ export function RegistryPushPullSvg() {
   const [playing, setPlaying] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!playing) return;
+    const t = window.setInterval(() => {
+      setStep((s) => {
+        if (s + 1 >= STEPS.length) {
+          setPlaying(false);
+          return s;
+        }
+        return s + 1;
+      });
+    }, 2400);
+    return () => window.clearInterval(t);
+  }, [playing]);
+
   return (
     <div>
       {isCompact ? (
@@ -50,57 +64,116 @@ export function RegistryPushPullSvg() {
           ]}
         />
       ) : (
-      <svg viewBox="0 0 960 280" className="h-auto w-full select-none" role="img" aria-label="Registry push and pull layer deduplication">
+      <svg viewBox="0 0 960 326" className="h-auto w-full select-none" role="img" aria-label="Registry push and pull layer deduplication">
         <SvgArrowDefs />
 
+        {/* Metadata header pill */}
         <Layer
-          x={28}
-          y={74}
-          width={230}
-          height={96}
-          label="Local Docker Engine"
-          sublabel="Cached Local Layers"
-          fill="var(--ch-02-subtle)"
-          stroke="var(--ch-02)"
-          accent="var(--ch-02)"
-          icon="server"
-          active={step === 0}
-          onClick={() => setSelected('local')}
-        />
-
-        <Arrow x1={258} y1={104} x2={342} y2={104} label="push (4 MB diff)" active={step >= 1} animatePacket={step === 2 || playing} color="var(--brand)" />
-        <Arrow x1={342} y1={144} x2={258} y2={144} label="pull (verify SHA)" active={step === 0} color="var(--ch-05)" />
-
-        <Layer
-          x={348}
-          y={74}
-          width={250}
-          height={96}
-          label="OCI Manifest JSON"
-          sublabel="sha256 layer digest index"
+          x={315}
+          y={12}
+          width={330}
+          height={54}
+          label="OCI Manifest JSON Index"
+          sublabel="Compares sha256 layer digests first"
           fill="var(--surface-elevated)"
           stroke="var(--ch-03)"
           accent="var(--ch-03)"
           icon="package"
           locked
-          active={step === 1}
+          active={step === 0}
           onClick={() => setSelected('manifest')}
         />
 
-        <Arrow x1={598} y1={122} x2={686} y2={122} label="TLS HTTPS" active={step >= 1} animatePacket={step >= 1 || playing} color="var(--ch-03)" />
+        {/* Zone 1: Local Engine */}
+        <GroupRegion
+          x={24}
+          y={84}
+          width={376}
+          height={186}
+          title="Local Docker Engine"
+          subtitle="Build & Tag Cache"
+          stroke="var(--ch-02)"
+          titleColor="var(--ch-02)"
+          fill="var(--surface)"
+          fillOpacity={0.25}
+        />
+        <Layer
+          x={44}
+          y={128}
+          width={336}
+          height={56}
+          label="App Diff Layer (dist/)"
+          sublabel="sha256:9f4c... (New commit)"
+          sizeLabel="4 MB"
+          fill="var(--brand-subtle)"
+          stroke="var(--brand)"
+          accent="var(--brand)"
+          icon="layers"
+          active={step === 2}
+          onClick={() => setSelected('local')}
+        />
+        <Layer
+          x={44}
+          y={196}
+          width={336}
+          height={56}
+          label="Base Node / Alpine Layers"
+          sublabel="sha256:a1b2... (Already remote)"
+          sizeLabel="49 MB"
+          fill="var(--ch-02-subtle)"
+          stroke="var(--ch-02)"
+          accent="var(--ch-02)"
+          icon="server"
+          locked
+          active={step === 1}
+          onClick={() => setSelected('local')}
+        />
 
+        {/* Transfer Channel */}
+        <Arrow x1={404} y1={156} x2={552} y2={156} label="push 4 MB diff" active={step === 2} animatePacket={step === 2 || playing} color="var(--brand)" />
+        <Arrow x1={404} y1={224} x2={552} y2={224} label="0 B skipped!" dashed active={step === 1} color="var(--success)" />
+
+        {/* Zone 2: Remote Registry */}
+        <GroupRegion
+          x={556}
+          y={84}
+          width={380}
+          height={186}
+          title="Container Registry"
+          subtitle="Docker Hub · GHCR · ECR"
+          stroke="var(--ch-03)"
+          titleColor="var(--ch-03)"
+          fill="var(--surface)"
+          fillOpacity={0.25}
+        />
         <Registry
-          x={692}
-          y={74}
-          width={240}
-          height={96}
-          title="Docker Registry"
-          subtitle="Hub · GHCR · AWS ECR"
+          x={576}
+          y={124}
+          width={340}
+          height={62}
+          title="Receives Only Missing Blobs"
+          subtitle="Stores sha256:9f4c... (4 MB)"
           active={step === 2}
           onClick={() => setSelected('remote')}
         />
+        <Layer
+          x={576}
+          y={196}
+          width={340}
+          height={56}
+          label="Mounted Base Blob"
+          sublabel="Layer already exists -> instant link"
+          sizeLabel="49 MB"
+          fill="var(--success-subtle)"
+          stroke="var(--success)"
+          accent="var(--success)"
+          icon="shield"
+          locked
+          active={step === 1}
+          onClick={() => setSelected('remote')}
+        />
 
-        <Label fromX={472} fromY={170} toX={472} toY={224} title="Base layers skipped automatically" subtitle="Existing sha256 blobs mount instantly without re-upload" align="center" color="var(--success)" />
+        <Label fromX={478} fromY={272} toX={478} toY={292} title="Only unique SHA-256 layer blobs cross TLS" subtitle="pull reverses the exact same digest check locally" align="center" color="var(--success)" />
       </svg>
       )}
 

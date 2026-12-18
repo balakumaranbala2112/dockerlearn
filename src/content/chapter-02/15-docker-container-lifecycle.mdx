@@ -54,7 +54,7 @@ export const sections = [
       ['1', 'App error', 'Bug in your code, syntax error, or missing required config variable'],
       ['125 / 126 / 127', 'Launch error', 'Bad `docker` flag (125), non-executable file (126), or command typo/not found (127)'],
       ['137 (128 + 9)', 'Force-killed (SIGKILL)', 'Container ignored `docker stop`, ran `docker kill`, or hit memory limits (`OOMKilled`)'],
-      ['143 (128 + 15)', 'Graceful stop (SIGTERM)', 'App caught `docker stop` politely, closed connections, and exited cleanly'],
+      ['143 (128 + 15)', 'Terminated by SIGTERM', 'Process exited directly due to signal 15 (SIGTERM); apps that catch SIGTERM and call exit(0) return code 0'],
     ]}
   />
 </div>
@@ -119,8 +119,12 @@ CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]`,
     filename: 'Dockerfile (Go Binary PID 1)',
     language: 'dockerfile',
     note: 'Compiled Go binary starts as PID 1 directly without any shell wrapper.',
-    code: `FROM alpine:3.20
-COPY --from=builder /server /server
+    code: `FROM golang:1.23-alpine
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN CGO_ENABLED=0 go build -o /server .
 CMD ["/server"]`,
   }}
 />
@@ -186,11 +190,11 @@ CMD ["/server"]`,
         '0 -> Clean shutdown (a batch script finished or PID 1 exited normally).',
         '143 -> Killed instantly by the Linux OOM killer for exceeding RAM.',
         '125 / 126 / 127 -> Launch error (bad docker flag, non-executable file, or command not found).',
-        '143 -> Graceful shutdown after catching SIGTERM (128 + 15).',
+        '143 -> Process terminated by SIGTERM (128 + 15) rather than exiting 0.',
       ],
       correctIndices: [0, 2, 3],
       explanation:
-        'Exit code 143 (128 + 15) indicates a graceful exit after SIGTERM, whereas OOMKilled produces SIGKILL (137).',
+        'Exit code 143 (128 + 15) indicates termination by SIGTERM without returning exit(0), whereas OOMKilled produces SIGKILL (137).',
     },
     {
       type: 'fill-command',
