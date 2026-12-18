@@ -6,6 +6,7 @@ import { Footer } from '@/components/layout/Footer';
 import { ErrorBoundary } from '@/components/layout/ErrorBoundary';
 import { SmoothScrollProvider } from '@/components/motion/SmoothScrollProvider';
 import { PageTransition } from '@/components/motion/MotionPrimitives';
+import { WelcomePopup } from '@/components/onboarding/WelcomePopup';
 import { CHAPTERS, getLessonUrl } from '@/data/curriculum/chapters';
 
 const HomePage = lazy(() =>
@@ -115,6 +116,10 @@ function RouteLoadingFallback() {
 function AppShellRoutes() {
   const location = useLocation();
   const defaultLessonUrl = getLessonUrl(CHAPTERS[0].slug, CHAPTERS[0].lessons[0].slug);
+  const transitionKey =
+    location.pathname === '/docs' || location.pathname.startsWith('/docs/')
+      ? '/docs'
+      : location.pathname;
 
   return (
     <SmoothScrollProvider>
@@ -129,7 +134,7 @@ function AppShellRoutes() {
         <main id="main-content" tabIndex={-1} className="flex flex-1 flex-col focus:outline-none">
           <ErrorBoundary>
             <Suspense fallback={<RouteLoadingFallback />}>
-              <PageTransition routeKey={location.pathname}>
+              <PageTransition routeKey={transitionKey}>
                 <Routes>
                   <Route path="/" element={<HomePage />} />
                   <Route path="/docs" element={<Navigate to={defaultLessonUrl} replace />} />
@@ -165,6 +170,7 @@ function AppShellRoutes() {
           </ErrorBoundary>
         </main>
         <Footer />
+        <WelcomePopup />
       </div>
     </SmoothScrollProvider>
   );

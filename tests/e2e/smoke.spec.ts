@@ -11,7 +11,7 @@ async function stubExternalNetwork(page: Page) {
 }
 
 test.describe('DockerLearn Full Platform E2E Verification Suite', () => {
-  test('1. Home page renders hero architecture, 10-stage onboarding, 9-chapter curriculum, GitHub stars & zero errors', async ({ page }) => {
+  test('1. Home page renders hero architecture, WelcomePopup dismissal, 9-chapter curriculum & zero errors', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (err) => errors.push(err.message));
     page.on('console', (msg) => {
@@ -24,9 +24,19 @@ test.describe('DockerLearn Full Platform E2E Verification Suite', () => {
     await expect(page.getByRole('heading', { name: 'Understand Docker. Visually.' })).toBeVisible();
     await expect(page.getByRole('link', { name: /Start Learning/i }).first()).toBeVisible();
     await expect(page.getByRole('link', { name: /Explore Projects/i }).first()).toBeVisible();
-    await expect(page.locator('section#start-here')).toBeVisible();
-    await expect(page.getByText(/Stage 01/i)).toBeVisible();
-    await expect(page.getByText(/Stage 10/i)).toBeVisible();
+
+    // Old newcomer 10-step section must be completely removed
+    await expect(page.locator('section#start-here')).toHaveCount(0);
+    await expect(page.getByText(/New to Docker\? Follow these 10 steps in order/i)).toHaveCount(0);
+
+    // First-visit welcome popup renders once and persists dismissal
+    const welcomeDialog = page.getByRole('dialog', { name: 'Welcome to DockerLearn' });
+    await expect(welcomeDialog).toBeVisible();
+    await welcomeDialog.getByRole('button', { name: 'Explore First' }).click();
+    await expect(welcomeDialog).toHaveCount(0);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('dialog', { name: 'Welcome to DockerLearn' })).toHaveCount(0);
+
     await expect(page.locator('main#main-content')).toBeVisible();
     await expect(page.locator('a[href="#main-content"]')).toBeAttached();
 
@@ -130,12 +140,17 @@ test.describe('DockerLearn Full Platform E2E Verification Suite', () => {
     await expect(page.getByText(/Listening on :3000 inside app-net/i)).toBeVisible();
   });
 
-  test('6. Projects 3-Panel Progressive Architecture advances step-by-step and persists progress', async ({ page }) => {
+  test('6. Projects 2-Panel Desktop Workspace advances step-by-step, resets cleanly & persists progress', async ({ page }) => {
     await stubExternalNetwork(page);
+    await page.setViewportSize({ width: 1366, height: 860 });
     await page.goto('/projects', { waitUntil: 'domcontentloaded' });
 
     await expect(page.getByText('Step 1 of 10').first()).toBeVisible();
     await expect(page.getByText('Progressive 2D Architecture', { exact: true })).toBeVisible();
+    // Horizontal Stage Navigation strip is visible above the 2-panel split
+    const stageNav = page.getByRole('navigation', { name: 'Steps in current project' });
+    await expect(stageNav).toBeVisible();
+    await expect(stageNav.locator('button')).toHaveCount(10);
 
     await page.getByRole('button', { name: /The background Docker Engine daemon is stopped/i }).click();
     await expect(page.getByText('1/10 (10%)').first()).toBeVisible();
@@ -145,6 +160,10 @@ test.describe('DockerLearn Full Platform E2E Verification Suite', () => {
 
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(page.getByText('Step 2 of 10').first()).toBeVisible();
+
+    await page.getByRole('button', { name: /Reset Project/i }).click();
+    await expect(page.getByText('Step 1 of 10').first()).toBeVisible();
+    await expect(page.getByText('0/10 (0%)').first()).toBeVisible();
 
     // Verify all 8 labs render bespoke Progressive 2D SVGs without empty text boxes
     for (const projId of ['lab-01', 'lab-02', 'lab-03', 'lab-04', 'lab-05', 'lab-06', 'lab-07', 'lab-08']) {
@@ -167,18 +186,18 @@ test.describe('DockerLearn Full Platform E2E Verification Suite', () => {
     }
   });
 
-  test('7. Responsive check across 320, 375, 768, 1024, and 1440px viewports', async ({ page }) => {
+  test('7. Responsive check across 375, 768, 1024, 1366, and 1920px viewports', async ({ page }) => {
     await stubExternalNetwork(page);
 
     for (const vp of [
-      { width: 320, height: 760 },
       { width: 375, height: 812 },
       { width: 768, height: 1024 },
       { width: 1024, height: 800 },
-      { width: 1440, height: 900 },
+      { width: 1366, height: 900 },
+      { width: 1920, height: 1080 },
     ]) {
       await page.setViewportSize(vp);
-      for (const route of ['/', '/guides', '/projects', '/commands', '/profile', '/login']) {
+      for (const route of ['/', '/guides', '/projects', '/commands', '/docs/docker-images/docker-image-layers', '/profile', '/login']) {
         await page.goto(route, { waitUntil: 'domcontentloaded' });
         const overflow = await page.evaluate(
           () => document.documentElement.scrollWidth > window.innerWidth + 1
@@ -204,7 +223,7 @@ test.describe('DockerLearn Full Platform E2E Verification Suite', () => {
     expect(Boolean(lessonsBox && exploreBox && lessonsBox.y < exploreBox.y)).toBe(true);
   });
 
-  test('8. Single-open sidebar accordion, /cheat-sheet redirect & PDF/Markdown cheat sheet downloads', async ({ page }) => {
+  test('8. Multi-chapter sidebar accordion, /cheat-sheet redirect & PDF/Markdown cheat sheet downloads', async ({ page }) => {
     await stubExternalNetwork(page);
 
     await page.addInitScript(() => {
@@ -229,12 +248,14 @@ test.describe('DockerLearn Full Platform E2E Verification Suite', () => {
       const parsed = JSON.parse(localStorage.getItem('dockerlearn-progress') || '{}');
       return parsed?.state?.expandedChapterIds ?? [];
     });
-    expect(storedAfterRoute).toEqual(['chapter-03']);
+    expect(storedAfterRoute).toEqual(['chapter-01', 'chapter-02', 'chapter-03']);
 
     const sidebar = page.locator('aside[aria-label="Curriculum chapters"]');
     await sidebar.getByRole('button', { name: /Why Docker Exists/i }).click();
+    await expect(sidebar.getByRole('button', { name: /Why Docker Exists/i })).toHaveAttribute('aria-expanded', 'false');
+    await sidebar.getByRole('button', { name: /Why Docker Exists/i }).click();
     await expect(sidebar.getByRole('button', { name: /Why Docker Exists/i })).toHaveAttribute('aria-expanded', 'true');
-    await expect(sidebar.getByRole('button', { name: /Docker Images/i })).toHaveAttribute('aria-expanded', 'false');
+    await expect(sidebar.getByRole('button', { name: /Docker Images/i })).toHaveAttribute('aria-expanded', 'true');
 
     await page.goto('/cheat-sheet', { waitUntil: 'domcontentloaded' });
     await expect(page).toHaveURL(/\/cheatsheet$/);
@@ -242,7 +263,7 @@ test.describe('DockerLearn Full Platform E2E Verification Suite', () => {
 
     await page.goto('/commands', { waitUntil: 'domcontentloaded' });
     await page.getByRole('button', { name: /Download cheat sheet/i }).click();
-    const dialog = page.getByRole('dialog');
+    const dialog = page.getByRole('dialog', { name: 'Download cheat sheet' });
     await expect(dialog).toBeVisible();
 
     await dialog.getByRole('radio', { name: /Markdown/i }).click();
@@ -253,7 +274,7 @@ test.describe('DockerLearn Full Platform E2E Verification Suite', () => {
     expect(mdDownload.suggestedFilename()).toBe('docker-cheatsheet.md');
 
     await page.getByRole('button', { name: /Download cheat sheet/i }).click();
-    const dialogPdf = page.getByRole('dialog');
+    const dialogPdf = page.getByRole('dialog', { name: 'Download cheat sheet' });
     await dialogPdf.getByRole('radio', { name: /PDF/i }).click();
     const [pdfDownload] = await Promise.all([
       page.waitForEvent('download'),

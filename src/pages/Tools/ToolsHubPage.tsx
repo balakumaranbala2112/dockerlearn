@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
+import { buildPageResourceJsonLd } from '@/lib/seoSchemas';
 
 interface PlaygroundTool {
   title: string;
@@ -93,7 +94,19 @@ const PRACTICE_AND_REFERENCE: PlaygroundTool[] = [
 ];
 
 export function ToolsHubPage() {
-  useDocumentTitle('Playground - DockerLearn');
+  useDocumentTitle(
+    'Docker Playground | DockerLearn',
+    'Interactive Docker learning tools: Build & Run Visualizer, Dockerfile Builder, Simulated Terminal, Layer Cache Simulator, and Visual Builders.',
+    {
+      canonicalPath: '/tools',
+      jsonLd: buildPageResourceJsonLd({
+        name: 'DockerLearn Playground',
+        description:
+          'Browser-based interactive tools for practicing Dockerfiles, container filesystems, build caching, and Compose.',
+        path: '/tools',
+      }),
+    },
+  );
 
   return (
     <PageContainer className="py-12 sm:py-16 lg:py-20">

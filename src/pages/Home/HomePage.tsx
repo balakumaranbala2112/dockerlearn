@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   ArrowRight,
-  CheckCircle2,
   Folder,
   GitPullRequest,
   Lock,
@@ -11,11 +10,11 @@ import {
   Star,
 } from 'lucide-react';
 import { ALL_LESSONS, CHAPTERS, getLessonUrl } from '@/data/curriculum/chapters';
-import { NEWCOMER_STAGES, isOnboardingStageComplete } from '@/data/onboarding/stages';
 import { GUIDED_PROJECTS } from '@/data/projects';
 import { SITE_CONFIG, getGitHubRepoUrl, isGitHubConfigured } from '@/config/site';
 import { useLearningStore } from '@/stores/useLearningStore';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
+import { buildOrganizationAndWebsiteJsonLd } from '@/lib/seoSchemas';
 import { formatStarCount, useGitHubStars } from '@/hooks/useGitHubStars';
 import { ScrollReveal } from '@/components/motion/MotionPrimitives';
 import { DockerArchitectureSvg } from '@/components/illustrations/diagrams/DockerArchitectureSvg';
@@ -112,12 +111,17 @@ const DEVELOPER_TOOLS = [
 ];
 
 export function HomePage() {
-  useDocumentTitle('DockerLearn: Understand Docker. Visually.');
-
+  useDocumentTitle(
+    'DockerLearn: Understand Docker. Visually.',
+    'Learn Docker from fundamentals to production through interactive 2D architecture diagrams, 74 visual lessons, 8 guided projects, and 138 CLI commands.',
+    {
+      canonicalPath: '/',
+      ogType: 'website',
+      jsonLd: buildOrganizationAndWebsiteJsonLd(),
+    },
+  );
   const [demoAction, setDemoAction] = useState<MiniDemoAction>('boot');
   const completedLessonIds = useLearningStore((s) => s.completedLessonIds);
-  const completedGuideIds = useLearningStore((s) => s.completedGuideIds);
-  const completedLabIds = useLearningStore((s) => s.completedLabIds);
   const recentlyViewed = useLearningStore((s) => s.recentlyViewed);
   const completedCount = completedLessonIds.length;
 
@@ -132,18 +136,6 @@ export function HomePage() {
     ALL_LESSONS.find((l) => !completedLessonIds.includes(l.id)) ?? ALL_LESSONS[0];
   const resumeLesson = lastVisitedLesson ?? (completedCount > 0 ? nextUncompletedLesson : undefined);
 
-  const stageStatuses = NEWCOMER_STAGES.map((stage) => ({
-    stage,
-    done: isOnboardingStageComplete(stage, {
-      completedLessonIds,
-      completedGuideIds,
-      completedLabIds,
-    }),
-  }));
-  const completedStagesCount = stageStatuses.filter((s) => s.done).length;
-  const nextRecommendedStage =
-    stageStatuses.find((s) => !s.done)?.stage ?? NEWCOMER_STAGES[0];
-
   const activeDemo = MINI_DEMO_STATES[demoAction];
   const repoUrl = getGitHubRepoUrl();
   const githubConfigured = isGitHubConfigured();
@@ -151,15 +143,10 @@ export function HomePage() {
   return (
     <div className="bg-background">
       {/* 1. HERO */}
-      <section className="bg-background pt-10 pb-16 lg:pt-14 lg:pb-20">
+      <section className="bg-background pt-10 pb-16 lg:pt-14 lg:pb-24">
         <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-12 lg:gap-12">
-            <motion.div
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.35 }}
-              className="min-w-0 space-y-6 lg:col-span-5"
-            >
+          <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
+            <div className="min-w-0 space-y-6 lg:col-span-5">
               <p className="font-mono text-[13px] font-semibold uppercase tracking-widest text-brand">
                 {SITE_CONFIG.name} · Interactive Engineering Curriculum
               </p>
@@ -220,15 +207,10 @@ export function HomePage() {
                   </Link>
                 </div>
               )}
-            </motion.div>
+            </div>
 
-            <motion.div
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.4, delay: 0.08 }}
-              className="min-w-0 rounded-2xl bg-surface/55 p-4 sm:p-5 lg:col-span-7"
-            >
-              <div className="mb-2 flex items-center justify-between px-1">
+            <div className="min-w-0 rounded-3xl bg-surface/60 p-4 sm:p-6 lg:col-span-7">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 px-1">
                 <span className="font-mono text-[13px] font-medium text-muted-foreground">
                   Docker Engine Architecture (Click any component)
                 </span>
@@ -239,106 +221,14 @@ export function HomePage() {
                   Open Architecture Lab
                 </Link>
               </div>
-              <DockerArchitectureSvg autoPlay loop stepIntervalMs={3000} />
-            </motion.div>
+              <DockerArchitectureSvg />
+            </div>
           </div>
         </div>
       </section>
 
-      {/* 2. START HERE / NEWCOMER JOURNEY */}
-      <section id="start-here" className="bg-surface/45 py-20 lg:py-24">
-        <ScrollReveal className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
-            <div className="max-w-2xl space-y-3">
-              <p className="font-mono text-[13px] font-semibold uppercase tracking-widest text-brand">
-                Start Here · 10-Stage Newcomer Path
-              </p>
-              <h2 className="type-h1 text-foreground">
-                New to Docker? Follow these 10 steps in order
-              </h2>
-              <p className="lesson-prose text-prose">
-                No account needed. Start from what containers solve, install Docker on your OS,
-                run your first container, and progress cleanly through production deployments.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-4">
-              <span className="font-mono text-[13px] text-muted-foreground">
-                {completedStagesCount}/{NEWCOMER_STAGES.length} stages completed
-              </span>
-              <Link
-                to={nextRecommendedStage.to}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-foreground px-5 py-2.5 text-sm font-semibold text-background transition-opacity hover:opacity-90"
-              >
-                <span>
-                  Next: Stage {nextRecommendedStage.number} · {nextRecommendedStage.title}
-                </span>
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </Link>
-            </div>
-          </div>
-
-          <ol className="mt-12 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-5">
-            {stageStatuses.map(({ stage, done }) => {
-              const isNext = stage.number === nextRecommendedStage.number;
-              return (
-                <li
-                  key={stage.id}
-                  className={cn(
-                    'flex flex-col justify-between rounded-2xl p-5 transition-colors',
-                    isNext
-                      ? 'bg-background ring-2 ring-brand/45'
-                      : 'bg-background/85 hover:bg-background'
-                  )}
-                >
-                  <div className="space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-[13px] font-semibold text-brand">
-                        Stage {String(stage.number).padStart(2, '0')}
-                      </span>
-                      <span className="inline-flex items-center gap-1 font-mono text-[13px] text-muted-foreground">
-                        {done ? (
-                          <>
-                            <CheckCircle2 className="h-4 w-4 text-success" aria-hidden="true" />
-                            <span className="text-success">Done</span>
-                          </>
-                        ) : (
-                          <span>~{stage.estimatedMinutes} min</span>
-                        )}
-                      </span>
-                    </div>
-
-                    <h3 className="font-display text-base font-bold text-foreground">
-                      {stage.title}
-                    </h3>
-
-                    <p className="text-sm leading-relaxed text-prose">
-                      {stage.whatYouWillLearn}
-                    </p>
-                    <p className="text-[13px] leading-relaxed text-muted-foreground">
-                      <strong className="font-medium text-foreground/85">Why it matters: </strong>
-                      {stage.whyItMatters}
-                    </p>
-                  </div>
-
-                  <div className="mt-4 pt-2">
-                    <Link
-                      to={stage.to}
-                      className="inline-flex min-h-[38px] items-center gap-1.5 text-sm font-semibold text-brand hover:underline"
-                    >
-                      <span>{done ? 'Review stage' : isNext ? 'Recommended next' : stage.ctaLabel}</span>
-                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                    </Link>
-                  </div>
-                </li>
-              );
-            })}
-          </ol>
-        </ScrollReveal>
-      </section>
-
-      {/* 3. INTERACTIVE LEARNING FEATURES (LIVE CONTAINER LAYER DEMO) */}
-      <section className="bg-background py-20 lg:py-24">
+      {/* 2. INTERACTIVE LEARNING FEATURES (LIVE CONTAINER LAYER DEMO) */}
+      <section className="bg-surface/45 py-20 lg:py-24">
         <ScrollReveal className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 items-start gap-12 lg:grid-cols-12">
             <div className="min-w-0 space-y-5 lg:col-span-5">

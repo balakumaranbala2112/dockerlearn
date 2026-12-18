@@ -24,6 +24,7 @@ import {
 } from '@/lib/dockerSim/engine';
 import { useLearningStore } from '@/stores/useLearningStore';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
+import { buildPageResourceJsonLd } from '@/lib/seoSchemas';
 import { cn } from '@/lib/utils';
 
 function buildSeededStateUpToStep(steps: GuidedProject['steps'], currentIdx: number): SimState {
@@ -40,7 +41,20 @@ function buildSeededStateUpToStep(steps: GuidedProject['steps'], currentIdx: num
 }
 
 export function ProjectsPage() {
-  useDocumentTitle('Guided Docker Projects - DockerLearn');
+  useDocumentTitle(
+    'Guided Docker Projects | DockerLearn',
+    'Build real Nginx, Node.js, React, MongoDB, MERN, Docker Compose, multi-stage, and EC2 production architectures step by step.',
+    {
+      canonicalPath: '/projects',
+      jsonLd: buildPageResourceJsonLd({
+        name: 'Guided Docker Projects',
+        description:
+          '8 step-by-step hands-on Docker labs with progressive 2D architecture state diagrams and interactive checkpoints.',
+        path: '/projects',
+        resourceType: 'Interactive Guided Lab',
+      }),
+    },
+  );
   const [searchParams, setSearchParams] = useSearchParams();
   const paramProj = searchParams.get('project');
   const [selectedProjectId, setSelectedProjectId] = useState<string>(
@@ -50,7 +64,7 @@ export function ProjectsPage() {
   );
   const [checkpointPick, setCheckpointPick] = useState<Record<string, number>>({});
   const [showSandbox, setShowSandbox] = useState(false);
-  const [mobilePanel, setMobilePanel] = useState<'instructions' | 'architecture' | 'stages'>('instructions');
+  const [mobilePanel, setMobilePanel] = useState<'instructions' | 'architecture'>('instructions');
   const [projectSimStates, setProjectSimStates] = useState<Record<string, SimState>>({});
 
   useEffect(() => {
@@ -133,9 +147,8 @@ export function ProjectsPage() {
               8 projects, watching the architecture evolve step by step
             </h1>
             <p className="text-base leading-relaxed text-muted-foreground">
-              Follow each stage on the left, inspect the live 2D architecture in the center, and
-              execute commands with expected outputs, troubleshooting fixes, and checkpoints on the
-              right.
+              Select a stage along the top bar, study the wide 2D architecture diagram on the left,
+              and execute commands, troubleshoot mistakes, and verify checkpoints on the right.
             </p>
           </div>
 
@@ -200,17 +213,128 @@ export function ProjectsPage() {
           </div>
         </section>
 
-        {/* Mobile/Tablet View Tabs (< xl) */}
+        {/* Horizontal Project Metadata + Stage Navigation Bar */}
+        <section
+          aria-label="Project overview and stage navigation"
+          className="space-y-5 rounded-3xl bg-surface/75 p-5 sm:p-6"
+        >
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+            <div className="space-y-1.5 min-w-0">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <span className="rounded-full bg-background px-3 py-1 font-mono text-[12.5px] font-semibold text-brand">
+                  {project.level}
+                </span>
+                <span className="inline-flex items-center gap-1 text-[13px] text-muted-foreground">
+                  <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                  ~{project.estimatedMinutes} min
+                </span>
+                <span className="font-mono text-[13px] font-semibold text-brand">
+                  {completedCount}/{totalSteps} ({pct}%)
+                </span>
+              </div>
+              <h2 className="font-display text-xl font-bold text-foreground sm:text-2xl">
+                {project.number}. {project.title}
+              </h2>
+              <p className="max-w-3xl text-sm leading-relaxed text-muted-foreground">
+                {project.summary}
+              </p>
+              {project.prerequisites && project.prerequisites.length > 0 && (
+                <p className="text-[13px] leading-relaxed text-muted-foreground">
+                  <span className="font-semibold text-foreground">Helpful first: </span>
+                  {project.prerequisites.join(', ')}
+                </p>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              <Link
+                to={project.relatedDoc}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-background px-3.5 py-2 text-[13px] font-semibold text-foreground hover:text-brand transition-colors"
+              >
+                <BookOpen className="h-3.5 w-3.5 text-brand" aria-hidden="true" />
+                <span>Related Lesson</span>
+              </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  resetProjectProgress(project.id);
+                  setCheckpointPick({});
+                  setProjectSimStates((prev) => {
+                    const next = { ...prev };
+                    delete next[project.id];
+                    return next;
+                  });
+                }}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-background px-3.5 py-2 text-[13px] font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Reset Project</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-background">
+            <div
+              className="h-full rounded-full bg-brand transition-all duration-300"
+              style={{ width: `${pct}%` }}
+            />
+          </div>
+
+          {/* Horizontal Stage Pills */}
+          <nav
+            aria-label="Steps in current project"
+            className="grid grid-cols-2 gap-2 sm:grid-cols-5 xl:grid-cols-10"
+          >
+            {project.steps.map((st, idx) => {
+              const done = savedProgress.completedSteps.includes(idx);
+              const current = idx === safeStepIdx;
+              return (
+                <button
+                  key={st.id}
+                  type="button"
+                  onClick={() => {
+                    setProjectCurrentStep(project.id, idx);
+                  }}
+                  title={st.title}
+                  aria-current={current ? 'step' : undefined}
+                  className={cn(
+                    'flex min-h-[44px] items-center gap-2 rounded-xl px-2.5 py-2 text-left text-[13px] transition-colors cursor-pointer',
+                    current
+                      ? 'bg-brand text-brand-foreground font-semibold'
+                      : done
+                        ? 'bg-background text-foreground hover:bg-background/80'
+                        : 'bg-background/55 text-muted-foreground hover:bg-background hover:text-foreground'
+                  )}
+                >
+                  <span
+                    className={cn(
+                      'inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full font-mono text-[12.5px] font-bold',
+                      current
+                        ? 'bg-brand-foreground/20 text-brand-foreground'
+                        : done
+                          ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                          : 'bg-surface text-muted-foreground'
+                    )}
+                  >
+                    {done && !current ? '✓' : idx + 1}
+                  </span>
+                  <span className="truncate">{st.title}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </section>
+
+        {/* Mobile/Tablet View Switcher (< lg) */}
         <div
-          className="flex flex-wrap gap-2 xl:hidden"
+          className="flex flex-wrap gap-2 lg:hidden"
           role="tablist"
           aria-label="Project workspace panels"
         >
           {(
             [
               { id: 'instructions', label: `Instructions (${safeStepIdx + 1}/${totalSteps})` },
-              { id: 'architecture', label: 'Live Architecture' },
-              { id: 'stages', label: `All Stages (${completedCount}/${totalSteps})` },
+              { id: 'architecture', label: 'Live 2D Architecture' },
             ] as const
           ).map((tab) => (
             <button
@@ -220,7 +344,7 @@ export function ProjectsPage() {
               aria-selected={mobilePanel === tab.id}
               onClick={() => setMobilePanel(tab.id)}
               className={cn(
-                'min-h-[40px] rounded-full px-4 py-1.5 text-[13px] font-semibold transition-colors cursor-pointer',
+                'min-h-[42px] rounded-full px-4 py-1.5 text-[13px] font-semibold transition-colors cursor-pointer',
                 mobilePanel === tab.id
                   ? 'bg-foreground text-background'
                   : 'bg-surface text-muted-foreground hover:text-foreground'
@@ -231,123 +355,14 @@ export function ProjectsPage() {
           ))}
         </div>
 
-        {/* 3-Panel Progressive Architecture Layout */}
-        <div className="grid grid-cols-1 gap-6 xl:grid-cols-12 xl:items-start">
-          {/* LEFT PANEL: Stages & Navigation */}
-          <aside
-            aria-label="Project step progress"
-            className={cn(
-              'space-y-5 rounded-3xl bg-surface/75 p-5 xl:col-span-3 xl:sticky xl:top-20',
-              mobilePanel === 'stages' ? 'block' : 'hidden xl:block'
-            )}
-          >
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="rounded-full bg-background px-3 py-1 font-mono text-[12.5px] font-semibold text-brand">
-                  {project.level}
-                </span>
-                <span className="inline-flex items-center gap-1 text-[13px] text-muted-foreground">
-                  <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                  ~{project.estimatedMinutes} min
-                </span>
-              </div>
-              <h2 className="font-display text-lg font-bold text-foreground">
-                {project.number}. {project.title}
-              </h2>
-              <p className="text-sm leading-relaxed text-muted-foreground">{project.summary}</p>
-              {project.prerequisites && project.prerequisites.length > 0 && (
-                <p className="text-[13px] leading-relaxed text-muted-foreground">
-                  <span className="font-semibold text-foreground">Helpful first: </span>
-                  {project.prerequisites.join(', ')}
-                </p>
-              )}
-            </div>
-
-            {/* Step Progress Meter */}
-            <div className="space-y-2 rounded-2xl bg-background/85 p-4">
-              <div className="flex items-center justify-between text-[13px] font-semibold">
-                <span className="text-foreground">Progress</span>
-                <span className="font-mono text-brand">
-                  {completedCount}/{totalSteps} ({pct}%)
-                </span>
-              </div>
-              <div className="h-2 w-full overflow-hidden rounded-full bg-surface">
-                <div
-                  className="h-full rounded-full bg-brand transition-all duration-300"
-                  style={{ width: `${pct}%` }}
-                />
-              </div>
-            </div>
-
-            {/* Stage List */}
-            <nav aria-label="Steps in current project" className="max-h-[380px] space-y-1.5 overflow-y-auto pr-1 docs-scrollbar">
-              {project.steps.map((st, idx) => {
-                const done = savedProgress.completedSteps.includes(idx);
-                const current = idx === safeStepIdx;
-                return (
-                  <button
-                    key={st.id}
-                    type="button"
-                    onClick={() => {
-                      setProjectCurrentStep(project.id, idx);
-                      setMobilePanel('instructions');
-                    }}
-                    className={cn(
-                      'flex min-h-[42px] w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm transition-colors cursor-pointer',
-                      current
-                        ? 'bg-brand text-brand-foreground font-semibold'
-                        : done
-                          ? 'bg-background/90 text-foreground hover:bg-background'
-                          : 'text-muted-foreground hover:bg-background/70 hover:text-foreground'
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full font-mono text-[12.5px] font-bold',
-                        current
-                          ? 'bg-brand-foreground/20 text-brand-foreground'
-                          : done
-                            ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
-                            : 'bg-surface text-muted-foreground'
-                      )}
-                    >
-                      {done && !current ? '✓' : idx + 1}
-                    </span>
-                    <span className="truncate">{st.title}</span>
-                  </button>
-                );
-              })}
-            </nav>
-
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-              <Link
-                to={project.relatedDoc}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-background px-3 py-2 text-[13px] font-semibold text-foreground hover:text-brand transition-colors"
-              >
-                <BookOpen className="h-3.5 w-3.5 text-brand" aria-hidden="true" />
-                Lesson
-              </Link>
-
-              <button
-                type="button"
-                onClick={() => {
-                  resetProjectProgress(project.id);
-                  setCheckpointPick({});
-                }}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-background px-3 py-2 text-[13px] font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-              >
-                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                Reset
-              </button>
-            </div>
-          </aside>
-
-          {/* CENTER PANEL: Live Progressive Architecture */}
+        {/* 2-Panel Desktop Workspace (~67% Architecture | ~33% Instructions) */}
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
+          {/* LEFT MAIN PANEL (~67% width): Wide Progressive 2D Architecture */}
           <section
             aria-label="Live container architecture"
             className={cn(
-              'space-y-4 xl:col-span-5 xl:sticky xl:top-20',
-              mobilePanel === 'architecture' ? 'block' : 'hidden xl:block'
+              'min-w-0 space-y-4 lg:col-span-8 lg:sticky lg:top-20',
+              mobilePanel === 'architecture' ? 'block' : 'hidden lg:block'
             )}
           >
             <ProgressiveProjectArchitecture
@@ -357,11 +372,12 @@ export function ProjectsPage() {
             />
           </section>
 
-          {/* RIGHT PANEL: Instructions, Commands, Output, Errors & Checkpoint */}
-          <main
+          {/* RIGHT PANEL (~33% width): Instructions, Commands, Output, Errors & Checkpoint */}
+          <section
+            aria-label="Step instructions and checkpoint"
             className={cn(
-              'space-y-6 xl:col-span-4',
-              mobilePanel === 'instructions' ? 'block' : 'hidden xl:block'
+              'min-w-0 space-y-6 lg:col-span-4',
+              mobilePanel === 'instructions' ? 'block' : 'hidden lg:block'
             )}
           >
             <article className="space-y-5 rounded-3xl bg-surface/55 p-5 sm:p-6">
@@ -371,7 +387,7 @@ export function ProjectsPage() {
                     Step {safeStepIdx + 1} of {totalSteps}
                   </span>
 
-                  <span className="xl:hidden font-mono text-[12.5px] font-semibold text-muted-foreground">
+                  <span className="lg:hidden font-mono text-[12.5px] font-semibold text-muted-foreground">
                     {completedCount}/{totalSteps} ({pct}%)
                   </span>
 
@@ -508,7 +524,7 @@ export function ProjectsPage() {
                 <button
                   type="button"
                   onClick={() => setMobilePanel('architecture')}
-                  className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-background px-3.5 py-2 text-[13px] font-semibold text-foreground hover:text-brand transition-colors cursor-pointer xl:hidden"
+                  className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-background px-3.5 py-2 text-[13px] font-semibold text-foreground hover:text-brand transition-colors cursor-pointer lg:hidden"
                 >
                   <Layers className="h-4 w-4 text-brand" aria-hidden="true" />
                   <span>Inspect architecture diagram</span>
@@ -581,7 +597,7 @@ export function ProjectsPage() {
                 </button>
               </div>
             </article>
-          </main>
+          </section>
         </div>
       </div>
     </PageContainer>

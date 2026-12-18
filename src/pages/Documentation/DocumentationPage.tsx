@@ -27,6 +27,13 @@ import {
 } from '@/content/registry';
 import { useLearningStore } from '@/stores/useLearningStore';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
+import { buildLessonJsonLd } from '@/lib/seoSchemas';
+
+interface LoadedLessonBundle {
+  lessonId: string;
+  mod: MdxLessonModule | null;
+  raw: string | null;
+}
 
 export function DocumentationPage() {
   const { chapterSlug, lessonSlug } = useParams<{
@@ -37,12 +44,14 @@ export function DocumentationPage() {
   const resolved = getLessonByPath(chapterSlug, lessonSlug);
   const { recordLessonVisit, expandChapter } = useLearningStore();
 
-  const [mdxModule, setMdxModule] = useState<MdxLessonModule | null>(null);
-  const [rawMdx, setRawMdx] = useState<string | null>(null);
-  const [loadingMdx, setLoadingMdx] = useState(false);
+  const [loaded, setLoaded] = useState<LoadedLessonBundle | null>(null);
 
   const activeLessonId = resolved?.lesson.id;
   const activeChapterId = resolved?.chapter.id;
+  const hasLoader = Boolean(activeLessonId && getLessonLoader(activeLessonId));
+  const loadingMdx = Boolean(activeLessonId && hasLoader && loaded?.lessonId !== activeLessonId);
+  const mdxModule = loaded?.lessonId === activeLessonId ? loaded?.mod ?? null : null;
+  const rawMdx = loaded?.lessonId === activeLessonId ? loaded?.raw ?? null : null;
 
   useDocumentTitle(
     resolved
@@ -50,49 +59,57 @@ export function DocumentationPage() {
       : 'Topic Not Found | DockerLearn',
     resolved
       ? `${resolved.lesson.summary} Learn ${resolved.lesson.title} with interactive architecture diagrams and hands-on examples.`
-      : 'Documentation topic could not be found.'
+      : 'Documentation topic could not be found.',
+    resolved
+      ? {
+          canonicalPath: getLessonUrl(resolved.chapter.slug, resolved.lesson.slug),
+          ogType: 'article',
+          jsonLd: buildLessonJsonLd({
+            title: resolved.lesson.title,
+            description: resolved.lesson.summary,
+            path: getLessonUrl(resolved.chapter.slug, resolved.lesson.slug),
+            chapterTitle: `Chapter ${resolved.chapter.number}: ${resolved.chapter.title}`,
+            chapterPath: getLessonUrl(
+              resolved.chapter.slug,
+              resolved.chapter.lessons[0]?.slug ?? resolved.lesson.slug,
+            ),
+            difficulty: resolved.chapter.level,
+          }),
+        }
+      : { noIndex: true },
   );
 
   useEffect(() => {
     if (activeLessonId && activeChapterId) {
       recordLessonVisit(activeLessonId);
       expandChapter(activeChapterId);
-      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
     }
   }, [activeLessonId, activeChapterId, recordLessonVisit, expandChapter]);
 
   useEffect(() => {
     if (!activeLessonId) {
-      setMdxModule(null);
-      setRawMdx(null);
+      setLoaded(null);
       return;
     }
 
     const loader = getLessonLoader(activeLessonId);
     const meta = getLessonSourceMeta(activeLessonId);
     if (!loader) {
-      setMdxModule(null);
-      setRawMdx(null);
-      setLoadingMdx(false);
+      setLoaded({ lessonId: activeLessonId, mod: null, raw: null });
       return;
     }
 
     let cancelled = false;
-    setLoadingMdx(true);
 
     Promise.all([loader(), meta ? meta.loadRaw() : Promise.resolve(null)])
       .then(([mod, raw]) => {
         if (!cancelled) {
-          setMdxModule(mod);
-          setRawMdx(raw);
-          setLoadingMdx(false);
+          setLoaded({ lessonId: activeLessonId, mod, raw });
         }
       })
       .catch(() => {
         if (!cancelled) {
-          setMdxModule(null);
-          setRawMdx(null);
-          setLoadingMdx(false);
+          setLoaded({ lessonId: activeLessonId, mod: null, raw: null });
         }
       });
 
@@ -159,7 +176,7 @@ export function DocumentationPage() {
         hasStackVariants={hasStackVariants}
       />
 
-      <article className="py-6">
+      <article key={lesson.id} className="py-6">
         <LessonProvider lessonId={lesson.id}>
           {loadingMdx ? (
             <div className="space-y-4 py-6" aria-busy="true" aria-label="Loading lesson content">

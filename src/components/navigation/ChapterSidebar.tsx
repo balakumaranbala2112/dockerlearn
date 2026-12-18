@@ -20,7 +20,7 @@ export function ChapterSidebar({ currentLessonId, onNavigate }: ChapterSidebarPr
     toggleChapterExpanded,
   } = useLearningStore();
 
-  const openChapterId = expandedChapterIds[0] ?? null;
+  const expandedSet = new Set(Array.isArray(expandedChapterIds) ? expandedChapterIds : []);
 
   return (
     <div className="flex h-full flex-col">
@@ -29,7 +29,7 @@ export function ChapterSidebar({ currentLessonId, onNavigate }: ChapterSidebarPr
         className="flex-1 overflow-y-auto px-2.5 py-4 space-y-1.5 docs-scrollbar"
       >
         {CHAPTERS.map((chapter) => {
-          const isExpanded = openChapterId === chapter.id;
+          const isExpanded = expandedSet.has(chapter.id);
           const completedInChapter = chapter.lessons.filter((l) =>
             completedLessonIds.includes(l.id)
           ).length;

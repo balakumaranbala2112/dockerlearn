@@ -283,12 +283,10 @@ export function TechNode({
         height={height}
         rx={8}
         fill={fill}
-        stroke={active ? accent : 'var(--border)'}
+        stroke={active ? accent : `color-mix(in srgb, ${accent} 34%, var(--border))`}
         strokeWidth={active ? 2 : 1.4}
         strokeDasharray={dashed ? '5 4' : undefined}
       />
-      {/* Left accent stripe */}
-      <rect x={x} y={y + 6} width={3.5} height={height - 12} rx={1.5} fill={accent} />
 
       {glyph && <NodeGlyph glyph={glyph} x={x + 12} y={y + height / 2 - 8} color={accent} />}
 
@@ -347,6 +345,7 @@ export interface TechConnectorProps {
   variant?: ConnectorVariant;
   color?: string;
   active?: boolean;
+  animatePacket?: boolean;
   label?: string;
   labelX?: number;
   labelY?: number;
@@ -362,6 +361,7 @@ export function TechConnector({
   variant = 'solid',
   color = 'var(--muted-foreground)',
   active = false,
+  animatePacket = false,
   label,
   labelX,
   labelY,
@@ -389,7 +389,7 @@ export function TechConnector({
         markerStart={variant === 'bidirectional' ? `url(#${idPrefix}-arrow)` : undefined}
       />
 
-      {active && !prefersReducedMotion && (
+      {active && animatePacket && !prefersReducedMotion && (
         <motion.circle
           r={3.5}
           fill="var(--brand)"

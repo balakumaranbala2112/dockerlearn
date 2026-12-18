@@ -203,7 +203,7 @@ export function DockerArchitectureSvg({
           </svg>
         ) : (
           <svg
-            viewBox="0 0 920 410"
+            viewBox="0 0 960 436"
             className="h-auto w-full select-none"
             role="img"
             aria-label="Docker architecture showing Developer, Docker CLI, Engine API, dockerd, BuildKit, containerd, containerd-shim, runc, Containers, and Linux Kernel"
@@ -212,20 +212,20 @@ export function DockerArchitectureSvg({
 
             {/* 1. CLIENT BOUNDARY */}
             <RegionBox
-              x={12}
-              y={16}
+              x={10}
+              y={14}
               width={216}
-              height={292}
+              height={304}
               title="Client"
               subtitle="Workstation"
               stroke="var(--ch-01)"
               titleColor="var(--ch-01)"
             />
             <TechNode
-              x={28}
-              y={56}
+              x={26}
+              y={54}
               width={184}
-              height={64}
+              height={66}
               title="Developer"
               subtitle="Terminal / IDE"
               glyph="user"
@@ -234,12 +234,13 @@ export function DockerArchitectureSvg({
               onClick={() => setSelected('developer')}
             />
             <TechConnector
-              d="M 120 120 L 120 156"
+              d="M 118 120 L 118 156"
               active={step === 0}
+              animatePacket={playing && step === 0}
               idPrefix="hero-d"
             />
             <TechNode
-              x={28}
+              x={26}
               y={158}
               width={184}
               height={66}
@@ -251,50 +252,52 @@ export function DockerArchitectureSvg({
               onClick={() => setSelected('cli')}
             />
             <TechNode
-              x={28}
-              y={240}
+              x={26}
+              y={246}
               width={184}
               height={54}
-              title="Docker Engine API"
-              subtitle="REST /docker.sock"
+              title="Engine REST API"
+              subtitle="/var/run/docker.sock"
               glyph="api"
               accent="var(--ch-02)"
               active={step === 0}
               onClick={() => setSelected('api')}
             />
             <TechConnector
-              d="M 120 224 L 120 238"
+              d="M 118 224 L 118 244"
               active={step === 0}
+              animatePacket={playing && step === 0}
               idPrefix="hero-d"
             />
 
             {/* Client -> Host Connector */}
             <TechConnector
-              d="M 212 267 C 242 267, 232 104, 266 104"
+              d="M 210 273 C 242 273, 232 104, 274 104"
               variant="solid"
               active={step === 0 || step === 1}
+              animatePacket={playing && (step === 0 || step === 1)}
               stepNumber={1}
-              stepX={238}
-              stepY={186}
+              stepX={241}
+              stepY={188}
               idPrefix="hero-d"
             />
 
             {/* 2. DOCKER HOST BOUNDARY */}
             <RegionBox
-              x={252}
-              y={16}
-              width={656}
-              height={292}
+              x={256}
+              y={14}
+              width={694}
+              height={304}
               title="Docker Host"
-              subtitle="Local Linux / WSL2 / VM"
+              subtitle="Linux / WSL2 / Desktop VM"
               stroke="var(--ch-02)"
               titleColor="var(--ch-02)"
             />
 
             <TechNode
-              x={270}
+              x={276}
               y={64}
-              width={170}
+              width={176}
               height={76}
               title="dockerd"
               subtitle="Daemon Control Plane"
@@ -306,19 +309,19 @@ export function DockerArchitectureSvg({
 
             {/* Build System Boundary */}
             <RegionBox
-              x={270}
-              y={168}
-              width={170}
-              height={126}
+              x={276}
+              y={178}
+              width={176}
+              height={124}
               title="Build System"
               borderStyle="dotted"
               stroke="var(--ch-03)"
               titleColor="var(--ch-03)"
             />
             <TechNode
-              x={282}
-              y={202}
-              width={146}
+              x={288}
+              y={212}
+              width={152}
               height={76}
               title="BuildKit"
               subtitle="Parallel OCI Layers"
@@ -329,21 +332,22 @@ export function DockerArchitectureSvg({
             />
 
             <TechConnector
-              d="M 355 140 L 355 198"
+              d="M 364 140 L 364 208"
               variant="dashed"
               active={step === 2}
+              animatePacket={playing && step === 2}
               stepNumber={2}
-              stepX={355}
-              stepY={166}
+              stepX={364}
+              stepY={170}
               idPrefix="hero-d"
             />
 
             {/* Container Runtime Boundary */}
             <RegionBox
-              x={462}
+              x={476}
               y={46}
-              width={432}
-              height={248}
+              width={458}
+              height={256}
               title="Container Runtime"
               borderStyle="dotted"
               stroke="var(--ch-04)"
@@ -351,18 +355,19 @@ export function DockerArchitectureSvg({
             />
 
             <TechConnector
-              d="M 440 102 L 478 102"
+              d="M 452 102 L 494 102"
               active={step === 1 || step === 3}
+              animatePacket={playing && (step === 1 || step === 3)}
               label="gRPC"
-              labelX={459}
-              labelY={84}
+              labelX={473}
+              labelY={82}
               idPrefix="hero-d"
             />
 
             <TechNode
-              x={480}
+              x={496}
               y={74}
-              width={176}
+              width={186}
               height={64}
               title="containerd"
               subtitle="Images & Snapshots"
@@ -373,18 +378,19 @@ export function DockerArchitectureSvg({
             />
 
             <TechConnector
-              d="M 568 138 L 568 194"
+              d="M 589 138 L 589 204"
               active={step === 3}
+              animatePacket={playing && step === 3}
               stepNumber={3}
-              stepX={568}
-              stepY={166}
+              stepX={589}
+              stepY={170}
               idPrefix="hero-d"
             />
 
             <TechNode
-              x={480}
-              y={196}
-              width={176}
+              x={496}
+              y={206}
+              width={186}
               height={76}
               title="containerd-shim"
               subtitle="Logs & Exit Monitor"
@@ -395,15 +401,16 @@ export function DockerArchitectureSvg({
             />
 
             <TechConnector
-              d="M 656 234 L 700 234"
+              d="M 682 244 L 730 244"
               active={step === 3}
+              animatePacket={playing && step === 3}
               idPrefix="hero-d"
             />
 
             <TechNode
-              x={702}
-              y={196}
-              width={176}
+              x={732}
+              y={206}
+              width={186}
               height={76}
               title="runc"
               subtitle="Setup & Fork (Exits)"
@@ -414,20 +421,21 @@ export function DockerArchitectureSvg({
             />
 
             <TechConnector
-              d="M 790 196 L 790 156"
+              d="M 825 204 L 825 158"
               variant="dashed"
               active={step === 4}
+              animatePacket={playing && step === 4}
               stepNumber={4}
-              stepX={790}
-              stepY={176}
+              stepX={825}
+              stepY={180}
               idPrefix="hero-d"
             />
 
             <TechNode
-              x={702}
+              x={732}
               y={74}
-              width={176}
-              height={80}
+              width={186}
+              height={82}
               title="Containers"
               subtitle="nginx · api (PID 1)"
               glyph="container"
@@ -440,20 +448,20 @@ export function DockerArchitectureSvg({
 
             {/* 3. OPERATING SYSTEM BOUNDARY */}
             <RegionBox
-              x={12}
-              y={322}
-              width={896}
-              height={78}
-              title="Operating System"
-              subtitle="Shared across all containers"
+              x={10}
+              y={338}
+              width={940}
+              height={84}
+              title="Operating System Kernel"
+              subtitle="Shared directly across containers"
               borderStyle="solid"
               stroke="var(--border)"
               titleColor="var(--foreground)"
             />
             <TechNode
-              x={28}
-              y={346}
-              width={864}
+              x={26}
+              y={366}
+              width={908}
               height={42}
               title="Linux Kernel"
               subtitle="namespaces (PID, NET, MNT, UTS, IPC) · cgroups v2 (CPU & RAM) · OverlayFS · netfilter"
@@ -464,8 +472,11 @@ export function DockerArchitectureSvg({
             />
 
             <TechConnector
-              d="M 790 272 L 790 344"
+              d="M 825 282 L 825 364"
               variant="dotted"
+              label="syscalls"
+              labelX={862}
+              labelY={326}
               active={step === 4}
               idPrefix="hero-d"
             />

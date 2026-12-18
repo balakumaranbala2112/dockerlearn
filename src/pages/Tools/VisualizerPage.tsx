@@ -9,11 +9,24 @@ import { RegistryVisualizer } from '@/components/tools/visualizer/RegistryVisual
 import { RunVisualizer } from '@/components/tools/visualizer/RunVisualizer';
 import { VolumeVisualizer } from '@/components/tools/visualizer/VolumeVisualizer';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
+import { buildPageResourceJsonLd } from '@/lib/seoSchemas';
 
 type VisualizerMode = 'build' | 'run' | 'network' | 'volume' | 'compose' | 'registry';
 
 export function VisualizerPage() {
-  useDocumentTitle('Build & Run Visualizer - DockerLearn');
+  useDocumentTitle(
+    'Build & Run Visualizer | DockerLearn',
+    'Visualize docker build layer caching, container copy-on-write filesystems, bridge networking, volumes, Compose, and registries.',
+    {
+      canonicalPath: '/tools/visualizer',
+      jsonLd: buildPageResourceJsonLd({
+        name: 'Docker Build & Run Visualizer',
+        description:
+          'Interactive browser visualization of docker build, docker run, networking, volumes, Compose, and image registries.',
+        path: '/tools/visualizer',
+      }),
+    },
+  );
   const [searchParams, setSearchParams] = useSearchParams();
   const param = searchParams.get('mode');
   const initialMode: VisualizerMode =

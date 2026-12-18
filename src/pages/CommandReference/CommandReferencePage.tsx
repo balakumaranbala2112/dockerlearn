@@ -21,9 +21,23 @@ import {
   type CommandEntry,
 } from '@/data/commands';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
+import { buildPageResourceJsonLd } from '@/lib/seoSchemas';
 
 export function CommandReferencePage() {
-  useDocumentTitle('Docker Command Reference - DockerLearn');
+  useDocumentTitle(
+    'Docker Command Reference | DockerLearn',
+    'Browse 138 Docker and Docker Compose commands with flag explanations, examples, expected outputs, and PDF/Markdown cheat sheet export.',
+    {
+      canonicalPath: '/commands',
+      jsonLd: buildPageResourceJsonLd({
+        name: 'Docker Command Reference',
+        description:
+          'Browse 138 Docker and Docker Compose commands with flag explanations, examples, and expected outputs.',
+        path: '/commands',
+        resourceType: 'CLI Reference',
+      }),
+    },
+  );
   const [searchParams, setSearchParams] = useSearchParams();
   const [activeCategory, setActiveCategory] = useState<CommandCategory>('All');
   const [downloadOpen, setDownloadOpen] = useState(false);

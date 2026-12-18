@@ -224,7 +224,7 @@ export function ImageLayersCowSvg() {
               y2={58}
               curveOffset={-46}
               label="copy-up"
-              animatePacket
+              animatePacket={playing}
               color="var(--brand)"
             />
           )}
@@ -237,7 +237,7 @@ export function ImageLayersCowSvg() {
               curveOffset={-46}
               label="0/0 hide"
               dashed
-              animatePacket
+              animatePacket={playing}
               color="var(--danger)"
             />
           )}

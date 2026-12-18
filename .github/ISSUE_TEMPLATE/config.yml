@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Curriculum Content Feedback
+    url: https://github.com/balakumaranbala2112/dockerlearn/issues/new?labels=content&title=Docs+feedback%3A+
+    about: Suggest an improvement or technical fix for a specific lesson.

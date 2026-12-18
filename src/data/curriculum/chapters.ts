@@ -709,7 +709,8 @@ export function getLessonByPath(
     return { chapter: firstChapter, lesson: firstLesson };
   }
 
-  const chapter = CHAPTERS.find((c) => c.slug === chapterSlug);
+  const normalizedChapter = chapterSlug?.trim().toLowerCase().replace(/^\/+|\/+$/g, '');
+  const chapter = CHAPTERS.find((c) => c.slug === normalizedChapter);
   if (!chapter) return undefined;
 
   if (!lessonSlug) {
@@ -718,8 +719,17 @@ export function getLessonByPath(
     return { chapter, lesson: firstInChapter };
   }
 
+  const rawLesson = lessonSlug
+    .trim()
+    .toLowerCase()
+    .replace(/^\/+|\/+$/g, '')
+    .replace(/\.mdx$/, '');
+  const normalizedLesson = rawLesson.replace(/^\d{1,2}-/, '');
+
   const lesson = ALL_LESSONS.find(
-    (l) => l.chapterSlug === chapter.slug && l.slug === lessonSlug
+    (l) =>
+      l.chapterSlug === chapter.slug &&
+      (l.slug === rawLesson || l.slug === normalizedLesson)
   );
   if (!lesson) return undefined;
   return { chapter, lesson };

@@ -159,8 +159,8 @@ export function StorageMountsSvg() {
         </Host>
 
         {/* Horizontal connection arrows */}
-        <Arrow x1={318} y1={104} x2={464} y2={97} label="-v pgdata:/data" active color="var(--ch-06)" animatePacket={!containerRemoved} />
-        <Arrow x1={318} y1={168} x2={464} y2={177} label="-v ./src:/app" active color="var(--ch-02)" animatePacket={!containerRemoved} />
+        <Arrow x1={318} y1={104} x2={464} y2={97} label="-v pgdata:/data" active color="var(--ch-06)" animatePacket={playing && !containerRemoved} />
+        <Arrow x1={318} y1={168} x2={464} y2={177} label="-v ./src:/app" active color="var(--ch-02)" animatePacket={playing && !containerRemoved} />
         <Arrow x1={318} y1={226} x2={464} y2={257} label="--tmpfs /run" active={!containerRemoved} dashed color="var(--ch-04)" />
 
         <Label

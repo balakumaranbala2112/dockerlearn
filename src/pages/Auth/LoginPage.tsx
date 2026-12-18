@@ -9,7 +9,7 @@ import { SITE_CONFIG } from '@/config/site';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 
 export function LoginPage() {
-  useDocumentTitle('Sign In | DockerLearn');
+  useDocumentTitle('Sign In | DockerLearn', 'Sign in to sync your DockerLearn progress.', { noIndex: true });
   const navigate = useNavigate();
   const { configured, user, loading, signInWithEmail } = useAuthStore();
 

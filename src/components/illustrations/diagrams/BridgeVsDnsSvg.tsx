@@ -244,7 +244,7 @@ export function BridgeVsDnsSvg() {
                 x2={710}
                 y2={201}
                 label="2. Direct TCP :5432 (172.20.0.2 -> 172.20.0.3)"
-                animatePacket
+                animatePacket={playing}
                 color="var(--ch-05)"
               />
 

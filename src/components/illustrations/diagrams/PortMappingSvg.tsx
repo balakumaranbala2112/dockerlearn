@@ -145,7 +145,7 @@ export function PortMappingSvg() {
           dashed={mode === 'localhost'}
           color={mode === 'localhost' ? 'var(--danger)' : 'var(--brand)'}
           active={step >= 0}
-          animatePacket={mode !== 'localhost'}
+          animatePacket={playing && mode !== 'localhost'}
         />
 
         <Host x={282} y={24} width={672} height={224} title="Linux Host" subtitle={active.reach}>
@@ -165,7 +165,7 @@ export function PortMappingSvg() {
             onClick={() => setSelected('nat')}
           />
 
-          <Arrow x1={560} y1={133} x2={652} y2={133} label="veth0" active={step >= 1} animatePacket color="var(--ch-05)" />
+          <Arrow x1={560} y1={133} x2={652} y2={133} label="veth0" active={step >= 1} animatePacket={playing} color="var(--ch-05)" />
 
           <Container
             x={656}

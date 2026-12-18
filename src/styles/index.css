@@ -258,6 +258,10 @@
   overflow-wrap: anywhere;
 }
 
+article [id] {
+  scroll-margin-top: 5.5rem;
+}
+
 /* Subtle technical dot canvas when needed inside SVG illustrations */
 .bg-diagram-grid {
   background-image: radial-gradient(circle, var(--border) 1px, transparent 1px);

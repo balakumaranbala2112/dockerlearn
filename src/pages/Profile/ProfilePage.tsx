@@ -67,7 +67,11 @@ export function ProfilePage() {
   useDocumentTitle(
     isPublicLookup
       ? `${publicData?.profile.display_name ?? routeUsername} | DockerLearn Profile`
-      : 'Learner Profile & Badges | DockerLearn'
+      : 'Learner Profile & Badges | DockerLearn',
+    undefined,
+    isPublicLookup
+      ? { canonicalPath: `/u/${routeUsername ?? ''}` }
+      : { noIndex: true },
   );
 
   useEffect(() => {

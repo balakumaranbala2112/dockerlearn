@@ -78,14 +78,14 @@ export function NetworkModesSvg() {
         {/* Bridge Mode (Left column) */}
         <Host x={20} y={20} width={295} height={295} title="Bridge Mode" subtitle="Isolated + NAT">
           <Container x={44} y={66} width={246} height={92} title="App Container" subtitle="eth0 172.20.0.2" writableLabel="private NET ns" active={step === 0} onClick={() => setSelected('bridge')} />
-          <Arrow x1={167} y1={158} x2={167} y2={212} label="veth0" active={step === 0} animatePacket={step === 0} color="var(--ch-05)" />
+          <Arrow x1={167} y1={158} x2={167} y2={212} label="veth0" active={step === 0} animatePacket={playing && step === 0} color="var(--ch-05)" />
           <Layer x={44} y={216} width={246} height={74} label="br-app -> Host eth0" sublabel="iptables NAT + 127.0.0.11 DNS" fill="var(--ch-05-subtle)" stroke="var(--ch-05)" accent="var(--ch-05)" icon="network" onClick={() => setSelected('bridge')} />
         </Host>
 
         {/* Host Mode (Center column) */}
         <Host x={342} y={20} width={295} height={295} title="Host Mode" subtitle="No NAT (Linux)">
           <Layer x={366} y={76} width={246} height={94} label="Proxy Container" sublabel="Binds host :80 & :443" fill="var(--ch-01-subtle)" stroke="var(--ch-01)" accent="var(--ch-01)" icon="server" active={step === 1} onClick={() => setSelected('host')} />
-          <Arrow x1={489} y1={170} x2={489} y2={214} label="direct" active={step === 1} animatePacket={step === 1} />
+          <Arrow x1={489} y1={170} x2={489} y2={214} label="direct" active={step === 1} animatePacket={playing && step === 1} />
           <Layer x={366} y={216} width={246} height={74} label="Shared Host NIC (eth0)" sublabel="No virtual bridge overhead" fill="var(--surface-elevated)" stroke="var(--ch-09)" accent="var(--ch-09)" icon="host" onClick={() => setSelected('host')} />
         </Host>
 

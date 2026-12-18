@@ -1,0 +1,25 @@
+name: Feature or Lesson Suggestion
+description: Suggest a new diagram improvement, CLI command, guided project step, or platform enhancement.
+title: "[Idea]: "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area of DockerLearn
+      options:
+        - Curriculum Lesson (MDX)
+        - 2D Architecture Diagram (SVG)
+        - Interactive Playground Tool
+        - Guided Project
+        - CLI Command Reference
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Describe your suggestion
+      description: Explain the concept or improvement and how it helps learners.
+    validations:
+      required: true

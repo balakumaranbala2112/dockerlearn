@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { GLOSSARY, type GlossaryEntry } from '@/data/glossary';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
+import { buildPageResourceJsonLd } from '@/lib/seoSchemas';
 
 const CATEGORIES: ('All' | GlossaryEntry['category'])[] = [
   'All',
@@ -37,7 +38,20 @@ function renderInlineCode(text: string) {
 }
 
 export function GlossaryPage() {
-  useDocumentTitle('Docker Glossary | DockerLearn');
+  useDocumentTitle(
+    'Docker Glossary | DockerLearn',
+    'Plain-English definitions for Docker concepts including containers, images, OverlayFS layers, namespaces, cgroups, volumes, and bridge networking.',
+    {
+      canonicalPath: '/glossary',
+      jsonLd: buildPageResourceJsonLd({
+        name: 'Docker Glossary',
+        description:
+          'Plain-English definitions for Docker concepts, storage drivers, Linux namespaces, networking modes, and Compose workflows.',
+        path: '/glossary',
+        resourceType: 'Glossary',
+      }),
+    },
+  );
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<'All' | GlossaryEntry['category']>('All');
 

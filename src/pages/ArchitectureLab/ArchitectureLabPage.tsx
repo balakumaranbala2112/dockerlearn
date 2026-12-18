@@ -10,6 +10,7 @@ import {
   getDiagramById,
 } from '@/diagrams/registry';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
+import { buildPageResourceJsonLd } from '@/lib/seoSchemas';
 import { cn } from '@/lib/utils';
 
 type LabFilter = 'featured' | 'illustrated' | 'all';
@@ -36,7 +37,20 @@ const FEATURED_LAB_IDS = [
 ];
 
 export function ArchitectureLabPage() {
-  useDocumentTitle('Visual Architecture Lab | DockerLearn');
+  useDocumentTitle(
+    'Visual Architecture Lab | DockerLearn',
+    'Explore 16 interactive 2D Docker architecture diagrams covering Engine internals, OverlayFS layers, networking, volumes, Compose, and CI/CD.',
+    {
+      canonicalPath: '/architecture',
+      jsonLd: buildPageResourceJsonLd({
+        name: 'Visual Architecture Lab',
+        description:
+          'Explore 16 interactive 2D Docker architecture diagrams covering Engine internals, OverlayFS layers, networking, volumes, Compose, and CI/CD.',
+        path: '/architecture',
+        resourceType: 'Interactive Architecture Lab',
+      }),
+    },
+  );
   const [searchParams, setSearchParams] = useSearchParams();
   const [filter, setFilter] = useState<LabFilter>('featured');
   const [chapterFilter, setChapterFilter] = useState<(typeof CHAPTER_FILTERS)[number]>('all');

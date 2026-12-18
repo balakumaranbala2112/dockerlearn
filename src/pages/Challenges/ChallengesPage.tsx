@@ -26,6 +26,7 @@ import {
 } from '@/lib/challengeValidators';
 import { useLearningStore } from '@/stores/useLearningStore';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
+import { buildPageResourceJsonLd } from '@/lib/seoSchemas';
 import { cn } from '@/lib/utils';
 
 interface FixChallenge {
@@ -146,7 +147,19 @@ CMD ["node", "server.js"]`,
 ];
 
 export function ChallengesPage() {
-  useDocumentTitle('Break-It / Fix-It Challenges | DockerLearn');
+  useDocumentTitle(
+    'Break-It / Fix-It Challenges | DockerLearn',
+    'Diagnose and repair broken Dockerfiles, Compose configurations, port mappings, and healthchecks with client-side structural validation.',
+    {
+      canonicalPath: '/challenges',
+      jsonLd: buildPageResourceJsonLd({
+        name: 'Docker Break-It / Fix-It Challenges',
+        description:
+          'Hands-on debugging scenarios for broken Dockerfiles, Compose files, networking ports, and non-root containers.',
+        path: '/challenges',
+      }),
+    },
+  );
   const [selectedId, setSelectedId] = useState<string>(CHALLENGES[0].id);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [results, setResults] = useState<Record<string, { passed: boolean; message: string }>>({});

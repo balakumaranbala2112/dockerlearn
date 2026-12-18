@@ -28,7 +28,11 @@ import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { cn } from '@/lib/utils';
 
 export function ProgressPage() {
-  useDocumentTitle('My progress | DockerLearn');
+  useDocumentTitle(
+    'My progress | DockerLearn',
+    'Track completed Docker lessons, bookmarked guides, chapter test scores, and export or import progress locally.',
+    { noIndex: true },
+  );
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [statusMessage, setStatusMessage] = useState<{
     kind: 'ok' | 'err';

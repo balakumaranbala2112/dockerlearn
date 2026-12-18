@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { DOCKER_COMMANDS } from '@/data/commands';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
+import { buildPageResourceJsonLd } from '@/lib/seoSchemas';
 import {
   ALL_CHEAT_SHEET_CATEGORIES,
   buildCheatSheetMarkdown,
@@ -37,7 +38,19 @@ const COMPOSE_QUICK = [
 ];
 
 export function CheatSheetPage() {
-  useDocumentTitle('Printable Docker Cheat Sheet | DockerLearn');
+  useDocumentTitle(
+    'Printable Docker Cheat Sheet | DockerLearn',
+    'Customizable two-column PDF and Markdown Docker cheat sheet covering images, containers, networking, storage, Compose, and cleanup.',
+    {
+      canonicalPath: '/cheatsheet',
+      jsonLd: buildPageResourceJsonLd({
+        name: 'Printable Docker Cheat Sheet',
+        description:
+          'Customizable PDF and Markdown Docker cheat sheet covering images, containers, networking, volumes, and Docker Compose.',
+        path: '/cheatsheet',
+      }),
+    },
+  );
   const [customizeOpen, setCustomizeOpen] = useState(false);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
 

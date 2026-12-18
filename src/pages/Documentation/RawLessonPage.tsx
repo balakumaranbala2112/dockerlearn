@@ -21,7 +21,9 @@ export function RawLessonPage() {
   useDocumentTitle(
     resolved
       ? `${resolved.lesson.title} (Markdown) | DockerLearn`
-      : 'Markdown Not Found | DockerLearn'
+      : 'Markdown Not Found | DockerLearn',
+    resolved ? resolved.lesson.summary : 'Raw Markdown lesson source.',
+    { noIndex: true },
   );
 
   useEffect(() => {

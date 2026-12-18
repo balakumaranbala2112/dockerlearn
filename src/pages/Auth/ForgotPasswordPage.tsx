@@ -7,7 +7,7 @@ import { useAuthStore } from '@/stores/useAuthStore';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 
 export function ForgotPasswordPage() {
-  useDocumentTitle('Reset Password | DockerLearn');
+  useDocumentTitle('Reset Password | DockerLearn', 'Request a DockerLearn password reset link.', { noIndex: true });
   const { configured, loading, requestPasswordReset } = useAuthStore();
   const [email, setEmail] = useState('');
   const [error, setError] = useState<string | null>(null);

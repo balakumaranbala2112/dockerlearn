@@ -746,3 +746,42 @@ test('all 16 custom SVGs enforce playback timers, accessible roles, registry wir
     await server.close();
   }
 });
+
+test('final release gates: no left accent stripes, 7-state lifecycle SVG, welcome popup & SEO/GitHub files exist', () => {
+  const diagramKit = fs.readFileSync(path.join(ROOT, 'src/components/illustrations/diagramKit.tsx'), 'utf8');
+  assert.ok(!diagramKit.includes('width={3.5}'), 'diagramKit.tsx must not contain vertical left accent stripe rects');
+
+  const pdfGen = fs.readFileSync(path.join(ROOT, 'src/lib/cheatSheetGenerator.ts'), 'utf8');
+  assert.ok(
+    !pdfGen.includes('doc.rect(x, y + 1.8, 0.9'),
+    'cheatSheetGenerator.ts must not draw vertical left accent stripe on command cards'
+  );
+
+  const homeTsx = fs.readFileSync(path.join(ROOT, 'src/pages/Home/HomePage.tsx'), 'utf8');
+  assert.ok(
+    !homeTsx.includes('New to Docker? Follow these 10 steps in order'),
+    'HomePage.tsx must not contain removed newcomer 10-step section'
+  );
+
+  const lifecycleSvg = fs.readFileSync(
+    path.join(ROOT, 'src/components/illustrations/diagrams/ContainerLifecycleSvg.tsx'),
+    'utf8'
+  );
+  for (const state of ['Created', 'Running', 'Paused', 'Restarting', 'Exited', 'Dead', 'Removed']) {
+    assert.ok(lifecycleSvg.includes(state), `ContainerLifecycleSvg.tsx missing lifecycle state: ${state}`);
+  }
+
+  for (const rel of [
+    'src/components/onboarding/WelcomePopup.tsx',
+    'src/lib/seoSchemas.ts',
+    'public/robots.txt',
+    'scripts/postbuild-seo.mjs',
+    '.github/ISSUE_TEMPLATE/bug_report.yml',
+    '.github/ISSUE_TEMPLATE/feature_request.yml',
+    '.github/pull_request_template.md',
+    'CONTRIBUTING.md',
+    'SECURITY.md',
+  ]) {
+    assert.ok(fs.existsSync(path.join(ROOT, rel)), `Missing required release artifact: ${rel}`);
+  }
+});

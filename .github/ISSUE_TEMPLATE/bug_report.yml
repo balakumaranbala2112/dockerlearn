@@ -1,0 +1,42 @@
+name: Bug Report
+description: Report a rendering issue, navigation bug, technical inaccuracy, or broken link in DockerLearn.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug. Please include the exact route and steps so we can reproduce and fix it quickly.
+  - type: input
+    id: route
+    attributes:
+      label: Affected Page / Route
+      description: Example `/docs/docker-images/docker-image-layers` or `/projects`
+      placeholder: /docs/...
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the bug or technical inaccuracy clearly.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What did you expect to see instead?
+    validations:
+      required: true
+  - type: dropdown
+    id: environment
+    attributes:
+      label: Device / Viewport
+      options:
+        - Desktop (1440px+)
+        - Laptop (1024px - 1366px)
+        - Tablet (768px)
+        - Mobile (375px)
+    validations:
+      required: false

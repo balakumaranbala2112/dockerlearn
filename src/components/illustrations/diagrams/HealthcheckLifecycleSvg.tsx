@@ -104,7 +104,7 @@ export function HealthcheckLifecycleSvg() {
         />
 
         {/* Branch 1: Healthy (upper right) */}
-        <Arrow x1={564} y1={118} x2={692} y2={66} curveOffset={-16} label="exit 0" active={step === 2} animatePacket={step === 2} color="var(--success)" />
+        <Arrow x1={564} y1={118} x2={692} y2={66} curveOffset={-16} label="exit 0" active={step === 2} animatePacket={playing && step === 2} color="var(--success)" />
         <Layer
           x={696}
           y={28}
@@ -143,7 +143,7 @@ export function HealthcheckLifecycleSvg() {
         />
 
         {/* Branch 2: Unhealthy (lower right) */}
-        <Arrow x1={564} y1={156} x2={692} y2={206} curveOffset={16} label="retries=3 fail" active={step === 3} animatePacket={step === 3} color="var(--danger)" />
+        <Arrow x1={564} y1={156} x2={692} y2={206} curveOffset={16} label="retries=3 fail" active={step === 3} animatePacket={playing && step === 3} color="var(--danger)" />
         <Layer
           x={696}
           y={166}

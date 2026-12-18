@@ -6,7 +6,7 @@
   "description": "DockerLearn — A Professional Visual Docker Learning and Documentation Platform",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && node scripts/postbuild-seo.mjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/verify-platform.mjs",

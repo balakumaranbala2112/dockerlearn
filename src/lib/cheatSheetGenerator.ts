@@ -185,22 +185,20 @@ function drawCommandCard(
 ): void {
   const { cardPadX, cardPadTop } = PDF_LAYOUT;
   const innerX = x + cardPadX;
+  const boxWidth = colWidth - cardPadX * 2;
 
-  // Card container surface with subtle border and left terracotta accent
+  // Clean bordered card surface without any left vertical accent bar
   doc.setFillColor(251, 249, 245);
-  doc.setDrawColor(226, 219, 208);
-  doc.setLineWidth(0.25);
-  doc.roundedRect(x, y, colWidth, card.totalHeight, 1.8, 1.8, 'FD');
-
-  doc.setFillColor(154, 52, 18);
-  doc.rect(x, y + 1.8, 0.9, Math.max(2, card.totalHeight - 3.6), 'F');
+  doc.setDrawColor(218, 210, 198);
+  doc.setLineWidth(0.28);
+  doc.roundedRect(x, y, colWidth, card.totalHeight, 2.0, 2.0, 'FD');
 
   let cursorY = y + cardPadTop;
 
-  // 1. Command Title
+  // 1. Command Title (brand accent title on clean surface)
   doc.setFont('courier', 'bold');
   doc.setFontSize(9.5);
-  doc.setTextColor(28, 25, 23);
+  doc.setTextColor(154, 52, 18);
   for (const line of card.titleLines) {
     doc.text(line, innerX, cursorY);
     cursorY += PDF_LAYOUT.titleLineH;
@@ -255,7 +253,6 @@ function drawCommandCard(
     doc.text('EXAMPLE', innerX, cursorY);
     cursorY += 2.4;
 
-    const boxWidth = colWidth - cardPadX * 2;
     doc.setFillColor(243, 239, 230);
     doc.setDrawColor(226, 219, 208);
     doc.roundedRect(innerX, cursorY, boxWidth, card.exampleBoxHeight, 1.2, 1.2, 'FD');
@@ -263,7 +260,7 @@ function drawCommandCard(
     let exY = cursorY + 3.6;
     doc.setFont('courier', 'normal');
     doc.setFontSize(8);
-    doc.setTextColor(154, 52, 18);
+    doc.setTextColor(28, 25, 23);
     for (const line of card.exampleLines) {
       doc.text(line, innerX + 2, exY);
       exY += PDF_LAYOUT.exampleLineH;

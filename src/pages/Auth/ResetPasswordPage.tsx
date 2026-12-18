@@ -7,7 +7,7 @@ import { useAuthStore } from '@/stores/useAuthStore';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 
 export function ResetPasswordPage() {
-  useDocumentTitle('Set New Password | DockerLearn');
+  useDocumentTitle('Set New Password | DockerLearn', 'Update your DockerLearn account password.', { noIndex: true });
   const navigate = useNavigate();
   const { configured, loading, updatePassword } = useAuthStore();
   const [password, setPassword] = useState('');

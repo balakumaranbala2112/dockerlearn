@@ -107,7 +107,7 @@ export function ComposeStartupSvg() {
           active={step >= 3}
           onClick={() => setSelected('web')}
         />
-        <Arrow x1={239} y1={100} x2={316} y2={100} label="api:3000" active={step >= 3} animatePacket={step === 3} />
+        <Arrow x1={239} y1={100} x2={316} y2={100} label="api:3000" active={step >= 3} animatePacket={playing && step === 3} />
 
         <Container
           x={320}
@@ -120,7 +120,7 @@ export function ComposeStartupSvg() {
           active={step >= 2}
           onClick={() => setSelected('api')}
         />
-        <Arrow x1={560} y1={100} x2={644} y2={100} label="db:5432" active={step >= 2} animatePacket={step >= 2} color="var(--success)" />
+        <Arrow x1={560} y1={100} x2={644} y2={100} label="db:5432" active={step >= 2} animatePacket={playing && step >= 2} color="var(--success)" />
 
         <Layer
           x={648}

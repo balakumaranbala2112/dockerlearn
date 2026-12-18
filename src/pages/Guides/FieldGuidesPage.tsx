@@ -19,12 +19,26 @@ import { FIELD_GUIDES, type GuideLevel } from '@/data/guides/fieldGuides';
 import { DOCKER_OS_INSTALL_PATHS, type OsInstallId } from '@/data/guides/installDockerGuide';
 import { useLearningStore } from '@/stores/useLearningStore';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
+import { buildPageResourceJsonLd } from '@/lib/seoSchemas';
 import { cn } from '@/lib/utils';
 
 const LEVELS: ('All' | GuideLevel)[] = ['All', 'Beginner', 'Intermediate', 'Advanced', 'Production'];
 
 export function FieldGuidesPage() {
-  useDocumentTitle('Docker Setup & Field Guides | DockerLearn');
+  useDocumentTitle(
+    'Docker Setup & Field Guides | DockerLearn',
+    'Install Docker on Windows WSL2, macOS, Ubuntu, Debian, Fedora, and RHEL, plus troubleshooting playbooks, Buildx, and security hardening.',
+    {
+      canonicalPath: '/guides',
+      jsonLd: buildPageResourceJsonLd({
+        name: 'Docker Setup & Field Guides',
+        description:
+          'Practical OS installation walkthroughs, Hello World internals, networking troubleshooting, volume backups, and production checklists.',
+        path: '/guides',
+        resourceType: 'HowTo Guide Collection',
+      }),
+    },
+  );
   const [searchParams, setSearchParams] = useSearchParams();
   const [activeLevel, setActiveLevel] = useState<'All' | GuideLevel>('All');
   const [activeOsId, setActiveOsId] = useState<OsInstallId>('windows-wsl2');
