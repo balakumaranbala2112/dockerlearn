@@ -2,6 +2,7 @@ import type { GuidedProject } from './types';
 
 export const PROJECT_06: GuidedProject = {
   id: 'lab-06',
+  slug: 'compose',
   number: '06',
   title: 'Docker Compose',
   level: 'Intermediate',
@@ -10,6 +11,12 @@ export const PROJECT_06: GuidedProject = {
   estimatedMinutes: 18,
   prerequisites: ['Project 04: Node.js + MongoDB'],
   relatedDoc: '/docs/docker-compose/docker-compose-architecture',
+  finalConcepts: [
+    'Automatic .env secret & port interpolation in compose.yaml',
+    'Declaring named volumes cleanly under top-level volumes:',
+    'Healthcheck probes + depends_on condition: service_healthy',
+    'Declarative up/ps/logs/down lifecycle while preserving data volumes',
+  ],
   learningObjectives: [
     'Separate local environment secrets into .env alongside compose.yaml',
     'Declare a Postgres database with persistent named volume storage and pg_isready healthcheck',
@@ -126,11 +133,15 @@ volumes:
       title: 'Validate config and start the entire stack',
       goal: 'Verify resolved .env substitution with docker compose config, then launch detached with up -d --build.',
       language: 'bash',
-      commandOrCode: 'docker compose config -q && docker compose up -d --build',
+      commandOrCode: 'docker compose up -d --build',
       whatThisDoes:
-        'Checks YAML indentation and variable substitution cleanly, creates the project network and `pgdata` volume, waits for `db` health, and starts `api` in one repeatable command.',
+        'Creates the project bridge network and `pgdata` volume, waits for `db` health, and launches `api` cleanly in one repeatable command.',
       expectedOutput:
         '[+] Running 4/4\n ✔ Network project_default  Created\n ✔ Volume "pgdata"           Created\n ✔ Container project-db-1    Healthy\n ✔ Container project-api-1   Started',
+      verifyCommand: 'docker compose config -q && docker compose ps',
+      verifyOutput: `NAME            SERVICE   STATUS
+project-db-1    db        Up (healthy)
+project-api-1   api       Up`,
       whatsHappeningInside: {
         kind: 'compose-stack',
         caption: 'Both services, network `project_default`, and volume `pgdata` are active and wired.',

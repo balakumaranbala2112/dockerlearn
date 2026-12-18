@@ -2,6 +2,7 @@ import type { GuidedProject } from './types';
 
 export const PROJECT_08: GuidedProject = {
   id: 'lab-08',
+  slug: 'aws-ec2',
   number: '08',
   title: 'Production deployment on AWS EC2',
   level: 'Advanced',
@@ -10,6 +11,12 @@ export const PROJECT_08: GuidedProject = {
   estimatedMinutes: 25,
   prerequisites: ['Project 06: Docker Compose', 'Ch 08 & 09: Security + Production'],
   relatedDoc: '/docs/production-docker/docker-deployment-on-aws-ec2',
+  finalConcepts: [
+    'EC2 Security Group minimal ingress (22 admin SSH, 80/443 HTTPS) & daemon log caps',
+    'Encrypted remote Docker management over SSH contexts',
+    'Compiling linux/amd64 images in CI & pulling immutable registry tags',
+    'Zero-DB-restart updates with Caddy automatic TLS & instant tag rollback',
+  ],
   learningObjectives: [
     'Lock down EC2 Security Group ports (only 80/443 public) and cap daemon log growth',
     'Manage remote Docker hosts over encrypted SSH contexts instead of insecure TCP ports',

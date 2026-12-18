@@ -31,6 +31,8 @@ export interface ProjectStep {
   commandOrCode: string;
   whatThisDoes: string;
   expectedOutput: string;
+  verifyCommand?: string;
+  verifyOutput?: string;
   whatsHappeningInside: ProjectStepVisual;
   commonError?: {
     symptom: string;
@@ -41,12 +43,14 @@ export interface ProjectStep {
 
 export interface GuidedProject {
   id: string;
+  slug: string;
   number: string;
   title: string;
   level: 'Beginner' | 'Intermediate' | 'Advanced';
   summary: string;
   estimatedMinutes: number;
   learningObjectives: string[];
+  finalConcepts?: string[];
   prerequisites?: string[];
   relatedDoc: string;
   steps: ProjectStep[];

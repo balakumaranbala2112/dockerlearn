@@ -1,4 +1,51 @@
 export type GuideLevel = 'Beginner' | 'Intermediate' | 'Advanced' | 'Production';
+export type GuideCategory =
+  | 'Installation'
+  | 'Networking'
+  | 'Storage'
+  | 'Security'
+  | 'Docker Compose'
+  | 'Production'
+  | 'Troubleshooting';
+
+export const GUIDE_CATEGORIES: GuideCategory[] = [
+  'Installation',
+  'Networking',
+  'Storage',
+  'Security',
+  'Docker Compose',
+  'Production',
+  'Troubleshooting',
+];
+
+export function getGuideCategory(guideId: string): GuideCategory {
+  switch (guideId) {
+    case 'install-docker':
+    case 'hello-world':
+    case 'docker-desktop-vs-engine':
+    case 'contexts-and-alternatives':
+      return 'Installation';
+    case 'docker-networking-troubleshooting':
+      return 'Networking';
+    case 'docker-volume-backup-and-restore':
+      return 'Storage';
+    case 'linux-docker-permissions':
+    case 'buildkit-secrets-bake':
+      return 'Security';
+    case 'installing-docker-compose':
+    case 'compose-advanced':
+      return 'Docker Compose';
+    case 'common-installation-errors':
+    case 'troubleshooting-playbook':
+      return 'Troubleshooting';
+    default:
+      return 'Production';
+  }
+}
+
+export function getGuideUrl(guideId: string): string {
+  return `/guides/${guideId}`;
+}
 
 export interface GuideCodeSnippet {
   code: string;

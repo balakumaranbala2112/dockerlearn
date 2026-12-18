@@ -2,6 +2,7 @@ import type { GuidedProject } from './types';
 
 export const PROJECT_04: GuidedProject = {
   id: 'lab-04',
+  slug: 'node-mongodb',
   number: '04',
   title: 'Connecting Node.js with MongoDB',
   level: 'Intermediate',
@@ -15,6 +16,12 @@ export const PROJECT_04: GuidedProject = {
   ],
   prerequisites: ['Project 02: Dockerizing a Node.js application', 'Ch 05 & 06: Bridge DNS + Volumes'],
   relatedDoc: '/docs/docker-networking/docker-dns-resolution',
+  finalConcepts: [
+    'User-defined bridge subnets & embedded DNS (127.0.0.11)',
+    'Decoupling named volume lifecycles from ephemeral containers',
+    'Packet traversal: eth0 -> veth pair -> Linux bridge -> veth -> eth0',
+    'Outbound iptables MASQUERADE NAT vs inbound -p DNAT port publishing',
+  ],
   steps: [
     {
       id: 'p4-s1',
@@ -23,8 +30,10 @@ export const PROJECT_04: GuidedProject = {
       language: 'bash',
       commandOrCode: 'docker network create mern-net',
       whatThisDoes:
-        'Creates an isolated software bridge (`br-mern-net`) on the Docker host with its own subnet (`172.19.0.0/16`) and embedded DNS resolver (`127.0.0.11`). Legacy default `docker0` lacks automatic container-name DNS.',
+        'Creates a private software bridge (`br-mern-net`, subnet `172.19.0.0/16`) on the Docker host with embedded DNS (`127.0.0.11`). Creating a network provisions zero containers yet: containers join it in upcoming steps.',
       expectedOutput: '7b91e044a2c8d1f09b12a34c567890abcdef1234567890abcdef1234567890ab',
+      verifyCommand: 'docker network inspect mern-net --format "{{range .IPAM.Config}}{{.Subnet}}{{end}}"',
+      verifyOutput: '172.19.0.0/16',
       whatsHappeningInside: {
         kind: 'bridge-dns',
         caption: 'Docker Host now has `mern-net` (172.19.0.0/16) ready; zero containers attached yet.',
@@ -52,8 +61,13 @@ export const PROJECT_04: GuidedProject = {
       language: 'bash',
       commandOrCode: 'docker run -d --name mongo --network mern-net -v mongo-data:/data/db mongo:7',
       whatThisDoes:
-        'Creates named volume `mongo-data` automatically if absent, starts `mongo` inside `mern-net` (`172.19.0.2`), and mounts persistent storage at `/data/db`. No `-p 27017:27017` is exposed to the outside world.',
+        'Creates named volume `mongo-data` outside the container, attaches `mongo` (`172.19.0.2`) to `mern-net`, and mounts durable storage at `/data/db`. Removing the `mongo` container does NOT delete `mongo-data`.',
       expectedOutput: '91a20e44b1c80f1234567890abcdef1234567890abcdef1234567890abcdef12',
+      verifyCommand: 'docker volume ls --filter "name=mongo-data" && docker ps --filter "name=mongo"',
+      verifyOutput: `DRIVER    VOLUME NAME
+local     mongo-data
+NAMES     STATUS
+mongo     Up 3 seconds`,
       whatsHappeningInside: {
         kind: 'bridge-dns',
         caption: '`mongo` joins `mern-net` via `eth0 (172.19.0.2)` + `veth` pair and mounts `mongo-data`.',
@@ -72,8 +86,10 @@ export const PROJECT_04: GuidedProject = {
       commandOrCode:
         'docker run -d --name api --network mern-net -e MONGO_URI=mongodb://mongo:27017/app my-node-api:1.0',
       whatThisDoes:
-        'Plugs a second container (`api`, `172.19.0.3`) onto `mern-net`. Because both `api` and `mongo` attach to the same Linux bridge, they talk directly over internal bridge networking.',
+        'Plugs `api` (`172.19.0.3`) into `mern-net` alongside `mongo` (`172.19.0.2`). They run as completely separate isolated containers yet share this private bridge.',
       expectedOutput: '2b84f190c3a2...',
+      verifyCommand: 'docker network inspect mern-net --format "{{range .Containers}}{{.Name}}={{.IPv4Address}} {{end}}"',
+      verifyOutput: 'mongo=172.19.0.2/16 api=172.19.0.3/16',
       whatsHappeningInside: {
         kind: 'bridge-dns',
         caption: 'Both `api` (`172.19.0.3`) and `mongo` (`172.19.0.2`) sit inside `mern-net` wired via `veth` pairs.',
@@ -97,7 +113,7 @@ export const PROJECT_04: GuidedProject = {
       language: 'bash',
       commandOrCode: 'docker exec api nslookup mongo && docker exec api ping -c 2 mongo',
       whatThisDoes:
-        'Shows Docker embedded DNS (`127.0.0.11`) resolving hostname `mongo` -> `172.19.0.2`. Packets travel: `api process -> eth0 -> veth pair -> Linux bridge (br-mern-net) -> veth pair -> mongo eth0 -> mongod`.',
+        '`api` lives in its own network namespace (`eth0`) wired via a virtual Ethernet (`veth`) pair to the Linux bridge, and another `veth` pair into `mongo`. Instead of brittle raw IPs that change after restarts, Docker DNS (`127.0.0.11`) always resolves service name `mongo` cleanly.',
       expectedOutput: `Server:    127.0.0.11
 Address 1: 172.19.0.2 mongo.mern-net
 PING mongo (172.19.0.2): 56 data bytes, 2 packets transmitted, 2 received`,
@@ -128,10 +144,12 @@ PING mongo (172.19.0.2): 56 data bytes, 2 packets transmitted, 2 received`,
       goal: 'Expose ONLY api externally with DNAT and confirm mongo-data survives container replacement.',
       language: 'bash',
       commandOrCode:
-        'docker rm -f api && docker run -d --name api --network mern-net -p 3000:3000 -e MONGO_URI=mongodb://mongo:27017/app my-node-api:1.0 && docker rm -f mongo && docker run -d --name mongo --network mern-net -v mongo-data:/data/db mongo:7',
+        'docker rm -f api && docker run -d --name api --network mern-net -p 3000:3000 -e MONGO_URI=mongodb://mongo:27017/app my-node-api:1.0',
       whatThisDoes:
-        'Distinguishes **inbound DNAT** (`Browser -> Host :3000 -> DNAT -> api :3000`) from outbound NAT, while proving that deleting and recreating `mongo` preserves every database document inside `mongo-data`.',
-      expectedOutput: '(API accessible at localhost:3000; mongo-data volume reattached cleanly with zero data loss)',
+        'Clarifies three port roles: **Container port** (`3000` where Node listens internally), **Host port** (`3000` opened on your machine), and **Published port** (`-p 3000:3000` DNAT rule forwarding external traffic inward). Notice `mongo` needs zero `-p` port to serve `api`.',
+      expectedOutput: 'api\n9c77f01a8d42...',
+      verifyCommand: 'curl -s http://localhost:3000/health && docker rm -f mongo && docker run -d --name mongo --network mern-net -v mongo-data:/data/db mongo:7',
+      verifyOutput: '{"status":"ok","db":"connected"}\n(New mongo container remounts mongo-data with zero data loss)',
       whatsHappeningInside: {
         kind: 'bridge-dns',
         caption: 'Inbound DNAT exposes :3000 cleanly while `mongo` stays private and `mongo-data` survives `rm`.',

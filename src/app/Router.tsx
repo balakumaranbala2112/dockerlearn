@@ -35,6 +35,11 @@ const CommandReferencePage = lazy(() =>
 const ProjectsPage = lazy(() =>
   import('@/pages/Projects/ProjectsPage').then((m) => ({ default: m.ProjectsPage }))
 );
+const ProjectDetailPage = lazy(() =>
+  import('@/pages/Projects/ProjectDetailPage').then((m) => ({
+    default: m.ProjectDetailPage,
+  }))
+);
 const ProgressPage = lazy(() =>
   import('@/pages/Progress/ProgressPage').then((m) => ({ default: m.ProgressPage }))
 );
@@ -83,6 +88,11 @@ const CheatSheetPage = lazy(() =>
 const FieldGuidesPage = lazy(() =>
   import('@/pages/Guides/FieldGuidesPage').then((m) => ({
     default: m.FieldGuidesPage,
+  }))
+);
+const FieldGuideDetailPage = lazy(() =>
+  import('@/pages/Guides/FieldGuideDetailPage').then((m) => ({
+    default: m.FieldGuideDetailPage,
   }))
 );
 const LoginPage = lazy(() =>
@@ -151,11 +161,13 @@ function AppShellRoutes() {
                   <Route path="/tools/builders" element={<VisualBuildersPage />} />
                   <Route path="/challenges" element={<ChallengesPage />} />
                   <Route path="/guides" element={<FieldGuidesPage />} />
+                  <Route path="/guides/:guideId" element={<FieldGuideDetailPage />} />
                   <Route path="/glossary" element={<GlossaryPage />} />
                   <Route path="/cheatsheet" element={<CheatSheetPage />} />
                   <Route path="/cheat-sheet" element={<Navigate to="/cheatsheet" replace />} />
                   <Route path="/commands" element={<CommandReferencePage />} />
                   <Route path="/projects" element={<ProjectsPage />} />
+                  <Route path="/projects/:projectSlug" element={<ProjectDetailPage />} />
                   <Route path="/progress" element={<ProgressPage />} />
                   <Route path="/profile" element={<ProfilePage />} />
                   <Route path="/u/:username" element={<ProfilePage />} />

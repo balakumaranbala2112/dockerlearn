@@ -26,3 +26,12 @@ export const GUIDED_PROJECTS: GuidedProject[] = [
   PROJECT_07,
   PROJECT_08,
 ];
+
+export function getProjectBySlugOrId(slugOrId?: string | null): GuidedProject | undefined {
+  if (!slugOrId) return undefined;
+  return GUIDED_PROJECTS.find((p) => p.slug === slugOrId || p.id === slugOrId);
+}
+
+export function getProjectUrl(project: Pick<GuidedProject, 'slug'>): string {
+  return `/projects/${project.slug}`;
+}

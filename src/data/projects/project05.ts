@@ -2,6 +2,7 @@ import type { GuidedProject } from './types';
 
 export const PROJECT_05: GuidedProject = {
   id: 'lab-05',
+  slug: 'mern',
   number: '05',
   title: 'Dockerizing a MERN application',
   level: 'Intermediate',
@@ -10,6 +11,12 @@ export const PROJECT_05: GuidedProject = {
   estimatedMinutes: 22,
   prerequisites: ['Project 03: React SPA', 'Project 04: Node.js + MongoDB'],
   relatedDoc: '/docs/production-docker/dockerized-mern-architecture',
+  finalConcepts: [
+    'Segmenting edge traffic from air-gapped --internal database networks',
+    'Dual-homed API wiring across two isolated bridges via docker network connect',
+    'Unified Nginx port 80 reverse proxy serving static React dist/ and /api/',
+    'Validating database subnet container isolation programmatically',
+  ],
   learningObjectives: [
     'Segment traffic across an edge proxy network and an air-gapped internal database network',
     'Connect a dual-homed Express API across both bridges using docker network connect',
@@ -137,11 +144,12 @@ docker run -d --name proxy --network edge_net -p 80:80 \\
       title: 'Verify end-to-end routing and confirm database subnet isolation',
       goal: 'Test live port 80 HTTP responses and verify that db_net holds only api and mongo.',
       language: 'bash',
-      commandOrCode:
-        'curl -s http://localhost/api/health && docker network inspect db_net --format "Internal={{.Internal}} Containers={{len .Containers}}"',
+      commandOrCode: 'curl -s http://localhost/api/health',
       whatThisDoes:
-        'Confirms full 3-tier request flow through port 80 while proving programmatically that `db_net` is internal and contains only 2 containers (`api` and `mongo`). Clean up afterward with `docker rm -f proxy api mongo && docker network rm edge_net db_net`.',
-      expectedOutput: '{"status":"ok","db":"connected"}\nInternal=true Containers=2',
+        'Sends HTTP traffic through Nginx `:80 -> api:3000 -> mongo:27017` while proving programmatically that `--internal db_net` contains strictly 2 containers (`api` and `mongo`).',
+      expectedOutput: '{"status":"ok","db":"connected"}',
+      verifyCommand: 'docker network inspect db_net --format "Internal={{.Internal}} Containers={{len .Containers}}"',
+      verifyOutput: 'Internal=true Containers=2',
       whatsHappeningInside: {
         kind: 'tier-isolation',
         caption: 'Traffic flows cleanly down the tiers while `proxy` stays blocked from `db_net`.',

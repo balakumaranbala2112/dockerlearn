@@ -7,7 +7,7 @@ import {
   Star,
 } from 'lucide-react';
 import { ALL_LESSONS, CHAPTERS, getLessonUrl } from '@/data/curriculum/chapters';
-import { GUIDED_PROJECTS } from '@/data/projects';
+import { GUIDED_PROJECTS, getProjectUrl } from '@/data/projects';
 import { SITE_CONFIG, getGitHubRepoUrl, isGitHubConfigured } from '@/config/site';
 import { useLearningStore } from '@/stores/useLearningStore';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
@@ -343,7 +343,7 @@ export function HomePage() {
                     {project.steps.length} steps · ~{project.estimatedMinutes}m
                   </span>
                   <Link
-                    to={`/projects?project=${project.id}`}
+                    to={getProjectUrl(project)}
                     className="font-semibold text-brand hover:underline"
                   >
                     Start lab
@@ -492,7 +492,7 @@ export function HomePage() {
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
               <Link
-                to="/guides?guide=install-docker"
+                to="/guides/install-docker"
                 className="inline-flex min-h-[44px] items-center gap-2 px-4 py-2.5 text-sm font-semibold text-foreground transition-colors hover:text-brand"
               >
                 <span>Install Docker on Your OS</span>

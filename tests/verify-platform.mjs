@@ -729,11 +729,13 @@ test('all 16 custom SVGs enforce playback timers, accessible roles, registry wir
       }
     }
 
-    // Pending Phase 2 Gate: Every one of Labs 01-08 has custom stage deltas across all 10 steps
+    // Verify dedicated slugs + custom stage deltas across every step + final connected architecture diagram for all 8 projects
     const projectsMod = await server.ssrLoadModule('/src/data/projects/index.ts');
     const labR1 = await server.ssrLoadModule('/src/components/projects/renderers/renderLabs01To04.tsx');
     const labR2 = await server.ssrLoadModule('/src/components/projects/renderers/renderLabs05To08.tsx');
     assert.equal(projectsMod.GUIDED_PROJECTS.length, 8, 'Expected 8 guided projects');
+    const expectedSlugs = ['nginx', 'nodejs', 'react', 'node-mongodb', 'mern', 'compose', 'multistage', 'aws-ec2'];
+    assert.deepEqual(projectsMod.GUIDED_PROJECTS.map((p) => p.slug), expectedSlugs);
     for (const proj of projectsMod.GUIDED_PROJECTS) {
       for (let i = 0; i < proj.steps.length; i += 1) {
         const meta =
@@ -741,6 +743,10 @@ test('all 16 custom SVGs enforce playback timers, accessible roles, registry wir
           labR2.getLab05To08StageChanges(proj.id, i);
         assert.ok(meta && meta.before && meta.after && meta.highlight, `Missing stage delta for ${proj.id} step ${i + 1}`);
       }
+      const finalSvg = ['lab-01', 'lab-02', 'lab-03', 'lab-04'].includes(proj.id)
+        ? labR1.renderFinalLab01To04Svg(proj.id)
+        : labR2.renderFinalLab05To08Svg(proj.id);
+      assert.ok(finalSvg, `Missing final architecture SVG for ${proj.id}`);
     }
   } finally {
     await server.close();

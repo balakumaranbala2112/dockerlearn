@@ -2,6 +2,7 @@ import type { GuidedProject } from './types';
 
 export const PROJECT_02: GuidedProject = {
   id: 'lab-02',
+  slug: 'nodejs',
   number: '02',
   title: 'Dockerizing a Node.js application',
   level: 'Beginner',
@@ -14,6 +15,12 @@ export const PROJECT_02: GuidedProject = {
     'Drop root container privileges with the built-in unprivileged `node` user.',
   ],
   relatedDoc: '/docs/docker-images/image-layer-caching',
+  finalConcepts: [
+    'Filtering slow or sensitive host files via .dockerignore',
+    'Instruction order & BuildKit layer cache hits',
+    'Dropping root with USER node (UID 1000)',
+    'Exec-form CMD signal handling',
+  ],
   steps: [
     {
       id: 'p2-s1',
@@ -91,6 +98,9 @@ CMD ["node", "src/server.js"]`,
  => [3/4] COPY package*.json ./ && RUN npm ci --omit=dev
  => [4/4] COPY . .
  => exporting to image my-node-api:1.0`,
+      verifyCommand: 'docker images my-node-api:1.0',
+      verifyOutput: `REPOSITORY    TAG   SIZE
+my-node-api   1.0   142MB`,
       whatsHappeningInside: {
         kind: 'layer-cache',
         caption: 'BuildKit commits read-only layers and tags `my-node-api:1.0`.',

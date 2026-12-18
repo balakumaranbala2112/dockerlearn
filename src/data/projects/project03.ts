@@ -2,6 +2,7 @@ import type { GuidedProject } from './types';
 
 export const PROJECT_03: GuidedProject = {
   id: 'lab-03',
+  slug: 'react',
   number: '03',
   title: 'Dockerizing a React application',
   level: 'Intermediate',
@@ -15,6 +16,12 @@ export const PROJECT_03: GuidedProject = {
   ],
   prerequisites: ['Project 02: Dockerizing a Node.js application'],
   relatedDoc: '/docs/docker-images/multi-stage-build-architecture',
+  finalConcepts: [
+    'Client-side SPA fallback routing in nginx.conf (try_files)',
+    'Multi-stage AS builder -> COPY --from=builder isolation',
+    'Image footprint reduction (~230 MB Node -> ~46.8 MB Nginx)',
+    'Production verification with docker top (zero Node runtime)',
+  ],
   steps: [
     {
       id: 'p3-s1',

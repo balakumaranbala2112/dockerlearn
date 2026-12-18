@@ -170,7 +170,8 @@ test.describe('DockerLearn Full Platform E2E Verification Suite', () => {
     await expect(page.getByText(/Listening on :3000 inside app-net/i)).toBeVisible();
   });
 
-  test('6. Projects continuous below-diagram layout enforces strict sequential 1->2->3 progression & independent reset', async ({ page }) => {
+  test('6. Projects landing cards, dedicated routes, sequential 1->2->3 steps, completion architecture & independent reset', async ({ page }) => {
+    test.setTimeout(process.env.CI ? 60_000 : 30_000);
     await stubExternalNetwork(page);
     await page.setViewportSize({ width: 1366, height: 860 });
 
@@ -192,56 +193,73 @@ test.describe('DockerLearn Full Platform E2E Verification Suite', () => {
       }
     });
 
+    // Landing page renders 8 project cards only (never step instructions below selector)
     await page.goto('/projects', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: /Learn real Docker workflows one step at a time/i })).toBeVisible();
+    await expect(page.getByText('Step 1 Diagram')).toHaveCount(0);
+
+    // Click Project 01 card -> opens dedicated route /projects/nginx
+    await page.getByRole('link', { name: /Project 01/i }).click();
+    await expect(page).toHaveURL(/\/projects\/nginx$/);
 
     // Sanitizer blocks stale jumped progress and starts safely on Step 1 of 5
     await expect(page.getByText('Step 1 of 5').first()).toBeVisible();
-    await expect(page.getByText('What You Will Build')).toBeVisible();
-    await expect(page.getByRole('button', { name: /Start Project/i })).toBeVisible();
-    await expect(page.getByText('Progressive 2D Architecture', { exact: true })).toBeVisible();
-
-    // Continuous layout: Explanation renders BELOW the architecture diagram
-    const archSection = page.getByRole('region', { name: 'Live container architecture' });
-    const explainSection = page.getByRole('region', { name: 'Step explanation' });
-    const archBox = await archSection.boundingBox();
-    const explainBox = await explainSection.boundingBox();
-    expect(Boolean(archBox && explainBox && archBox.y + archBox.height <= explainBox.y + 4)).toBe(true);
+    await expect(page.getByText('Step 1 Diagram')).toBeVisible();
+    // Final architecture must NOT appear before completing all steps
+    await expect(page.getByText('Complete Project Architecture')).toHaveCount(0);
 
     // Locked future step 5 button cannot be clicked prematurely
     const stageNav = page.getByRole('navigation', { name: 'Steps in current project' });
     const step5Btn = stageNav.getByRole('button', { name: /Step 05:/i });
     await expect(step5Btn).toBeDisabled();
 
-    // Advance sequentially Step 1 -> Step 2 (checkpoint on Step 2), then Step 2 -> Step 3 -> Previous Step 2
-    await page.getByRole('button', { name: /Mark Complete & Next Step/i }).click();
+    // Advance sequentially Step 1 -> Step 2 -> Step 3 -> Previous Step 2
+    await page.getByRole('button', { name: /Next Step/i }).click();
     await expect(page.getByText('Step 2 of 5').first()).toBeVisible();
-    await expect(page.getByText('1/5 steps completed (20%)')).toBeVisible();
+    await expect(page.getByText('1/5 steps (20%)')).toBeVisible();
 
     await page.getByRole('button', { name: /Port 8080 on the host -> Port 80 inside the container/i }).click();
-    await expect(page.getByText('2/5 steps completed (40%)')).toBeVisible();
-    await page.getByRole('button', { name: /Mark Complete & Next Step/i }).click();
+    await expect(page.getByText('2/5 steps (40%)')).toBeVisible();
+    await page.getByRole('button', { name: /Next Step/i }).click();
     await expect(page.getByText('Step 3 of 5').first()).toBeVisible();
     await page.getByRole('button', { name: /Previous Step/i }).click();
     await expect(page.getByText('Step 2 of 5').first()).toBeVisible();
 
-    // Switch to Project 04 (independent 6-step networking lab at Step 1), switch back to Project 01 (restores Step 2)
-    await page.getByRole('button', { name: /Project 04/i }).click();
+    // Browser Back returns to /projects landing, Forward returns to /projects/nginx preserving Step 2
+    await page.goBack();
+    await expect(page).toHaveURL(/\/projects$/);
+    await page.goForward();
+    await expect(page).toHaveURL(/\/projects\/nginx$/);
+    await expect(page.getByText('Step 2 of 5').first()).toBeVisible();
+
+    // Direct URL access to Project 04 (6-step networking lab) maintains independent progress
+    await page.goto('/projects/node-mongodb', { waitUntil: 'domcontentloaded' });
     await expect(page.getByText('Step 1 of 6').first()).toBeVisible();
-    await page.getByRole('button', { name: /Project 01/i }).click();
+    await expect(page.getByRole('heading', { name: /Verify your work/i })).toBeVisible();
+    await page.goto('/projects/nginx', { waitUntil: 'domcontentloaded' });
     await expect(page.getByText('Step 2 of 5').first()).toBeVisible();
 
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(page.getByText('Step 2 of 5').first()).toBeVisible();
 
-    await page.getByRole('button', { name: /Reset Project/i }).click();
-    await expect(page.getByText('Step 1 of 5').first()).toBeVisible();
-    await expect(page.getByText('0/5 steps completed (0%)')).toBeVisible();
+    // Finish steps 2 -> 3 -> 4 -> 5 to unlock Final Complete Project Architecture
+    await page.getByRole('button', { name: /Next Step/i }).click(); // -> Step 3
+    await page.getByRole('button', { name: /Next Step/i }).click(); // -> Step 4
+    await page.getByRole('button', { name: /Next Step/i }).click(); // -> Step 5
+    await page.getByRole('button', { name: /Complete Project/i }).click();
+    await expect(page.getByText('Complete Project Architecture')).toBeVisible();
 
-    // Verify all 8 labs render bespoke Progressive 2D SVGs without empty text boxes
-    for (const projId of ['lab-01', 'lab-02', 'lab-03', 'lab-04', 'lab-05', 'lab-06', 'lab-07', 'lab-08']) {
-      await page.goto(`/projects?project=${projId}`, { waitUntil: 'domcontentloaded' });
+    // Reset clears ONLY current project back to Step 1
+    await page.getByRole('button', { name: /^Restart Project$/i }).click();
+    await expect(page.getByText('Step 1 of 5').first()).toBeVisible();
+    await expect(page.getByText('0/5 steps (0%)')).toBeVisible();
+    await expect(page.getByText('Complete Project Architecture')).toHaveCount(0);
+
+    // Verify all 8 dedicated project routes render bespoke step SVGs with non-empty text bounds
+    for (const slug of ['nginx', 'nodejs', 'react', 'node-mongodb', 'mern', 'compose', 'multistage', 'aws-ec2']) {
+      await page.goto(`/projects/${slug}`, { waitUntil: 'domcontentloaded' });
       const svg = page.locator('svg[role="img"]').first();
-      await expect(svg, `Missing project SVG for ${projId}`).toBeVisible();
+      await expect(svg, `Missing project SVG for /projects/${slug}`).toBeVisible();
       const metrics = await svg.evaluate((el) => {
         const rect = el.getBoundingClientRect();
         const emptyTexts = [...el.querySelectorAll('text')]
@@ -252,9 +270,9 @@ test.describe('DockerLearn Full Platform E2E Verification Suite', () => {
           }).length;
         return { width: rect.width, height: rect.height, emptyTexts };
       });
-      expect(metrics.width, `Project SVG width too narrow for ${projId}`).toBeGreaterThan(200);
-      expect(metrics.height, `Project SVG height collapsed for ${projId}`).toBeGreaterThan(100);
-      expect(metrics.emptyTexts, `Empty SVG text bounds for ${projId}`).toBe(0);
+      expect(metrics.width, `Project SVG width too narrow for ${slug}`).toBeGreaterThan(200);
+      expect(metrics.height, `Project SVG height collapsed for ${slug}`).toBeGreaterThan(100);
+      expect(metrics.emptyTexts, `Empty SVG text bounds for ${slug}`).toBe(0);
     }
   });
 
@@ -376,25 +394,30 @@ test.describe('DockerLearn Full Platform E2E Verification Suite', () => {
     await page.getByRole('button', { name: 'Play walkthrough' }).click();
     await expect(step2Tab).toHaveAttribute('aria-selected', 'true', { timeout: 5000 });
 
-    // OS Install Guide tabs + Hello World guide
+    // Guides card landing page & category filter -> dedicated guide reader
+    await page.goto('/guides', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: /Operational playbooks and setup walkthroughs/i })).toBeVisible();
+    await page.getByRole('tab', { name: 'Networking' }).click();
+    await page.getByRole('link', { name: /Docker Networking Troubleshooting Playbook/i }).click();
+    await expect(page).toHaveURL(/\/guides\/docker-networking-troubleshooting$/);
+    await expect(page.getByText(/127\.0\.0\.11/).first()).toBeVisible();
+
+    // Legacy ?guide= redirects cleanly & OS Install Guide tabs work
     await page.goto('/guides?guide=install-docker', { waitUntil: 'domcontentloaded' });
+    await expect(page).toHaveURL(/\/guides\/install-docker$/);
     await expect(page.getByRole('heading', { name: /Install Docker on Your Operating System/i })).toBeVisible();
     await page.getByRole('tab', { name: 'Ubuntu' }).click();
     await expect(page.getByText(/docker-ce docker-ce-cli containerd.io/i)).toBeVisible();
 
-    await page.goto('/guides?guide=hello-world', { waitUntil: 'domcontentloaded' });
+    await page.goto('/guides/hello-world', { waitUntil: 'domcontentloaded' });
     await expect(page.getByRole('heading', { name: /Hello World Step by Step/i })).toBeVisible();
     await expect(page.locator('svg[role="img"]').first()).toBeVisible();
 
-    await page.goto('/guides?guide=docker-networking-troubleshooting', { waitUntil: 'domcontentloaded' });
-    await expect(page.getByRole('heading', { name: /Docker Networking Troubleshooting Playbook/i })).toBeVisible();
-    await expect(page.getByText(/127\.0\.0\.11/).first()).toBeVisible();
-
-    await page.goto('/guides?guide=docker-volume-backup-and-restore', { waitUntil: 'domcontentloaded' });
+    await page.goto('/guides/docker-volume-backup-and-restore', { waitUntil: 'domcontentloaded' });
     await expect(page.getByRole('heading', { name: /Docker Volume Backup, Migration & Restore/i })).toBeVisible();
     await expect(page.getByText(/--volumes-from/).first()).toBeVisible();
 
-    await page.goto('/guides?guide=docker-deployment-on-aws-ec2', { waitUntil: 'domcontentloaded' });
+    await page.goto('/guides/docker-deployment-on-aws-ec2', { waitUntil: 'domcontentloaded' });
     await expect(page.getByRole('heading', { name: /Deploy Docker & Compose to AWS EC2 Ubuntu/i })).toBeVisible();
     await expect(page.getByText(/compose\.prod\.yaml/).first()).toBeVisible();
 

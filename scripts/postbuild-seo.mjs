@@ -81,9 +81,15 @@ async function main() {
   });
 
   let chapters;
+  let guidedProjects;
+  let fieldGuides;
   try {
     const mod = await vite.ssrLoadModule('/src/data/curriculum/chapters.ts');
     chapters = mod.CHAPTERS;
+    const projMod = await vite.ssrLoadModule('/src/data/projects/index.ts');
+    guidedProjects = projMod.GUIDED_PROJECTS;
+    const guideMod = await vite.ssrLoadModule('/src/data/guides/fieldGuides.ts');
+    fieldGuides = guideMod.FIELD_GUIDES;
   } finally {
     await vite.close();
   }
@@ -279,6 +285,28 @@ async function main() {
         ],
       });
     }
+  }
+
+  for (const project of guidedProjects) {
+    publicRoutes.push({
+      path: `/projects/${project.slug}`,
+      priority: '0.8',
+      changefreq: 'weekly',
+      title: `${project.title} | Guided Docker Projects | DockerLearn`,
+      description: project.summary,
+      ogType: 'article',
+    });
+  }
+
+  for (const guide of fieldGuides) {
+    publicRoutes.push({
+      path: `/guides/${guide.id}`,
+      priority: '0.8',
+      changefreq: 'monthly',
+      title: `${guide.title} | DockerLearn Guides`,
+      description: guide.summary,
+      ogType: 'article',
+    });
   }
 
   for (const route of publicRoutes) {

@@ -2,6 +2,7 @@ import type { GuidedProject } from './types';
 
 export const PROJECT_01: GuidedProject = {
   id: 'lab-01',
+  slug: 'nginx',
   number: '01',
   title: 'Running your first Nginx container',
   level: 'Beginner',
@@ -13,19 +14,28 @@ export const PROJECT_01: GuidedProject = {
     'Publish a container port safely with -p 8080:80 so your browser can reach Nginx.',
     'Inspect live stdout logs and modify files inside the ephemeral container writable layer.',
   ],
-  relatedDoc: '/docs/docker-containers/container-creation-flow',
+      relatedDoc: '/docs/docker-containers/container-creation-flow',
+  finalConcepts: [
+    'Local image layer caching vs running containers',
+    'Host-to-container port publishing (-p HOST:CONTAINER)',
+    'Container stdout logging with docker logs',
+    'Ephemeral Copy-on-Write writable layers vs immutable images',
+  ],
   steps: [
     {
       id: 'p1-s1',
       title: 'Pull the nginx:alpine image',
       goal: 'Verify Docker Engine responds and download the lightweight nginx:alpine image layers.',
       language: 'bash',
-      commandOrCode: 'docker version && docker pull nginx:alpine',
+      commandOrCode: 'docker pull nginx:alpine',
       whatThisDoes:
-        'Connects the Docker CLI to your running daemon, then downloads each compressed read-only layer of `nginx:alpine` (~43 MB) from Docker Hub into local image storage.',
+        'Connects your Docker CLI to the background daemon and downloads read-only `nginx:alpine` image layers (~43 MB) from Docker Hub into your local cache.',
       expectedOutput: `alpine: Pulling from library/nginx
 Digest: sha256:6d9b8f3c...
 Status: Downloaded newer image for nginx:alpine`,
+      verifyCommand: 'docker images nginx:alpine',
+      verifyOutput: `REPOSITORY   TAG      SIZE
+nginx        alpine   43.2MB`,
       whatsHappeningInside: {
         kind: 'file-tree',
         caption: 'Docker pulls immutable read-only layers into local cache; no container is running yet.',
@@ -46,8 +56,11 @@ Status: Downloaded newer image for nginx:alpine`,
       language: 'bash',
       commandOrCode: 'docker run -d --name web -p 8080:80 nginx:alpine',
       whatThisDoes:
-        'Creates a fresh container from `nginx:alpine`, allocates an empty writable top layer, connects its network interface, and forwards host port `8080` to Nginx port `80` inside the container.',
+        'Creates a fresh container from `nginx:alpine`, attaches an empty writable top layer, and forwards host port `8080` to Nginx port `80` inside the container.',
       expectedOutput: '9b4e18f7c3b2019c8e12a34f567890abcdef1234567890abcdef1234567890ab',
+      verifyCommand: 'docker ps --filter "name=web"',
+      verifyOutput: `NAMES   STATUS         PORTS
+web     Up 4 seconds   0.0.0.0:8080->80/tcp`,
       whatsHappeningInside: {
         kind: 'port-map',
         caption: 'Host port 8080 forwards via DNAT into the isolated `web` container port 80.',

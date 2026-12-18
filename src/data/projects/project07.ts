@@ -2,6 +2,7 @@ import type { GuidedProject } from './types';
 
 export const PROJECT_07: GuidedProject = {
   id: 'lab-07',
+  slug: 'multistage',
   number: '07',
   title: 'Multistage builds',
   level: 'Intermediate',
@@ -10,6 +11,12 @@ export const PROJECT_07: GuidedProject = {
   estimatedMinutes: 18,
   prerequisites: ['Project 02: Node.js Dockerfile', 'Ch 03: Multi-stage Builds'],
   relatedDoc: '/docs/production-docker/multi-stage-production-build',
+  finalConcepts: [
+    'Isolating compilers & devDependencies inside named Stage 1 (AS build)',
+    'Copying only compiled dist/ & pruned dependencies with COPY --from --chown',
+    'Running as unprivileged UID 10001 instead of root',
+    'Auditing exported layers via docker image history & --read-only hardening',
+  ],
   learningObjectives: [
     'Understand why deleting build files in later layers does not shrink single-stage image size',
     'Compile TypeScript and prune devDependencies cleanly inside an AS build stage',
@@ -116,11 +123,16 @@ CMD ["node", "dist/server.js"]`,
       title: 'Build api:prod and audit layer byte sizes',
       goal: 'Compile the image cleanly and confirm no compiler layers exist inside docker image history.',
       language: 'bash',
-      commandOrCode: 'docker build -t api:prod . && docker image history api:prod',
+      commandOrCode: 'docker build -t api:prod .',
       whatThisDoes:
-        'Builds `api:prod` cleanly (leaving Stage 1 tools excluded) and displays exact exported layer sizes. In CI, you can still run tests in Stage 1 anytime with `docker build --target build`.',
-      expectedOutput:
-        'IMAGE          CREATED BY                                SIZE\nf8a1c2d3e401   CMD ["node" "dist/server.js"]             0B\n<missing>      COPY /app/dist ./dist                     420kB\n<missing>      COPY /app/node_modules ./node_modules     26.4MB\n<missing>      FROM node:22-alpine                       135MB',
+        'Builds `api:prod` leaving Stage 1 compilers excluded from the exported archive. You can inspect exported byte sizes with `docker image history api:prod`.',
+      expectedOutput: 'naming to docker.io/library/api:prod',
+      verifyCommand: 'docker image history api:prod',
+      verifyOutput: `IMAGE          CREATED BY                                SIZE
+f8a1c2d3e401   CMD ["node" "dist/server.js"]             0B
+<missing>      COPY /app/dist ./dist                     420kB
+<missing>      COPY /app/node_modules ./node_modules     26.4MB
+<missing>      FROM node:22-alpine                       135MB`,
       whatsHappeningInside: {
         kind: 'layer-cache',
         caption: 'Final `api:prod` contains only base Alpine + prod `node_modules` (26.4 MB) + compiled `dist` (420 KB).',
