@@ -13,6 +13,7 @@
     <meta name="robots" content="index, follow" />
     <meta property="og:site_name" content="DockerLearn" />
     <meta property="og:type" content="website" />
+    <meta property="og:image" content="/og-cover.svg" />
     <meta property="og:title" content="DockerLearn: Understand Docker Visually. Master It Practically." />
     <meta
       property="og:description"
@@ -30,19 +31,7 @@
       href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&family=JetBrains+Mono:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
-    <script>
-      (function () {
-        try {
-          var stored = localStorage.getItem('dockerlearn-theme');
-          var theme = stored === 'light' || stored === 'dark' ? stored : 'light';
-          if (theme === 'dark') {
-            document.documentElement.classList.add('dark');
-          } else {
-            document.documentElement.classList.remove('dark');
-          }
-        } catch (e) {}
-      })();
-    </script>
+    <script src="/theme-init.js"></script>
   </head>
   <body class="bg-background text-foreground antialiased">
     <div id="root"></div>

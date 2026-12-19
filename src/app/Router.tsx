@@ -8,10 +8,7 @@ import { SmoothScrollProvider } from '@/components/motion/SmoothScrollProvider';
 import { PageTransition } from '@/components/motion/MotionPrimitives';
 import { WelcomePopup } from '@/components/onboarding/WelcomePopup';
 import { CHAPTERS, getLessonUrl } from '@/data/curriculum/chapters';
-
-const HomePage = lazy(() =>
-  import('@/pages/Home/HomePage').then((m) => ({ default: m.HomePage }))
-);
+import { HomePage } from '@/pages/Home/HomePage';
 const DocumentationPage = lazy(() =>
   import('@/pages/Documentation/DocumentationPage').then((m) => ({
     default: m.DocumentationPage,
@@ -110,14 +107,17 @@ const ResetPasswordPage = lazy(() =>
 const ProfilePage = lazy(() =>
   import('@/pages/Profile/ProfilePage').then((m) => ({ default: m.ProfilePage }))
 );
+const NotFoundPage = lazy(() =>
+  import('@/pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage }))
+);
 
 function RouteLoadingFallback() {
   return (
-    <div className="mx-auto w-full max-w-5xl flex-1 px-4 py-12 sm:px-6 lg:px-8" aria-busy="true">
+    <div className="mx-auto min-h-[85vh] w-full max-w-5xl flex-1 px-4 py-12 sm:px-6 lg:px-8" aria-busy="true" aria-label="Loading page">
       <div className="space-y-4">
         <div className="h-6 w-44 animate-pulse rounded bg-secondary" />
         <div className="h-10 w-full max-w-xs animate-pulse rounded bg-secondary" />
-        <div className="h-48 w-full animate-pulse rounded-lg bg-secondary" />
+        <div className="h-64 w-full animate-pulse rounded-lg bg-secondary" />
       </div>
     </div>
   );
@@ -175,7 +175,7 @@ function AppShellRoutes() {
                   <Route path="/register" element={<RegisterPage />} />
                   <Route path="/forgot-password" element={<ForgotPasswordPage />} />
                   <Route path="/reset-password" element={<ResetPasswordPage />} />
-                  <Route path="*" element={<Navigate to="/" replace />} />
+                  <Route path="*" element={<NotFoundPage />} />
                 </Routes>
               </PageTransition>
             </Suspense>

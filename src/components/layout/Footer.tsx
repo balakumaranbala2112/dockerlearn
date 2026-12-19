@@ -66,9 +66,9 @@ export function Footer() {
 
           {/* 2. Learning Section */}
           <div className="space-y-3.5 md:col-span-3 md:col-start-7">
-            <h4 className="font-display text-sm font-semibold text-foreground">
+            <h2 className="font-display text-sm font-semibold text-foreground">
               Learning
-            </h4>
+            </h2>
             <ul className="space-y-2 text-sm text-muted-foreground">
               <li>
                 <Link to="/docs" className="hover:text-foreground transition-colors">
@@ -110,9 +110,9 @@ export function Footer() {
 
           {/* 3. Community Section */}
           <div className="space-y-3.5 md:col-span-3">
-            <h4 className="font-display text-sm font-semibold text-foreground">
+            <h2 className="font-display text-sm font-semibold text-foreground">
               Community
-            </h4>
+            </h2>
             <ul className="space-y-2 text-sm text-muted-foreground">
               <li>
                 <a

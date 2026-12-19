@@ -133,7 +133,7 @@ export function HomePage() {
                 </Link>
               </div>
 
-              <dl className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-2 font-mono text-[13px] text-muted-foreground">
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-2 font-mono text-[13px] text-muted-foreground">
                 <div>
                   <span className="font-semibold text-foreground">{CHAPTERS.length}</span> chapters
                 </div>
@@ -146,7 +146,7 @@ export function HomePage() {
                 <div>
                   <span className="font-semibold text-foreground">138</span> CLI commands
                 </div>
-              </dl>
+              </div>
 
               {resumeLesson && (
                 <div>

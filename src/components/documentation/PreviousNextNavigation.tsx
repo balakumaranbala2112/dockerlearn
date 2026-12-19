@@ -193,7 +193,7 @@ export function PreviousNextNavigation({
                   Done
                 </span>
               ) : (
-                <span className="font-mono text-brand/80">Continue</span>
+                <span className="font-mono text-brand">Continue</span>
               )}
             </div>
 
@@ -220,7 +220,7 @@ export function PreviousNextNavigation({
                 <span>Next recommended</span>
                 <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
               </span>
-              <span className="font-mono text-brand/80">Hands-on</span>
+              <span className="font-mono text-brand">Hands-on</span>
             </div>
 
             <div className="mt-2.5 font-display text-[15px] font-semibold text-foreground">

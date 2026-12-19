@@ -166,9 +166,9 @@ export function TableOfContents({
       <ReadingProgress value={readingProgress} accentColor={chapterTheme.accentVar} />
 
       <nav aria-label="Section table of contents" className="space-y-2.5">
-        <h4 className="font-mono text-[12.5px] font-semibold uppercase tracking-wider text-muted-foreground">
+        <h2 className="font-mono text-[12.5px] font-semibold uppercase tracking-wider text-muted-foreground">
           On This Page
-        </h4>
+        </h2>
         <ul className="space-y-1">
           {sections.map((section) => {
             const isActive = activeId === section.id;
@@ -198,9 +198,9 @@ export function TableOfContents({
       </nav>
 
       <div className="space-y-2">
-        <h4 className="font-mono text-[12.5px] font-semibold uppercase tracking-wider text-muted-foreground">
+        <h2 className="font-mono text-[12.5px] font-semibold uppercase tracking-wider text-muted-foreground">
           Key Concepts
-        </h4>
+        </h2>
         <ul className="space-y-1 text-[13px] text-muted-foreground">
           {keyConcepts.map((concept) => (
             <li key={concept} className="leading-relaxed">

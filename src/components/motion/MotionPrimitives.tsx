@@ -1,4 +1,4 @@
-import { type ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { cn } from '@/lib/utils';
 
@@ -107,17 +107,19 @@ export function PageTransition({
   className?: string;
 }) {
   const prefersReducedMotion = useReducedMotion();
+  const initialRouteRef = useRef(routeKey);
+  const isFirstMount = initialRouteRef.current === routeKey;
 
   if (prefersReducedMotion) {
-    return <div className={className}>{children}</div>;
+    return <div className={cn('flex flex-1 flex-col', className)}>{children}</div>;
   }
 
   return (
     <motion.div
       key={routeKey}
-      initial={{ opacity: 0, y: 6 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+      initial={isFirstMount ? false : { opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
       className={cn('flex flex-1 flex-col', className)}
     >
       {children}

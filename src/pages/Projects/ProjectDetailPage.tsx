@@ -322,9 +322,9 @@ export function ProjectDetailPage() {
         <p className="font-mono text-[12.5px] font-bold uppercase tracking-wider text-brand">
           Project {project.number}
         </p>
-        <h2 className="font-display text-base font-bold leading-snug text-foreground">
+        <p className="font-display text-base font-bold leading-snug text-foreground">
           {project.title}
-        </h2>
+        </p>
         <div className="flex items-center justify-between text-[13px] text-muted-foreground">
           <span>
             Progress:{' '}

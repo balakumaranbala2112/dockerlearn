@@ -1,0 +1,16 @@
+node_modules
+dist
+dist-ssr
+.git
+.github
+test-results
+playwright-report
+coverage
+output
+.env
+.env.*
+!.env.example
+docs
+*.md
+!README.md
+!LICENSE

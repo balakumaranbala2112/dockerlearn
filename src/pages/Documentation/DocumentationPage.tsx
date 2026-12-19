@@ -179,7 +179,7 @@ export function DocumentationPage() {
       <article key={lesson.id} className="py-6">
         <LessonProvider lessonId={lesson.id}>
           {loadingMdx ? (
-            <div className="space-y-4 py-6" aria-busy="true" aria-label="Loading lesson content">
+            <div className="min-h-[75vh] space-y-4 py-6" aria-busy="true" aria-label="Loading lesson content">
               <div className="h-5 w-48 animate-pulse rounded bg-secondary" />
               <div className="h-24 w-full animate-pulse rounded-lg bg-secondary" />
               <div className="h-40 w-full animate-pulse rounded-lg bg-secondary" />

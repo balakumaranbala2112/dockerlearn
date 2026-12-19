@@ -18,6 +18,7 @@ export function ReadingProgress({
       </div>
       <div
         role="progressbar"
+        aria-label={label}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={clamped}

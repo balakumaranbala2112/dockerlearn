@@ -1,15 +1,11 @@
 import { ALL_LESSONS } from '@/data/curriculum/chapters';
 import type { FlattenedLesson } from '@/data/curriculum/types';
+import { getLessonSourceMeta } from '@/content/registry';
 
 export interface SearchableLesson {
   lesson: FlattenedLesson;
   plainText: string;
 }
-
-const rawMdxLoaders = import.meta.glob<string>('../content/chapter-*/*.mdx', {
-  query: '?raw',
-  import: 'default',
-});
 
 let indexPromise: Promise<SearchableLesson[]> | null = null;
 
@@ -27,16 +23,14 @@ export function getSearchIndex(): Promise<SearchableLesson[]> {
   if (!indexPromise) {
     indexPromise = (async () => {
       const textByLessonId = new Map<string, string>();
-      const entries = Object.entries(rawMdxLoaders);
 
       await Promise.all(
-        entries.map(async ([filePath, loader]) => {
-          const match = /\/(\d{2})-[^/]+\.mdx$/.exec(filePath);
-          if (!match) return;
-          const lessonId = `lesson-${match[1]}`;
+        ALL_LESSONS.map(async (lesson) => {
           try {
-            const raw = await loader();
-            textByLessonId.set(lessonId, stripMdxToPlainText(raw));
+            const raw = await getLessonSourceMeta(lesson.id)?.loadRaw();
+            if (raw) {
+              textByLessonId.set(lesson.id, stripMdxToPlainText(raw));
+            }
           } catch {
             // ignore individual load error
           }

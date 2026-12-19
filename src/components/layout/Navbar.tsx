@@ -189,14 +189,14 @@ export function Navbar() {
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
-              aria-label="Search documentation"
+              aria-label="Search..."
               className="flex min-h-[44px] sm:min-h-[36px] items-center justify-between gap-2 rounded-full bg-surface px-2.5 xl:px-3.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer sm:w-36 lg:w-32 xl:w-48"
             >
               <span className="flex items-center gap-2 min-w-0">
-                <Search className="h-3.5 w-3.5 shrink-0" />
+                <Search className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span className="hidden sm:inline truncate">Search...</span>
               </span>
-              <kbd className="hidden rounded bg-background/80 px-1.5 py-0.5 font-mono text-xs font-medium text-muted-foreground sm:inline-block">
+              <kbd aria-hidden="true" className="hidden rounded bg-background/80 px-1.5 py-0.5 font-mono text-xs font-medium text-muted-foreground sm:inline-block">
                 ⌘K
               </kbd>
             </button>

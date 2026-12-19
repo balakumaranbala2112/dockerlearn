@@ -56,6 +56,7 @@ export function useDocumentTitle(
 
     upsertMeta('property', 'og:site_name', SITE_CONFIG.name);
     upsertMeta('property', 'og:type', ogType);
+    upsertMeta('property', 'og:image', `${base}/og-cover.svg`);
     upsertMeta('property', 'og:title', title);
     upsertMeta('property', 'og:description', desc);
     upsertMeta('property', 'og:url', canonicalUrl);

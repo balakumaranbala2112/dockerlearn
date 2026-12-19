@@ -260,7 +260,7 @@ export function TechNode({
       onKeyDown={handleKeyDown}
       tabIndex={onClick ? 0 : undefined}
       role={onClick ? 'button' : undefined}
-      aria-label={ariaLabel ?? (onClick ? `Inspect ${title}` : undefined)}
+      aria-label={ariaLabel ?? (onClick ? `${title}${subtitle ? ` ${subtitle}` : ''}` : undefined)}
       style={{ cursor: onClick ? 'pointer' : 'default', outline: 'none' }}
     >
       {active && (

@@ -43,6 +43,10 @@ function injectRouteHead(baseHtml, routeMeta) {
     `<meta property="og:type" content="${ogType}" />`,
   );
   html = html.replace(
+    /<meta\s+property="og:image"\s+content="[^"]*"\s*\/?>/,
+    `<meta property="og:image" content="${escapeHtmlAttr(`${ORIGIN}/og-cover.svg`)}" />`,
+  );
+  html = html.replace(
     /<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/,
     `<meta property="og:title" content="${titleSafe}" />`,
   );

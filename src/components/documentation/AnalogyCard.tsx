@@ -34,7 +34,7 @@ export function AnalogyCard({
           {metaphor}
         </span>
       </div>
-      <h3 className="font-display text-lg font-bold text-foreground mb-2">{title}</h3>
+      <h2 className="font-display text-lg font-bold text-foreground mb-2">{title}</h2>
       <div className="lesson-prose space-y-3 [&>p]:my-2">{children}</div>
     </aside>
   );
