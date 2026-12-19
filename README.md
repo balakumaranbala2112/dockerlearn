@@ -8,7 +8,7 @@
 ![Vite](https://img.shields.io/badge/Vite-8-1c1917?style=flat-square&logo=vite)
 ![Curriculum](https://img.shields.io/badge/Curriculum-9%20Chapters%20%C2%B7%2074%20Lessons-ea580c?style=flat-square)
 
-DockerLearn is an interactive, beginner-to-production Docker learning platform and visual engineering documentation workspace. It combines plain-English explanations, 2D SVG architecture diagrams, multi-OS setup walkthroughs, 2-panel progressive projects, an in-browser build/run visualizer and terminal simulator, 138 CLI commands with A4 PDF export, and optional Supabase cloud progress synchronization.
+DockerLearn is an interactive, beginner-to-production Docker learning platform and visual engineering documentation workspace. It combines plain-English explanations, 2D SVG architecture diagrams, multi-OS setup walkthroughs, 8 two-column progressive guided projects (84 total steps with complete starter files and OS command variants), an in-browser build/run visualizer and terminal simulator, 138 CLI commands with A4 PDF export, and optional Supabase cloud progress synchronization.
 
 - **Live Demo**: Set `VITE_PUBLIC_SITE_URL` after deploying to Vercel or static hosting (default local URL: `http://localhost:5173`).
 - **Repository**: [`balakumaranbala2112/dockerlearn`](https://github.com/balakumaranbala2112/dockerlearn)
@@ -19,7 +19,7 @@ DockerLearn is an interactive, beginner-to-production Docker learning platform a
 
 - **Three-Column Documentation Experience (`/docs/:chapter/:lesson`)**: Persistent left chapter tree with independent multi-chapter expansion and completion/bookmark badges, centered single-flow MDX lesson content (`Node.js` / `Python` / `Go` `<StackExamples />`, `<GlossaryTerm />` tooltips, `"Behind the Scenes"` sections, mixed-type `<KnowledgeCheck />`), and a right-hand table of contents.
 - **2D SVG Architecture Diagram System (`/architecture` & inside lessons)**: Reusable 2D SVG primitives (`--font-diagram: "IBM Plex Sans"`, `--font-mono: "JetBrains Mono"`) covering Client-Daemon-containerd-runc architecture, 7-state container lifecycle transitions, OverlayFS layers and copy-on-write, bridge networking/NAT/DNS, volumes vs bind mounts vs tmpfs, multi-stage builds, Compose dependencies, and CI/CD pipelines.
-- **Two-Panel Guided Projects (`/projects`)**: 8 progressive projects featuring a top horizontal stage bar (`Step 1` .. `10`), a `~67%` left interactive architecture canvas, and a `~33%` right instruction/error/checkpoint panel (with mobile tab switching).
+- **Two-Column Guided Projects (`/projects` & `/projects/:slug`)**: 8 progressive beginner-to-production projects (`84` sequential steps total) featuring a persistent project step sidebar, complete copyable application/Dockerfiles, macOS/Linux vs Windows PowerShell command tabs, annotated terminal outputs, step-specific 2D SVGs, interactive "Done When" checklists, troubleshooting accordions, and full connected architecture summaries upon completion.
 - **Setup & Field Guides (`/guides`)**: 16 guides including OS installation instructions for Windows 10/11 (WSL2 + Docker Desktop), macOS Apple Silicon, macOS Intel, Ubuntu, Debian, Fedora, and RHEL/Rocky/AlmaLinux, plus Hello World internals, socket permissions, exit-code debugging, Buildx multi-arch, and rootless hardening.
 - **CLI Command Reference & A4 PDF Cheat Sheet (`/commands` & `/cheatsheet`)**: 138 verified commands with expandable flags, interactive detail popovers, Markdown export, and customizable two-column A4 jsPDF export.
 - **Browser Playground & Fix-It Challenges (`/tools`, `/challenges`)**: Dockerfile Builder (`7` languages), Build & Run Visualizer, Layer Cache Simulator, Visual Command/Compose Builders, Simulated Docker Terminal, and client-side AST validation challenges *(clearly marked as browser simulations, not live container execution)*.
@@ -114,28 +114,46 @@ npm run typecheck
 # Platform integrity suite (curriculum, MDX anchors, 138 CLI commands, SVGs, PDF export, routes)
 npm test
 
+# Validate all 44 project starter/Compose/Dockerfile/Nginx configs
+npm run test:labs
+
 # Production build + static SEO prerendering & sitemap.xml / robots.txt
 npm run build
 
-# Playwright end-to-end verification (375..1920px viewports, navigation, diagrams, projects, PDF)
+# Playwright end-to-end verification (CSP headers, tooltips, projects, 360..1920px viewports, all routes)
 npm run test:e2e
+
+# Run the entire verification pipeline in one command
+npm run verify:all
 ```
 
 ---
 
 ## Deployment
 
-### Vercel (Recommended)
+### Vercel (Primary Recommended Host)
 
 1. Import `balakumaranbala2112/dockerlearn` in Vercel (`Framework Preset: Vite`, `Build Command: npm run build`, `Output Directory: dist`).
 2. Configure `VITE_PUBLIC_SITE_URL`, `VITE_SUPABASE_URL`, and `VITE_SUPABASE_ANON_KEY` in Environment Variables.
-3. [vercel.json](vercel.json) provides SPA fallback routing while static HTML files under `dist/` supply pre-rendered metadata for priority routes.
+3. [vercel.json](vercel.json) enforces production security headers (`Strict-Transport-Security`, `Content-Security-Policy`, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`), immutable caching on `/assets/*`, `no-cache` on HTML/SEO files, and SPA fallback routing that preserves HTTP `404` for missing static assets.
+4. See [docs/deployment/VERCEL_DEPLOYMENT.md](docs/deployment/VERCEL_DEPLOYMENT.md) and [docs/deployment/PRODUCTION_LAUNCH_CHECKLIST.md](docs/deployment/PRODUCTION_LAUNCH_CHECKLIST.md).
 
-### Docker / Static Nginx
+### Docker / Unprivileged Nginx (Port `8080`)
 
 ```bash
-docker build -t dockerlearn .
-docker run -p 8080:80 dockerlearn
+docker build \
+  --build-arg VITE_PUBLIC_SITE_URL="https://your-domain.example.com" \
+  --build-arg VITE_SUPABASE_URL="https://your-project-ref.supabase.co" \
+  --build-arg VITE_SUPABASE_ANON_KEY="your-anon-key" \
+  -t dockerlearn:release .
+
+docker run -d --name dockerlearn-web -p 8080:8080 dockerlearn:release
+
+# Verify non-root user, healthcheck, security headers, deep-link routing, and 404 assets
+docker exec dockerlearn-web id
+curl -sI http://127.0.0.1:8080/
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8080/projects/nginx
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8080/assets/does-not-exist.js
 ```
 
 ---
