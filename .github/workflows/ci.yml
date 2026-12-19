@@ -48,7 +48,7 @@ jobs:
           VITE_PUBLIC_SITE_URL: ${{ vars.VITE_PUBLIC_SITE_URL || 'https://dockerlearn.vercel.app' }}
 
       - name: Upload built dist artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: dockerlearn-dist
           path: dist
@@ -130,7 +130,7 @@ jobs:
 
       - name: Upload Playwright failure traces
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-test-results
           path: test-results
