@@ -650,4 +650,111 @@ test.describe('DockerLearn Full Platform E2E Verification Suite', () => {
     const mobileBox = await mobileTooltip.boundingBox();
     expect(Boolean(mobileBox && mobileBox.x >= 10 && mobileBox.x + mobileBox.width <= 380)).toBe(true);
   });
+
+  test('13. All Router routes load cleanly with zero console errors, 404 NotFoundPage, missing asset 404 & ?step deep-links', async ({ page }) => {
+    test.setTimeout(process.env.CI ? 90_000 : 45_000);
+    await stubExternalNetwork(page);
+    await page.route('https://*.supabase.co/**', (route) => route.abort());
+
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') errors.push(`console: ${msg.text()}`);
+    });
+
+    await page.addInitScript(() => {
+      localStorage.setItem('dockerlearn-welcome-dismissed', '1');
+      if (!localStorage.getItem('dockerlearn-progress')) {
+        localStorage.setItem(
+          'dockerlearn-progress',
+          JSON.stringify({
+            state: {
+              projectStepProgress: {
+                'lab-01': { currentStep: 0, completedSteps: [0, 1] },
+              },
+            },
+            version: 1,
+          }),
+        );
+      }
+    });
+
+    // Deep-link ?step=3 works when unlocked, and ?step=99 clamps safely to highest unlocked Step 3
+    const p1Steps = getProjectStepCountFromData('project01.ts');
+    await page.goto('/projects/nginx?step=3', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByText(`Step 3 of ${p1Steps}`, { exact: true })).toBeVisible();
+
+    await page.goto('/projects/nginx?step=99', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByText(`Step 3 of ${p1Steps}`, { exact: true })).toBeVisible();
+    await expect(page).toHaveURL(/\/projects\/nginx\?step=3$/);
+
+    // Mobile 390x844 sticky bottom Previous/Next controls work smoothly
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole('button', { name: 'Mobile Previous Step' }).click();
+    await expect(page.getByText(`Step 2 of ${p1Steps}`, { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Mobile Next Step' }).click();
+    await expect(page.getByText(`Step 3 of ${p1Steps}`, { exact: true })).toBeVisible();
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+
+    // Unknown route renders dedicated 404 NotFoundPage with noindex meta
+    await page.goto('/non-existent-route-verification', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByText('404 · Route Not Found')).toBeVisible();
+    const robotsMeta = await page.locator('meta[name="robots"]').getAttribute('content');
+    expect(robotsMeta).toBe('noindex, nofollow');
+
+    // Missing /assets/* static file returns HTTP 404 (not SPA index.html 200), and security headers exist
+    const homeHeadersRes = await page.request.get('/');
+    expect(homeHeadersRes.status()).toBe(200);
+    expect(homeHeadersRes.headers()['x-content-type-options']).toBe('nosniff');
+    expect(homeHeadersRes.headers()['x-frame-options']).toBe('DENY');
+    expect(homeHeadersRes.headers()['content-security-policy']).toContain("script-src 'self'");
+
+    const missingAssetRes = await page.request.get('/assets/nonexistent-chunk-404.js');
+    expect(missingAssetRes.status()).toBe(404);
+
+    // Every Router.tsx route loads without runtime errors or em dashes
+    const allRoutes = [
+      '/',
+      '/docs/why-docker-exists/container-vs-vm',
+      '/docs/why-docker-exists/container-vs-vm/raw',
+      '/quiz/why-docker-exists',
+      '/architecture',
+      '/tools',
+      '/tools/visualizer',
+      '/tools/dockerfile-builder',
+      '/tools/terminal',
+      '/tools/cache-simulator',
+      '/tools/builders',
+      '/challenges',
+      '/guides',
+      '/guides/install-docker',
+      '/glossary',
+      '/cheatsheet',
+      '/commands',
+      '/projects',
+      '/projects/nginx',
+      '/projects/nodejs',
+      '/projects/react',
+      '/projects/node-mongodb',
+      '/projects/mern',
+      '/projects/compose',
+      '/projects/multistage',
+      '/projects/aws-ec2',
+      '/progress',
+      '/profile',
+      '/login',
+      '/register',
+      '/forgot-password',
+      '/reset-password',
+    ];
+
+    for (const route of allRoutes) {
+      await page.goto(route, { waitUntil: 'domcontentloaded' });
+      const bodyText = await page.locator('body').innerText();
+      expect(bodyText.includes('\u2014'), `Found em dash on ${route}`).toBe(false);
+    }
+
+    expect(errors).toEqual([]);
+  });
 });

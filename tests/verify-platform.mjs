@@ -738,14 +738,30 @@ test('all 16 custom SVGs enforce playback timers, accessible roles, registry wir
     assert.deepEqual(projectsMod.GUIDED_PROJECTS.map((p) => p.slug), expectedSlugs);
     for (const proj of projectsMod.GUIDED_PROJECTS) {
       assert.ok(proj.finalConcepts && proj.finalConcepts.length >= 3, `Missing finalConcepts on ${proj.id}`);
+      const projNum = Number.parseInt(proj.number, 10);
+      const seenStepIds = new Set();
       for (let i = 0; i < proj.steps.length; i += 1) {
         const st = proj.steps[i];
+        const expectedStepId = `p${projNum}-s${i + 1}`;
+        assert.equal(st.id, expectedStepId, `Expected sequential step id ${expectedStepId}, got ${st.id}`);
+        assert.ok(!seenStepIds.has(st.id), `Duplicate step id ${st.id}`);
+        seenStepIds.add(st.id);
+
         assert.ok(st.intro && st.intro.length > 15, `Missing intro on ${proj.id} step ${i + 1}`);
         assert.ok(st.whyItMatters && st.whyItMatters.length > 15, `Missing whyItMatters on ${proj.id} step ${i + 1}`);
         assert.ok(st.whereToRun && st.whereToRun.length > 5, `Missing whereToRun on ${proj.id} step ${i + 1}`);
         assert.ok(st.commandBreakdown && st.commandBreakdown.length >= 1, `Missing commandBreakdown on ${proj.id} step ${i + 1}`);
         assert.ok(st.outputExplanation && st.outputExplanation.length > 10, `Missing outputExplanation on ${proj.id} step ${i + 1}`);
         assert.ok(st.keyTakeaways && st.keyTakeaways.length >= 1, `Missing keyTakeaways on ${proj.id} step ${i + 1}`);
+
+        for (const file of st.files ?? []) {
+          assert.ok(file.path && file.content.trim().length > 0, `Empty file content in ${proj.id}/${st.id}: ${file.path}`);
+        }
+        for (const cmd of st.commands ?? []) {
+          assert.ok(cmd.command && cmd.command.trim().length > 0, `Empty command in ${proj.id}/${st.id}`);
+          assert.ok(cmd.expectedOutput && cmd.expectedOutput.trim().length > 0, `Empty expectedOutput in ${proj.id}/${st.id}: ${cmd.label}`);
+        }
+
         const meta =
           labR1.getLab01To04StageChanges(proj.id, i) ??
           labR2.getLab05To08StageChanges(proj.id, i);
@@ -891,6 +907,26 @@ test('sequential project step sanitizer blocks Step 10 jumps and enforces single
     assert.equal(merged.projectStepProgress['lab-02'], undefined, 'Pending reset must skip cloud resurrection');
     assert.equal(merged.completedLabIds.includes('lab-02'), false);
     assert.deepEqual(merged.projectStepProgress['lab-03'], { currentStep: 2, completedSteps: [0, 1] });
+
+    // Phase F: Simulate in-flight sync revision bump guarding against lost-update overwrites
+    store.getState().resetProgress();
+    const revBefore = store.getState().localProgressRevision;
+    store.getState().markProjectStepComplete('lab-01', 0, 9, { advance: true });
+    assert.equal(store.getState().localProgressRevision, revBefore + 1);
+    assert.equal(store.getState().projectStepProgress['lab-01'].currentStep, 1);
+
+    // Concurrent user advance while a sync snapshot from revBefore+1 is in flight
+    const staleStartRev = store.getState().localProgressRevision;
+    store.getState().markProjectStepComplete('lab-01', 1, 9, { advance: true });
+    const latestAfterAdvance = store.getState();
+    assert.notEqual(latestAfterAdvance.localProgressRevision, staleStartRev, 'Revision must advance on local click');
+    assert.equal(latestAfterAdvance.projectStepProgress['lab-01'].currentStep, 2);
+
+    // Reset records pendingProjectResets and removes completedLabIds cleanly
+    store.getState().markLabComplete('lab-01');
+    store.getState().resetProjectProgress('lab-01');
+    assert.equal(store.getState().pendingProjectResets.includes('lab-01'), true);
+    assert.equal(store.getState().completedLabIds.includes('lab-01'), false);
   } finally {
     await server.close();
   }

@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - release/**
   pull_request:
     branches:
       - main
@@ -29,11 +30,17 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+
       - name: TypeScript typecheck
         run: npm run typecheck
 
       - name: Curriculum, Diagram & Architecture Tests
         run: npm test
+
+      - name: Validate Project Lab Files (YAML, JSON, Dockerfile, Nginx, Compose)
+        run: npm run test:labs
 
       - name: Production Vite Build & SEO Generation
         run: npm run build
@@ -46,6 +53,51 @@ jobs:
           name: dockerlearn-dist
           path: dist
           retention-days: 7
+
+  docker:
+    name: Docker Image Security & Smoke Test
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build production Docker image
+        run: |
+          docker build \
+            --build-arg VITE_PUBLIC_SITE_URL="${{ vars.VITE_PUBLIC_SITE_URL || 'https://dockerlearn.vercel.app' }}" \
+            -t dockerlearn:ci .
+
+      - name: Run non-root container & verify headers, health, and routing
+        run: |
+          docker run -d --name dockerlearn-ci -p 127.0.0.1:8080:8080 dockerlearn:ci
+          trap "docker rm -f dockerlearn-ci" EXIT
+
+          # Verify container runs non-root (nginx-unprivileged uid=101)
+          UID_OUT=$(docker exec dockerlearn-ci id -u)
+          echo "Container UID: $UID_OUT"
+          test "$UID_OUT" != "0"
+
+          # Wait for healthy state (or max 25s)
+          for i in $(seq 1 25); do
+            STATUS=$(docker inspect --format='{{.State.Health.Status}}' dockerlearn-ci)
+            if [ "$STATUS" = "healthy" ]; then
+              break
+            fi
+            sleep 1
+          done
+          test "$(docker inspect --format='{{.State.Health.Status}}' dockerlearn-ci)" = "healthy"
+
+          # Verify security headers on /
+          HEADERS=$(curl -sfI http://127.0.0.1:8080/)
+          echo "$HEADERS" | grep -iq "Strict-Transport-Security:"
+          echo "$HEADERS" | grep -iq "X-Content-Type-Options: nosniff"
+          echo "$HEADERS" | grep -iq "X-Frame-Options: DENY"
+          echo "$HEADERS" | grep -iq "Content-Security-Policy:"
+
+          # Verify SPA deep link returns 200 and missing asset returns 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/projects/nginx)" = "200"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/assets/nonexistent.js)" = "404"
 
   e2e:
     name: Playwright Browser Smoke Suite

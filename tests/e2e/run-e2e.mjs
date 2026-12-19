@@ -1,10 +1,9 @@
 import { spawn } from 'node:child_process';
 
-const srv = spawn(
-  'node',
-  ['node_modules/vite/bin/vite.js', 'preview', '--port', '4173', '--strictPort', '--host', '127.0.0.1'],
-  { stdio: 'ignore' }
-);
+const srv = spawn('node', ['scripts/serve-dist-with-headers.mjs'], {
+  stdio: 'ignore',
+  env: { ...process.env, PORT: '4173' },
+});
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 

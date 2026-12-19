@@ -17,7 +17,8 @@ export default defineConfig({
     ? {}
     : {
         webServer: {
-          command: 'node node_modules/vite/bin/vite.js preview --port 4173 --strictPort --host 127.0.0.1',
+          command: 'node scripts/serve-dist-with-headers.mjs',
+          env: { PORT: '4173' },
           url: 'http://127.0.0.1:4173',
           reuseExistingServer: true,
           timeout: 20_000,
